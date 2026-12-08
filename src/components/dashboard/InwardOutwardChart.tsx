@@ -1,15 +1,5 @@
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from 'recharts'
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { format, parseISO, isValid } from 'date-fns'
-import { formatWeight } from '@lib/utils'
 
 interface DailyTrendItem {
   date: string
@@ -22,116 +12,54 @@ interface InwardOutwardChartProps {
   isLoading?: boolean
 }
 
+const label = (d: string) => {
+  const p = parseISO(d)
+  return isValid(p) ? format(p, 'dd MMM') : d
+}
+
 export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps) {
-  const formatDateLabel = (dateStr: string) => {
-    try {
-      const parsed = parseISO(dateStr)
-      return isValid(parsed) ? format(parsed, 'dd/MM') : dateStr
-    } catch {
-      return dateStr
-    }
-  }
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-slate-900 text-white p-3 rounded-xl shadow-xl border border-slate-700 text-xs space-y-1.5 min-w-[160px]">
-          <p className="font-bold text-slate-300 border-b border-slate-700 pb-1">
-            Date: {formatDateLabel(label)}
-          </p>
-          <div className="flex items-center justify-between text-blue-400">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
-              Inward:
-            </span>
-            <span className="font-mono font-bold">{formatWeight(payload[0].value)}</span>
-          </div>
-          <div className="flex items-center justify-between text-red-400">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" />
-              Outward:
-            </span>
-            <span className="font-mono font-bold">{formatWeight(payload[1].value)}</span>
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
-
-  if (isLoading) {
-    return (
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm animate-pulse space-y-4">
-        <div className="h-5 w-48 bg-slate-200 rounded" />
-        <div className="h-4 w-32 bg-slate-200 rounded" />
-        <div className="h-64 bg-slate-100 rounded-xl" />
-      </div>
-    )
-  }
+  const hasData = data.some((d) => d.total_inward > 0 || d.total_outward > 0)
 
   return (
-    <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm flex flex-col justify-between select-none">
-      <div className="mb-4">
-        <h2 className="text-base font-bold text-slate-900 tracking-tight">
-          Inward and dispatch each day
-        </h2>
-        <p className="text-xs text-slate-500 font-normal mt-0.5">
-          MT received and sent out, last 7 days.
-        </p>
+    <section className="rounded-md border border-slate-200 bg-white p-4">
+      <h2 className="text-[15px] font-semibold text-slate-900">Inward and dispatch, last 7 days</h2>
+      <p className="mt-0.5 text-[13px] text-slate-500">MT per day.</p>
+
+      <div className="mt-3 flex items-center gap-4 text-xs text-slate-600">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-primary" /> Inward
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-slate-400" /> Dispatch
+        </span>
       </div>
 
-      <div className="w-full h-[220px] sm:h-[300px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={data}
-            margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={formatDateLabel}
-              tick={{ fill: '#64748B', fontSize: 11 }}
-              tickLine={false}
-              axisLine={{ stroke: '#E2E8F0' }}
-            />
-            <YAxis
-              tick={{ fill: '#64748B', fontSize: 11 }}
-              tickLine={false}
-              axisLine={{ stroke: '#E2E8F0' }}
-              tickFormatter={(v) => `${v} MT`}
-            />
-            <Tooltip content={<CustomTooltip />} />
-            <Legend
-              verticalAlign="bottom"
-              wrapperStyle={{ paddingTop: 12, fontSize: '12px', fontWeight: 600 }}
-              formatter={(value) => (
-                <span className="text-slate-700 capitalize">
-                  {value === 'total_inward' ? 'Inward Weight' : 'Outward Weight'}
-                </span>
-              )}
-            />
-            <Line
-              type="monotone"
-              dataKey="total_inward"
-              name="total_inward"
-              stroke="#2563EB"
-              strokeWidth={2.5}
-              dot={{ r: 4, fill: '#2563EB', strokeWidth: 1, stroke: '#FFFFFF' }}
-              activeDot={{ r: 6, stroke: '#2563EB', strokeWidth: 2, fill: '#FFFFFF' }}
-            />
-            <Line
-              type="monotone"
-              dataKey="total_outward"
-              name="total_outward"
-              stroke="#DC2626"
-              strokeWidth={2.5}
-              dot={{ r: 4, fill: '#DC2626', strokeWidth: 1, stroke: '#FFFFFF' }}
-              activeDot={{ r: 6, stroke: '#DC2626', strokeWidth: 2, fill: '#FFFFFF' }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+      <div className="mt-2 h-60">
+        {isLoading ? (
+          <div className="h-full animate-pulse rounded-md bg-slate-100" />
+        ) : !hasData ? (
+          <p className="flex h-full items-center justify-center text-[13px] text-slate-500">
+            No movement in the last 7 days.
+          </p>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }} barGap={2}>
+              <CartesianGrid vertical={false} stroke="#E7E5E0" />
+              <XAxis dataKey="date" tickFormatter={label} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#6B6A66' }} />
+              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#6B6A66' }} width={44} />
+              <Tooltip
+                cursor={{ fill: '#F3F2EE' }}
+                labelFormatter={(d) => label(String(d))}
+                formatter={(v, name) => [`${Number(v).toFixed(3)} MT`, name === 'total_inward' ? 'Inward' : 'Dispatch']}
+                contentStyle={{ borderRadius: 6, border: '1px solid #E7E5E0', boxShadow: 'none', fontSize: 12 }}
+              />
+              <Bar dataKey="total_inward" fill="#27476E" radius={[2, 2, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_outward" fill="#A8A69F" radius={[2, 2, 0, 0]} maxBarSize={22} />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
       </div>
-    </div>
+    </section>
   )
 }
 

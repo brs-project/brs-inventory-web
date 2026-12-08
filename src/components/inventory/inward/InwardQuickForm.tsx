@@ -16,7 +16,7 @@ export interface InwardQuickFormProps {
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
-  onSave: () => void
+  onSave: (printAfter?: boolean) => void
   onClear: () => void
 }
 
@@ -127,7 +127,7 @@ export function InwardQuickForm({
     return true
   }
 
-  const trySave = () => {
+  const trySave = (printAfter = false) => {
     const keys: FieldKey[] = ['lorry', 'party', 'grade', 'gross', 'tare', 'deduction']
     setTouched(Object.fromEntries(keys.map((k) => [k, true])))
     const firstBad = keys.findIndex((k) => errors[k])
@@ -135,7 +135,7 @@ export function InwardQuickForm({
       focusSeq(firstBad + 1)
       return
     }
-    onSave()
+    onSave(printAfter)
   }
 
   // Enter moves to the next field; Enter on the last field saves.
@@ -174,7 +174,7 @@ export function InwardQuickForm({
             onChange={(e) => onChange('lorryNumber', e.target.value.toUpperCase().replace(/\s+/g, ' '))}
             onBlur={() => touch('lorry')}
             placeholder="MH12AB1234"
-            className={cn(inputClass(!!visible('lorry')), 'font-mono tracking-wide')}
+            className={cn(inputClass(!!visible('lorry')), 'font-id tracking-wide')}
             autoComplete="off"
           />
         </Field>
@@ -267,18 +267,15 @@ export function InwardQuickForm({
         </Field>
 
         <Field label="Godown bay" help="Where this load is unloaded.">
-          <select
-            data-seq={7}
-            value={values.targetYardLot}
-            onChange={(e) => onChange('targetYardLot', e.target.value as YardLot)}
-            className={inputClass(false)}
-          >
-            {BAYS.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+          <div data-seq={7}>
+            <SearchableSelect
+              options={BAYS.map((b) => ({ value: b, label: b }))}
+              value={values.targetYardLot}
+              onChange={(v) => onChange('targetYardLot', v as YardLot)}
+              placeholder="Search godown bay"
+              searchPlaceholder="Type bay name"
+            />
+          </div>
         </Field>
 
         {showRate && (
@@ -298,31 +295,19 @@ export function InwardQuickForm({
         )}
       </div>
 
-      {/* Net weight: always calculated, never typed */}
-      <div
-        className="mt-5 flex items-baseline justify-between rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3"
-        aria-live="polite"
-      >
-        <div>
-          <p className="text-sm font-medium text-emerald-900">Net weight</p>
-          <p className="text-xs text-emerald-800/80">Gross − Tare − Deduction</p>
-        </div>
-        <div className="text-right">
-          <p className="font-mono text-2xl font-semibold text-emerald-800">
-            {netWeightMt.toFixed(3)} <span className="text-base font-medium">MT</span>
-          </p>
-          <p className="font-mono text-xs text-emerald-800/80">
-            {Math.round(netWeightMt * 1000).toLocaleString('en-IN')} kg
-          </p>
-        </div>
-      </div>
+      {/* Net weight: always calculated, never typed. Ledger line. */}
+      <p className="mt-5 border-t border-slate-200 pt-3 text-[13px] text-slate-600 tabular-nums" aria-live="polite">
+        Gross {Number(values.grossWeightMt || 0).toFixed(3)} − Tare {Number(values.tareWeightMt || 0).toFixed(3)} − Deduction{' '}
+        {(Math.round(Number(values.deductionValue || 0)) / 1000).toFixed(3)} ={' '}
+        <strong className="text-slate-900">Net {netWeightMt.toFixed(3)} MT</strong>
+      </p>
 
       {/* Optional extras, kept out of the way */}
       <div className="mt-4">
         <button
           type="button"
           onClick={() => setShowMore((v) => !v)}
-          className="text-sm font-medium text-indigo-700 hover:underline"
+          className="text-sm font-medium text-primary hover:underline"
           aria-expanded={showMore}
         >
           {showMore ? 'Hide extra details' : 'Add transporter or challan no. (optional)'}
@@ -352,7 +337,7 @@ export function InwardQuickForm({
 
       {submitError && <p className="mt-4 text-sm text-red-600">{submitError}</p>}
 
-      <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4">
+      <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
         <button
           type="button"
           onClick={() => {
@@ -360,18 +345,28 @@ export function InwardQuickForm({
             onClear()
             focusSeq(1)
           }}
-          className="text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="text-[13px] text-slate-600 hover:text-slate-900"
         >
           Clear
         </button>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="inline-flex h-10 items-center gap-2 rounded-md bg-indigo-600 px-6 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{isSubmitting ? 'Saving' : 'Save'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => trySave(true)}
+            className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Save and print slip
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+          >
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>{isSubmitting ? 'Saving' : 'Save'}</span>
+          </button>
+        </div>
       </div>
     </form>
   )

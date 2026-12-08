@@ -46,12 +46,12 @@ const config: Config = {
           50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523',
         },
         success: {
-          DEFAULT: '#16A34A', // green-600
+          DEFAULT: '#2E7D4F',
           foreground: '#FFFFFF',
           50: '#f0fdf4',
           100: '#dcfce7',
           500: '#22c55e',
-          600: '#16A34A',
+          600: '#2E7D4F',
           700: '#15803d',
         },
         danger: {

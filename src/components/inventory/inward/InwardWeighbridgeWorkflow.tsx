@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Printer, X } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/services/supabaseClient'
 import { createInventoryTransaction } from '@/services/inventoryService'
@@ -202,7 +202,7 @@ export function InwardWeighbridgeWorkflow() {
     setSubmitError(null)
   }
 
-  const handleSave = async () => {
+  const handleSave = async (printAfter = false) => {
     setSubmitError(null)
     setIsSubmitting(true)
     try {
@@ -265,6 +265,8 @@ export function InwardWeighbridgeWorkflow() {
         netWeightKg: Math.round(netWeightMt * 1000),
       })
 
+      if (printAfter) setTimeout(() => window.print(), 200)
+
       // Ready for the next truck straight away
       setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
       setTareFilledFromVisit(false)
@@ -278,15 +280,16 @@ export function InwardWeighbridgeWorkflow() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {savedRecord && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 print:hidden"
+          className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-2.5 print:hidden"
         >
-          <p className="text-sm font-medium text-emerald-900">
-            Saved. Slip ready to print.{' '}
-            <span className="font-mono font-normal text-emerald-800">
+          <p className="flex items-center gap-2 text-[13px] text-slate-800">
+            <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
+            Saved. Slip ready.{' '}
+            <span className="font-id text-slate-500">
               {savedRecord.lorryNumber} · {savedRecord.netWeightMt.toFixed(3)} MT
             </span>
           </p>
@@ -294,18 +297,20 @@ export function InwardWeighbridgeWorkflow() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-700"
             >
               <Printer className="h-4 w-4" />
-              <span>Print slip</span>
+              Print slip
             </button>
             <button
               type="button"
-              onClick={() => setSavedRecord(null)}
-              aria-label="Dismiss"
-              className="rounded-md p-1.5 text-emerald-800 hover:bg-emerald-100"
+              onClick={() => {
+                setSavedRecord(null)
+                setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 30)
+              }}
+              className="h-8 rounded-md border border-slate-300 px-3 text-[13px] text-slate-700 hover:bg-slate-50"
             >
-              <X className="h-4 w-4" />
+              Add another
             </button>
           </div>
         </div>
