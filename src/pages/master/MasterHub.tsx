@@ -576,6 +576,10 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     [isAdmin, canEditMaster, toggleQualityStatus]
   )
 
+  // Read-only roles have no row actions, so drop the empty column too
+  const withActions = <T,>(cols: ColumnDef<T>[]) =>
+    canEditMaster || isAdmin ? cols : cols.filter((c) => c.id !== 'actions')
+
   // Operators never see rates
   const visibleGradeColumns = useMemo(
     () => (canSeeMoney(user?.role) ? gradeColumns : gradeColumns.filter((c) => c.id !== 'default_rate')),
@@ -733,7 +737,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       ========================================================================= */}
       {activeTab === 'parties' && (
         <MasterDataTable
-          columns={partyColumns}
+          columns={withActions(partyColumns)}
           data={filteredParties}
           isLoading={loadingParties}
           variant="flat"
@@ -756,7 +760,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
 
       {activeTab === 'transporters' && (
         <MasterDataTable
-          columns={transporterColumns}
+          columns={withActions(transporterColumns)}
           data={filteredTransporters}
           isLoading={loadingTransporters}
           variant="flat"
@@ -783,7 +787,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
 
       {activeTab === 'grades' && (
         <MasterDataTable
-          columns={visibleGradeColumns}
+          columns={withActions(visibleGradeColumns)}
           data={filteredGrades}
           isLoading={loadingQualities}
           variant="flat"

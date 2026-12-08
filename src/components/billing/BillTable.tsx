@@ -475,56 +475,52 @@ export function BillTable({
             <table className="w-full text-left border-collapse text-xs">
               <thead className="border-b border-[#ECECEE] bg-[#FCFCFD] text-sm font-medium text-gray-600">
                 <tr>
-                  <th className="px-3 py-2 w-10 text-center">#</th>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Supplier</th>
-                  <th className="px-3 py-2">Grade</th>
-                  <th className="px-3 py-2">Lorry no.</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Weight (MT)</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Invoice rate (₹/kg)</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Agreed rate (₹/kg)</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Difference (₹/kg)</th>
-                  <th className="px-3 py-2 text-right whitespace-nowrap">Amount to pay (₹)</th>
-                  <th className="px-3 py-2 text-left">Status</th>
-                  <th className="px-3 py-2 w-16"></th>
+                  <th className="px-2 py-2">Date</th>
+                  <th className="px-2 py-2">Supplier</th>
+                  <th className="px-2 py-2">Grade</th>
+                  <th className="px-2 py-2">Lorry no.</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Weight (MT)</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Invoice (₹/kg)</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Agreed (₹/kg)</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">Diff (₹/kg)</th>
+                  <th className="px-2 py-2 text-right whitespace-nowrap">To pay (₹)</th>
+                  <th className="px-2 py-2 text-left">Status</th>
+                  <th className="px-2 py-2 w-16"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {sortedData.map((entry, idx) => (
+                {sortedData.map((entry) => (
                   <tr
                     key={entry.id}
                     onClick={() => onView(entry)}
                     className="h-12 text-sm whitespace-nowrap hover:bg-[#F7F7F8] cursor-pointer transition-colors group"
                   >
-                    <td className="px-3 py-2 text-center text-gray-400 font-mono text-[11px]">
-                      {idx + 1}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-gray-600">
+                    <td className="px-2 py-2 tabular-nums text-gray-700">
                       {formatISTDate(entry.bill_date)}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-2 py-2">
                       <span className="block max-w-[200px] truncate text-gray-800">
                         {entry.parties?.party_name || '—'}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-gray-700">
+                    <td className="px-2 py-2 text-gray-700">
                       {entry.qualities?.quality_name || '—'}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-gray-600">
+                    <td className="px-2 py-2 font-mono text-[11px] text-gray-600">
                       {entry.lorry_number}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono font-medium text-gray-900">
+                    <td className="px-2 py-2 text-right font-mono font-medium text-gray-900">
                       {entry.quantity_mt.toFixed(3)}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-gray-500">
+                    <td className="px-2 py-2 text-right font-mono text-gray-500">
                       {isAwaitingRate(entry) ? '—' : entry.bill_rate.toFixed(2)}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-gray-500">
+                    <td className="px-2 py-2 text-right font-mono text-gray-500">
                       {entry.actual_rate.toFixed(2)}
                     </td>
                     <td
                       className={cn(
-                        'px-3 py-2 text-right font-mono font-semibold',
+                        'px-2 py-2 text-right font-mono font-semibold',
                         entry.billing_type === 'under' && 'text-orange-600',
                         entry.billing_type === 'over' && 'text-red-500',
                         entry.billing_type === 'exact' && 'text-emerald-600'
@@ -541,7 +537,7 @@ export function BillTable({
                     </td>
                     <td
                       className={cn(
-                        'px-3 py-2 text-right font-mono font-bold',
+                        'px-2 py-2 text-right font-mono font-bold',
                         entry.billing_type === 'under' && 'text-orange-600',
                         entry.billing_type === 'over' && 'text-red-600',
                         entry.billing_type === 'exact' && 'text-emerald-600'
@@ -549,10 +545,10 @@ export function BillTable({
                     >
                       {renderAmount(entry)}
                     </td>
-                    <td className="px-3 py-2 text-left">
+                    <td className="px-2 py-2 text-left">
                       {renderStatusBadge(entry.payment_status, entry.billing_type)}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-2 py-2 text-right">
                       <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           type="button"
