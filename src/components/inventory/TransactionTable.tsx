@@ -30,7 +30,7 @@ import { canEnterWeights } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import type { InventoryTransaction } from '@types'
 
-const LOCAL_STORAGE_VISIBILITY_KEY = 'inventory_table_column_visibility_v2'
+const LOCAL_STORAGE_VISIBILITY_KEY = 'inventory_table_column_visibility_v3'
 
 export interface TransactionTableProps {
   data: InventoryTransaction[]
@@ -61,14 +61,15 @@ export function TransactionTable({
     } catch {
       // ignore
     }
-    return {}
+    // Cross-dock and variance columns are hidden until asked for, so the table fits 1366px
+    return { index: false, godown_weight: false, weight_variance: false, lorry_out: false, outward_weight: false }
   })
 
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'transaction_date', desc: true },
   ])
   const [pageSize, setPageSize] = useState<number>(25)
-  const [groupByDate] = useState<boolean>(true)
+  const groupByDate = false
 
   // Column popover toggle
   const [colMenuOpen, setColMenuOpen] = useState(false)
@@ -128,6 +129,25 @@ export function TransactionTable({
       dispatchVariance: Math.round(dispatchVariance * 1000) / 1000,
       netStock: Math.round(netStock * 1000) / 1000,
     }
+  }, [data])
+
+  // Same date, supplier, grade, lorry and weight: probably entered twice
+  const dupIds = useMemo(() => {
+    const seen = new Map<string, string[]>()
+    for (const r of data) {
+      if (r.status === 'cancelled') continue
+      const k = [
+        String(r.transaction_date).slice(0, 10),
+        r.party_id,
+        r.quality_id,
+        r.vehicles_in?.lorry_number || r.vehicle_in_id || '',
+        r.inward_weight || 0,
+      ].join('|')
+      seen.set(k, [...(seen.get(k) || []), r.id])
+    }
+    const out = new Set<string>()
+    seen.forEach((ids) => ids.length > 1 && ids.forEach((id) => out.add(id)))
+    return out
   }, [data])
 
   // Quality category badge styling
@@ -354,6 +374,11 @@ export function TransactionTable({
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-slate-700">
               <span className={`h-2 w-2 rounded-full ${dot}`} />
               {word}
+              {dupIds.has(row.original.id) && (
+                <span className="ml-2 text-[#B7791F]" title="Same date, supplier, grade, lorry and weight as another row">
+                  Possible duplicate
+                </span>
+              )}
             </span>
           )
         },
@@ -406,7 +431,7 @@ export function TransactionTable({
         size: 100,
       },
     ],
-    [canDelete, canEdit, onViewDetail, onDeleteTxn]
+    [canDelete, canEdit, onViewDetail, onDeleteTxn, dupIds]
   )
 
   const table = useReactTable({
@@ -529,7 +554,7 @@ export function TransactionTable({
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
                         style={{ width: header.getSize() }}
                         className={cn(
-                          'py-2 px-4 select-none whitespace-nowrap font-medium',
+                          'py-2 px-2 select-none whitespace-nowrap font-medium',
                           isRight ? 'text-right' : isCenter ? 'text-center' : 'text-left',
                           canSort && 'cursor-pointer hover:bg-slate-100 hover:text-slate-700 transition-colors'
                         )}
@@ -570,7 +595,7 @@ export function TransactionTable({
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="h-[52px] border-b border-slate-100">
                     {visibleLeafColumns.map((col, j) => (
-                      <td key={j} className="py-3 px-4">
+                      <td key={j} className="py-3 px-2">
                         <div
                           className="h-4 bg-slate-200 rounded-md animate-pulse"
                           style={{ width: `${Math.max(40, col.getSize() - 30)}px` }}
@@ -642,7 +667,7 @@ export function TransactionTable({
                           )}
                         >
                           {row.getVisibleCells().map((cell) => (
-                            <td key={cell.id} className="py-1 px-4 align-middle">
+                            <td key={cell.id} className="py-1 px-2 align-middle">
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </td>
                           ))}
@@ -668,25 +693,23 @@ export function TransactionTable({
 
             {/* Styled Totals Row at bottom */}
             {data.length > 0 && (
-              <tfoot className="bg-slate-100 border-t-2 border-slate-300 text-xs font-bold text-slate-800">
+              <tfoot className="bg-slate-50 border-t border-slate-300 text-xs font-bold text-slate-800">
                 <tr className="h-11">
-                  <td className="py-2.5 px-4 text-xs font-bold text-slate-500 text-center">Σ</td>
-                  <td colSpan={3} className="py-2.5 px-4 text-xs font-bold uppercase text-slate-600 tracking-wide">
-                    TOTALS ({data.length} {data.length === 1 ? 'entry' : 'entries'})
+                  <td colSpan={Math.max(1, visibleLeafColumns.findIndex((c) => ['inward_weight','godown_weight','weight_variance','outward_weight','net_stock'].includes(c.id)))} className="py-2.5 px-2 text-sm font-semibold text-slate-700">
+                    Total ({data.length} {data.length === 1 ? 'entry' : 'entries'})
                   </td>
 
-                  {/* Dynamic alignment for remaining visible columns */}
-                  {visibleLeafColumns.slice(4).map((col) => {
+                  {visibleLeafColumns.slice(Math.max(1, visibleLeafColumns.findIndex((c) => ['inward_weight','godown_weight','weight_variance','outward_weight','net_stock'].includes(c.id)))).map((col) => {
                     if (col.id === 'inward_weight') {
                       return (
-                        <td key={col.id} className="py-2.5 px-4 text-right font-mono font-bold text-sm text-sky-600 tabular-nums">
+                        <td key={col.id} className="py-2.5 px-2 text-right font-mono font-semibold text-sm text-slate-900 tabular-nums">
                           {totals.inward.toFixed(3)}
                         </td>
                       )
                     }
                     if (col.id === 'godown_weight') {
                       return (
-                        <td key={col.id} className="py-2.5 px-4 text-right font-mono font-bold text-sm text-slate-700 tabular-nums">
+                        <td key={col.id} className="py-2.5 px-2 text-right font-mono font-semibold text-sm text-slate-900 tabular-nums">
                           {totals.godown.toFixed(3)}
                         </td>
                       )
@@ -696,12 +719,12 @@ export function TransactionTable({
                         <td
                           key={col.id}
                           className={cn(
-                            'py-2.5 px-4 text-right font-mono font-bold text-sm tabular-nums',
+                            'py-2.5 px-2 text-right font-mono font-semibold text-sm tabular-nums',
                             totals.variance > 0
-                              ? 'text-orange-600'
+                              ? 'text-slate-900'
                               : totals.variance < 0
-                              ? 'text-blue-600'
-                              : 'text-green-600'
+                              ? 'text-slate-900'
+                              : 'text-slate-900'
                           )}
                         >
                           {totals.variance > 0 ? `+${totals.variance.toFixed(3)}` : totals.variance.toFixed(3)}
@@ -710,7 +733,7 @@ export function TransactionTable({
                     }
                     if (col.id === 'outward_weight') {
                       return (
-                        <td key={col.id} className="py-2.5 px-4 text-right font-mono font-bold text-sm text-amber-600 tabular-nums">
+                        <td key={col.id} className="py-2.5 px-2 text-right font-mono font-semibold text-sm text-slate-900 tabular-nums">
                           {totals.outward.toFixed(3)}
                         </td>
                       )
@@ -720,15 +743,15 @@ export function TransactionTable({
                         <td
                           key={col.id}
                           className={cn(
-                            'py-2.5 px-4 text-right font-mono font-bold text-sm tabular-nums',
-                            totals.netStock >= 0 ? 'text-green-600' : 'text-red-600'
+                            'py-2.5 px-2 text-right font-mono font-semibold text-sm tabular-nums',
+                            totals.netStock >= 0 ? 'text-slate-900' : 'text-red-700'
                           )}
                         >
                           {totals.netStock > 0 ? `+${totals.netStock.toFixed(3)}` : totals.netStock.toFixed(3)}
                         </td>
                       )
                     }
-                    return <td key={col.id} className="py-2.5 px-4" />
+                    return <td key={col.id} className="py-2.5 px-2" />
                   })}
                 </tr>
               </tfoot>
