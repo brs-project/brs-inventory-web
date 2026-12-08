@@ -1,3 +1,4 @@
+import { PageHeader } from '@components/ui/PageHeader'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -117,7 +118,10 @@ export function ViewTransactions() {
 
   return (
     <div className="space-y-5 select-none">
-      <div className="flex items-center justify-end gap-2 print:hidden">
+      <PageHeader
+        title="Inward entries"
+        actions={
+          <>
         <button
           type="button"
           onClick={() => handleExport('CSV')}
@@ -135,7 +139,9 @@ export function ViewTransactions() {
             Add inward
           </Link>
         )}
-      </div>
+                </>
+        }
+      />
 
       {/* ─────────────────────────────────────────────────────────────
           SECTION 2: 2-LAYER FILTER BAR

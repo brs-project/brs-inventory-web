@@ -257,7 +257,7 @@ export function SaudaRateReport() {
               <TrendingUp className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="sr-only">
+              <h1 className="text-xl font-semibold text-slate-900">
                 Agreed Rate Report
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">

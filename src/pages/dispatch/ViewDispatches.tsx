@@ -1,3 +1,4 @@
+import { PageHeader } from '@components/ui/PageHeader'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, Search, X, Download } from 'lucide-react'
@@ -116,17 +117,17 @@ export function ViewDispatches() {
   }
 
   return (
-    <div className="bg-[#F8F9FA] min-h-screen pb-20 select-none font-sans text-[#111827]">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+    <div className="pb-12 select-none">
+      <div className="space-y-4">
         {/* Print-only header */}
         <div className="hidden print:block mb-4 text-center">
-          <h1 className="text-xl font-bold text-slate-900">
-            DISPATCH SHEET — BRS METALS ENTERPRISE
-          </h1>
+          <h2 className="text-xl font-bold text-slate-900">Dispatch sheet</h2>
           <p className="text-xs text-slate-500">
             Outward Dispatch Register &amp; Weighment Log
           </p>
         </div>
+
+        <PageHeader title="Dispatch entries" className="print:hidden" />
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <div className="relative w-full sm:w-72">

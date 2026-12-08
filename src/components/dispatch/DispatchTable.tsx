@@ -141,7 +141,7 @@ export function DispatchTable({
         ),
         cell: ({ row }) => (
           <div>
-            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F4F5F7] text-zinc-800 border border-[#E5E7EB] uppercase tracking-wide inline-block whitespace-nowrap shadow-2xs">
+            <span className="font-id text-sm text-zinc-800 whitespace-nowrap">
               {row.original.lorry_number}
             </span>
           </div>
@@ -245,7 +245,7 @@ export function DispatchTable({
         ),
         cell: ({ row }) => (
           <div className="text-center">
-            <span className="font-mono text-xs font-bold text-zinc-900 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-md inline-block whitespace-nowrap">
+            <span className="font-id text-sm text-zinc-900 whitespace-nowrap">
               {row.original.dispatch_bill_number}
             </span>
           </div>
@@ -369,7 +369,7 @@ export function DispatchTable({
                     <th
                       key={header.id}
                       style={{ width: `${header.getSize()}px` }}
-                      className="px-3.5 py-2 text-left border-b border-[#E5E7EB]"
+                      className="px-2 py-2 text-left border-b border-[#E5E7EB]"
                     >
                       {header.isPlaceholder
                         ? null
@@ -389,7 +389,7 @@ export function DispatchTable({
                   className="h-12 hover:bg-zinc-50/90 transition-colors cursor-pointer group text-sm text-zinc-700"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3.5 py-1">
+                    <td key={cell.id} className="px-2 py-1">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
