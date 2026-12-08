@@ -1,5 +1,6 @@
 import { X, Printer } from 'lucide-react'
 import type { SavedWeighbridgeRecord } from './types'
+import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet, type SlipRow } from '@components/print/SlipSheet'
 
 export interface PrintableWeighbridgeSlipProps {
@@ -97,7 +98,7 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
       id="printable-weighbridge-slip"
       title="Inward slip"
       number={record.slipNumber}
-      stamp={`${record.transactionDate} ${record.inwardTime}`}
+      stamp={`${formatISTDate(record.transactionDate)} ${record.inwardTime}`}
       rows={rows}
       total={{
         label: 'Net weight',

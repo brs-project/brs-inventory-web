@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
+import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet } from '@components/print/SlipSheet'
 import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
@@ -351,7 +352,7 @@ export function AddDispatch() {
           <SlipSheet
             title="Dispatch slip"
             number={saved.outward_bill_no}
-            stamp={saved.dispatch_date}
+            stamp={formatISTDate(saved.dispatch_date)}
             rows={[
               { label: 'Lorry no.', value: saved.lorry_no, mono: true },
               { label: 'Buyer', value: saved.parties?.name },
