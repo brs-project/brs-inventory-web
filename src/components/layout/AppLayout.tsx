@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { OfflineBanner } from '@components/common/OfflineBanner'
 import { Topbar } from './Topbar'
 import { MobileNav } from './MobileNav'
 import { GlobalSearch } from './GlobalSearch'
@@ -50,6 +51,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenHelp={() => setShortcutsOpen(true)}
         />
+
+        <OfflineBanner />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="w-full">

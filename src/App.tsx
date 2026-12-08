@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@components/common/ErrorBoundary'
 import { useAuthStore } from '@store/authStore'
 import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES } from '@lib/permissions'
 import { restoreSession } from '@/services/authService'
+import { supabase } from '@/services/supabaseClient'
 
 // Lazy-loaded Page Components for Optimized Code-Splitting
 const Login = lazy(() => import('@pages/auth/Login').then((m) => ({ default: m.Login })))
@@ -62,6 +63,18 @@ export function App() {
       active = false
     }
   }, [setUser, setInitialized])
+
+  // If the server ends the session while someone is working, say so on the login screen.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      const st = useAuthStore.getState()
+      if (event === 'SIGNED_OUT' && st.user) {
+        st.setSessionExpired(true)
+        st.clearUser()
+      }
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>

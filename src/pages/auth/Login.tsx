@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { useAuthStore } from '@store/authStore'
 
 export function Login() {
   const navigate = useNavigate()
+  const sessionExpired = useAuthStore((s) => s.sessionExpired)
   const location = useLocation()
   const { signIn, isLoading, error, setError } = useAuth()
   const [email, setEmail] = useState('')
@@ -40,6 +42,12 @@ export function Login() {
     <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-[360px] rounded-md border border-slate-200 bg-white p-6">
         <h1 className="mb-6 text-xl font-semibold text-slate-900">BRS Inventory</h1>
+
+        {sessionExpired && (
+          <p role="status" className="mb-4 text-sm text-slate-700">
+            Your session ended. Sign in again to continue.
+          </p>
+        )}
 
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <div>
