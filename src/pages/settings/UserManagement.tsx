@@ -583,7 +583,7 @@ export function UserManagement() {
                       <span>Saving to Supabase...</span>
                     </>
                   ) : (
-                    <span>Create User</span>
+                    <span>Add user</span>
                   )}
                 </button>
               </div>
