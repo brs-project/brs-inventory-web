@@ -17,6 +17,7 @@ import {
   Scale,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
 import { RoleBadge } from '@components/ui/RoleBadge'
 import { cn } from '@lib/utils'
 
@@ -25,6 +26,13 @@ interface NavItem {
   path: string
   icon: ReactNode
   adminOnly?: boolean
+  /** Hidden from operators: shows rates or money. */
+  moneyOnly?: boolean
+  /** Hidden from people who only view weights (for example accountants). */
+  weightsOnly?: boolean
+  /** Hidden from read-only roles. */
+  billingEditOnly?: boolean
+  managerOnly?: boolean
 }
 
 interface NavGroup {
@@ -46,7 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
     groupTitle: 'MASTER DATA',
     items: [
       {
-        label: 'Master Hub',
+        label: 'Master data',
         path: '/master',
         icon: <Layers className="h-4 w-4" />,
       },
@@ -56,12 +64,18 @@ const NAV_GROUPS: NavGroup[] = [
     groupTitle: 'INVENTORY',
     items: [
       {
-        label: 'Add Transaction',
+        label: 'Operations',
+        path: '/inventory',
+        icon: <Package className="h-4 w-4" />,
+      },
+      {
+        label: 'Add inward',
         path: '/inventory/add',
+        weightsOnly: true,
         icon: <PlusCircle className="h-4 w-4" />,
       },
       {
-        label: 'View Transactions',
+        label: 'Inward history',
         path: '/inventory/list',
         icon: <ClipboardList className="h-4 w-4" />,
       },
@@ -71,12 +85,13 @@ const NAV_GROUPS: NavGroup[] = [
     groupTitle: 'DISPATCH',
     items: [
       {
-        label: 'Add Dispatch',
+        label: 'Add dispatch',
         path: '/dispatch/add',
+        weightsOnly: true,
         icon: <ArrowUpFromLine className="h-4 w-4" />,
       },
       {
-        label: 'Dispatch Sheet',
+        label: 'Dispatches',
         path: '/dispatch/list',
         icon: <Send className="h-4 w-4" />,
       },
@@ -86,14 +101,17 @@ const NAV_GROUPS: NavGroup[] = [
     groupTitle: 'BILLING',
     items: [
       {
-        label: 'Add Bill Entry',
+        label: 'Add bill',
         path: '/billing/add',
         icon: <Receipt className="h-4 w-4" />,
+        moneyOnly: true,
+        billingEditOnly: true,
       },
       {
-        label: 'Bill Sheet',
+        label: 'Bills',
         path: '/billing/sheet',
         icon: <FileSpreadsheet className="h-4 w-4" />,
+        moneyOnly: true,
       },
     ],
   },
@@ -101,14 +119,16 @@ const NAV_GROUPS: NavGroup[] = [
     groupTitle: 'REPORTS',
     items: [
       {
-        label: 'Sauda Rate Report',
+        label: 'Agreed Rate Report',
         path: '/reports/sauda',
         icon: <TrendingUp className="h-4 w-4" />,
+        moneyOnly: true,
       },
       {
         label: 'Rate Difference Report',
         path: '/reports/rate-difference',
         icon: <Scale className="h-4 w-4" />,
+        moneyOnly: true,
       },
     ],
   },
@@ -125,6 +145,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'App Settings',
         path: '/settings/app',
         icon: <Settings className="h-4 w-4" />,
+        managerOnly: true,
       },
     ],
   },
@@ -173,7 +194,12 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
       {/* 2. SCROLLABLE NAVIGATION LIST (Ultra-thin custom scrollbar) */}
       <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-3.5 sidebar-scroll">
         {NAV_GROUPS.map((group, groupIdx) => {
-          const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin)
+          const visibleItems = group.items.filter(
+            (item) => (!item.adminOnly || isAdmin) && (!item.moneyOnly || canSeeMoney(user?.role)) &&
+              (!item.managerOnly || ['admin', 'manager'].includes((user?.role || '').toLowerCase())) &&
+              (!item.weightsOnly || canEnterWeights(user?.role)) &&
+              (!item.billingEditOnly || canEditBilling(user?.role))
+          )
           if (visibleItems.length === 0) return null
 
           return (

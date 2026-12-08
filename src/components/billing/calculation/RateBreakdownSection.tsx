@@ -25,7 +25,7 @@ export function RateBreakdownSection({
       <div className="space-y-1.5 text-xs">
         {/* Bill Rate */}
         <div className="flex items-center justify-between py-1 border-b border-slate-50">
-          <span className="text-slate-400">Bill Rate (Invoice):</span>
+          <span className="text-slate-400">Invoice rate:</span>
           <span className="font-mono font-bold text-slate-800">
             {bRate > 0 ? `₹${bRate.toFixed(2)}/kg` : <span className="text-slate-300 font-normal">&mdash;</span>}
           </span>
@@ -33,7 +33,7 @@ export function RateBreakdownSection({
 
         {/* Actual Rate */}
         <div className="flex items-center justify-between py-1 border-b border-slate-50">
-          <span className="text-slate-400">Actual Rate (RTGS):</span>
+          <span className="text-slate-400">Agreed rate:</span>
           <span className="font-mono font-bold text-slate-800">
             {aRate > 0 ? `₹${aRate.toFixed(2)}/kg` : <span className="text-slate-300 font-normal">&mdash;</span>}
           </span>

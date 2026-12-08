@@ -79,7 +79,7 @@ export function BillSuccessCard({
 
           <div className="flex items-center gap-2 text-slate-600">
             <Truck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="text-slate-400">Lorry No:</span>
+            <span className="text-slate-400">Lorry no.:</span>
             <span className="font-mono font-semibold text-slate-800">
               {entry.lorry_number}
             </span>
@@ -93,14 +93,14 @@ export function BillSuccessCard({
           </div>
 
           <div className="flex items-center gap-2 text-slate-600">
-            <span className="text-slate-400">Bill Rate:</span>
+            <span className="text-slate-400">Invoice rate:</span>
             <span className="font-mono font-semibold text-slate-800">
               {formatRate(entry.bill_rate)}
             </span>
           </div>
 
           <div className="flex items-center gap-2 text-slate-600">
-            <span className="text-slate-400">Actual Rate:</span>
+            <span className="text-slate-400">Agreed rate:</span>
             <span className="font-mono font-semibold text-slate-800">
               {formatRate(entry.actual_rate)}
             </span>

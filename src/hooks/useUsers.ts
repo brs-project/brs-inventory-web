@@ -10,7 +10,7 @@ export interface UserInput {
   full_name: string
   email: string
   phone?: string
-  role: 'admin' | 'manager' | 'operator' | 'viewer' | 'auditor'
+  role: 'admin' | 'manager' | 'accountant' | 'operator' | 'viewer' | 'auditor'
   is_active: boolean
   password?: string
   password_confirm?: string
@@ -78,6 +78,7 @@ export function useUsers() {
       roleCounts: {
         admin: roleCounts['admin'] || 0,
         manager: roleCounts['manager'] || 0,
+        accountant: roleCounts['accountant'] || 0,
         operator: roleCounts['operator'] || 0,
         viewer: roleCounts['viewer'] || 0,
         auditor: roleCounts['auditor'] || 0,

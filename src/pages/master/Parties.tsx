@@ -107,6 +107,7 @@ export function Parties() {
     updateParty,
     deleteParty,
     togglePartyStatus,
+    refetch,
   } = useParties()
 
   // Local state for search, filters, modals
@@ -181,6 +182,19 @@ export function Parties() {
       await deleteParty(deletingParty.id)
       setDeleteDialogOpen(false)
       setDeletingParty(null)
+      await refetch()
+      toast.success('Party removed successfully')
+    } catch (err: any) {
+      const rawMsg = err?.message || ''
+      const isFK =
+        rawMsg.includes('foreign key') ||
+        rawMsg.includes('violates foreign key constraint') ||
+        rawMsg.includes('still referenced') ||
+        err?.code === '23503'
+      const errorMsg = isFK
+        ? 'Cannot delete party: Active transactions or bills are linked. Deactivate the party instead.'
+        : rawMsg || 'Failed to delete party'
+      toast.error(errorMsg)
     } finally {
       setIsDeleting(false)
     }
@@ -431,7 +445,7 @@ export function Parties() {
               <Building2 className="h-4 w-4" />
             </div>
             <h1 className="text-xl font-bold text-zinc-900 tracking-tight flex items-center gap-2">
-              <span>Parties & Suppliers</span>
+              <span>Total</span>
               <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200/80">
                 {stats.total}
               </span>

@@ -40,6 +40,13 @@ const ROLES: { id: UserRole; name: string; scope: string; badgeClass: string; gu
     guidance: 'Yard & Commercial Ops: Full access to weighments, godown chits, outward dispatches, billing settlements, and analytical reports.',
   },
   {
+    id: 'ACCOUNTANT',
+    name: 'ACCOUNTANT',
+    scope: 'Rates & Billing',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+    guidance: 'Rates & Billing: Enters invoice rates, settles bills and reads rate reports. Cannot enter weighbridge weights.',
+  },
+  {
     id: 'OPERATOR',
     name: 'OPERATOR',
     scope: 'Weighbridge & Inward Only',
@@ -49,9 +56,16 @@ const ROLES: { id: UserRole; name: string; scope: string; badgeClass: string; gu
   {
     id: 'VIEWER',
     name: 'VIEWER',
-    scope: 'Read-Only Auditor',
+    scope: 'Read-Only',
     badgeClass: 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    guidance: 'Read-Only Auditor: Read-only visibility to transaction logs, dispatch sheets, and audit reports without editing capabilities.',
+    guidance: 'Read-Only: Can view weights, stock and dispatch sheets. Rates, bills and rate reports are hidden. Cannot add or change anything.',
+  },
+  {
+    id: 'AUDITOR',
+    name: 'AUDITOR',
+    scope: 'Read-Only Auditor',
+    badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800',
+    guidance: 'Read-Only Auditor: Read-only access to everything, including rates, bills and rate reports. Cannot add or change anything.',
   },
 ]
 
@@ -242,7 +256,7 @@ export function UserManagement() {
       })
 
       toast.success('User account created successfully', {
-        description: `${addName} has been assigned the ${addRole} role.`,
+        description: `${addName} has the ${addRole} role. Create their sign-in in Supabase Authentication with this email.`,
       })
 
       // Reset and close
@@ -274,7 +288,7 @@ export function UserManagement() {
       {/* 1. HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+          <h1 className="sr-only">
             User Management & Staff Access
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
@@ -310,7 +324,7 @@ export function UserManagement() {
 
         {/* Quick Role Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-          {(['ALL', 'ADMIN', 'MANAGER', 'OPERATOR', 'VIEWER'] as const).map((roleKey) => (
+          {(['ALL', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((roleKey) => (
             <button
               key={roleKey}
               type="button"
@@ -508,8 +522,10 @@ export function UserManagement() {
                             >
                               <option value="ADMIN">ADMIN</option>
                               <option value="MANAGER">MANAGER</option>
+                              <option value="ACCOUNTANT">ACCOUNTANT</option>
                               <option value="OPERATOR">OPERATOR</option>
                               <option value="VIEWER">VIEWER</option>
+                              <option value="AUDITOR">AUDITOR</option>
                             </select>
                           </div>
 
@@ -563,7 +579,7 @@ export function UserManagement() {
                   Add New User Account
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Register an operator account and assign security role
+                  Saves the role. The person can sign in once a Supabase Auth user with the same email exists.
                 </p>
               </div>
               <button
@@ -654,8 +670,10 @@ export function UserManagement() {
                 >
                   <option value="ADMIN">ADMIN — Full Control</option>
                   <option value="MANAGER">MANAGER — Yard & Commercial Ops</option>
+                  <option value="ACCOUNTANT">ACCOUNTANT — Rates & Billing</option>
                   <option value="OPERATOR">OPERATOR — Weighbridge & Inward Only</option>
-                  <option value="VIEWER">VIEWER — Read-Only Auditor</option>
+                  <option value="VIEWER">VIEWER — Read-Only</option>
+                  <option value="AUDITOR">AUDITOR — Read-Only Auditor</option>
                 </select>
 
                 {/* Role Guidance Description Box */}

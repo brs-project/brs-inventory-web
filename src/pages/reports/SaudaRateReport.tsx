@@ -83,7 +83,7 @@ export function SaudaRateReport() {
       if (gradesRes.data) setGradesList(gradesRes.data)
     } catch (err: any) {
       console.error('Error fetching Sauda report data:', err)
-      toast.error('Failed to load Sauda rate report', {
+      toast.error('Could not load the agreed rate report', {
         description: err.message || 'Check database connectivity',
       })
     } finally {
@@ -236,9 +236,9 @@ export function SaudaRateReport() {
       'HSN Code': r.hsnCode,
       'Total Deals': r.totalDeals,
       'Total Volume (MT)': r.totalVolumeMt.toFixed(3),
-      'Min Sauda Rate (INR/MT)': r.minSaudaRate.toFixed(2),
-      'Max Sauda Rate (INR/MT)': r.maxSaudaRate.toFixed(2),
-      'Weighted Avg Sauda Rate (INR/MT)': r.weightedAvgSaudaRate.toFixed(2),
+      'Lowest agreed rate (INR/MT)': r.minSaudaRate.toFixed(2),
+      'Highest agreed rate (INR/MT)': r.maxSaudaRate.toFixed(2),
+      'Average agreed rate (INR/MT)': r.weightedAvgSaudaRate.toFixed(2),
       'Total Turnover Value (INR)': r.totalTurnoverValue.toFixed(2),
     }))
 
@@ -257,8 +257,8 @@ export function SaudaRateReport() {
               <TrendingUp className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
-                Item-Wise Sauda Rate Report
+              <h1 className="sr-only">
+                Agreed Rate Report
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 Scrap grade turnover, weighted average deal rates, and commercial rate analytics
@@ -297,7 +297,7 @@ export function SaudaRateReport() {
         {/* KPI 1: Total Deals */}
         <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
           <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total Sauda Deals
+            Total deals
           </span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tight">
@@ -329,7 +329,7 @@ export function SaudaRateReport() {
         {/* KPI 3: Weighted Average Sauda Rate */}
         <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
           <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Weighted Avg Sauda Rate
+            Average agreed rate
           </span>
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
@@ -342,7 +342,7 @@ export function SaudaRateReport() {
           </p>
         </div>
 
-        {/* KPI 4: Total Sauda Turnover Value */}
+        {/* KPI 4: Total agreed value Value */}
         <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
           <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
             Total Turnover Value
@@ -471,12 +471,12 @@ export function SaudaRateReport() {
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center text-zinc-400">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-          <p className="text-xs font-semibold">Loading Sauda rate analytics...</p>
+          <p className="text-xs font-semibold">Loading agreed rates...</p>
         </div>
       ) : aggregatedRows.length === 0 ? (
         <div className="py-16 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
           <FileSpreadsheet className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Sauda Deals Found</h3>
+          <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No deals found</h3>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
             No transactions match the selected filters or date range.
           </p>
@@ -491,8 +491,8 @@ export function SaudaRateReport() {
                   <th className="py-3 px-3 text-center">HSN Code</th>
                   <th className="py-3 px-3 text-right">Total Deals</th>
                   <th className="py-3 px-4 text-right">Total Volume (MT)</th>
-                  <th className="py-3 px-4 text-right">Min Sauda Rate (₹)</th>
-                  <th className="py-3 px-4 text-right">Max Sauda Rate (₹)</th>
+                  <th className="py-3 px-4 text-right">Lowest agreed rate (₹)</th>
+                  <th className="py-3 px-4 text-right">Highest agreed rate (₹)</th>
                   <th className="py-3 px-4 text-right">Weighted Avg Rate (₹)</th>
                   <th className="py-3 px-4 text-right">Total Turnover Value (₹)</th>
                 </tr>

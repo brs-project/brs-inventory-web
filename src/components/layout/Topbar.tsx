@@ -15,6 +15,7 @@ import {
 import { format } from 'date-fns'
 import { useAuth } from '@hooks/useAuth'
 import { RoleBadge } from '@components/ui/RoleBadge'
+import { HowItWorksPanel } from '@components/layout/HowItWorksPanel'
 
 export interface TopbarProps {
   onMenuClick: () => void
@@ -35,6 +36,7 @@ export function Topbar({
   const location = useLocation()
 
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -48,7 +50,9 @@ export function Topbar({
   }, [])
 
   // Calculate dynamic Page Title and Breadcrumb hierarchy
-  const getRouteInfo = (pathname: string) => {
+  const getRouteInfo = (
+    pathname: string
+  ): { title: string; section: string; current: string; hideTitle?: boolean } => {
     if (pathname.startsWith('/inventory/edit')) {
       return { title: 'Edit Transaction', section: 'Inventory', current: 'Edit Entry' }
     }
@@ -64,13 +68,14 @@ export function Topbar({
         return { title: 'Dashboard', section: 'Home', current: 'Overview' }
       case '/master': {
         const tabParam = new URLSearchParams(location.search).get('tab')
+        // The Master Data page renders its own H1, so the top bar shows only the breadcrumb here.
         if (tabParam === 'transporters') {
-          return { title: 'Transporters Master', section: 'Master Data', current: 'Transporters' }
+          return { title: 'Transporters', section: 'Master Data', current: 'Transporters', hideTitle: true }
         }
         if (tabParam === 'grades') {
-          return { title: 'Quality Grades Master', section: 'Master Data', current: 'Quality Grades' }
+          return { title: 'Quality Grades', section: 'Master Data', current: 'Quality Grades', hideTitle: true }
         }
-        return { title: 'Party Master', section: 'Master Data', current: 'Parties' }
+        return { title: 'Parties', section: 'Master Data', current: 'Parties', hideTitle: true }
       }
       case '/master/transporters':
         return { title: 'Transporters Master', section: 'Master Data', current: 'Transporters' }
@@ -82,21 +87,21 @@ export function Topbar({
       case '/master/vehicles':
         return { title: 'Vehicles & Transports', section: 'Master Data', current: 'Transports' }
       case '/inventory/add':
-        return { title: 'Add Transaction', section: 'Inventory', current: 'Add New' }
+        return { title: 'Add inward', section: 'Inventory', current: 'Add inward' }
       case '/inventory/list':
-        return { title: 'View Transactions', section: 'Inventory', current: 'History & Entries' }
+        return { title: 'Inward history', section: 'Inventory', current: 'History & Entries' }
       case '/dispatch/add':
-        return { title: 'Add Dispatch Entry', section: 'Dispatch', current: 'Add Entry' }
+        return { title: 'Add dispatch', section: 'Dispatch', current: 'Add dispatch' }
       case '/dispatch/list':
-        return { title: 'Dispatch Sheet', section: 'Dispatch', current: 'Sheet & History' }
+        return { title: 'Dispatches', section: 'Dispatch', current: 'Sheet & History' }
       case '/billing/add':
-        return { title: 'Add Bill Entry', section: 'Billing', current: 'Add Entry' }
+        return { title: 'Add bill', section: 'Billing', current: 'Add Entry' }
       case '/billing/list':
-        return { title: 'View Bills', section: 'Billing', current: 'All Bills' }
+        return { title: 'Bills', section: 'Billing', current: 'All Bills' }
       case '/billing/pending':
         return { title: 'Pending RTGS Payments', section: 'Billing', current: 'Pending RTGS' }
       case '/reports/sauda':
-        return { title: 'Item-Wise Sauda Rate Report', section: 'Reports', current: 'Sauda Rate' }
+        return { title: 'Agreed Rate Report', section: 'Reports', current: 'Agreed Rate' }
       case '/reports/rate-difference':
         return { title: 'Rate Difference Report', section: 'Reports', current: 'Rate Difference' }
       case '/profile':
@@ -138,12 +143,21 @@ export function Topbar({
         </button>
 
         <div className="flex flex-col min-w-0">
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate leading-tight">
-            {routeInfo.title}
-          </h1>
+          {!routeInfo.hideTitle && (
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate leading-tight">
+              {routeInfo.title}
+            </h1>
+          )}
 
-          {/* Breadcrumb below title on desktop */}
-          <nav className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+          {/* Breadcrumb below title on desktop (the only text on pages that own their H1) */}
+          <nav
+            aria-label="Breadcrumb"
+            className={
+              routeInfo.hideTitle
+                ? 'flex items-center gap-1.5 text-sm text-slate-400 font-medium'
+                : 'hidden sm:flex items-center gap-1.5 text-xs text-slate-400 font-medium'
+            }
+          >
             <Link to="/dashboard" className="hover:text-blue-600 transition">
               Home
             </Link>
@@ -182,6 +196,15 @@ export function Topbar({
           <Calendar className="h-3.5 w-3.5 text-blue-600" />
           <span>{currentDateFormatted}</span>
         </div>
+
+        {/* How it works */}
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          className="inline-flex px-2.5 py-1.5 rounded-md text-sm font-medium text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+        >
+          How it works
+        </button>
 
         {/* c) Keyboard Shortcuts Trigger */}
         {onOpenHelp && (
@@ -282,6 +305,7 @@ export function Topbar({
           )}
         </div>
       </div>
+      <HowItWorksPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
     </header>
   )
 }

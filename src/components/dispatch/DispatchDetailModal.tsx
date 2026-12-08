@@ -1,5 +1,7 @@
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { Link } from 'react-router-dom'
+import { useAuth } from '@hooks/useAuth'
+import { canEnterWeights } from '@lib/permissions'
 import {
   X,
   Printer,
@@ -24,6 +26,7 @@ export function DispatchDetailModal({
   onClose,
   dispatch,
 }: DispatchDetailModalProps) {
+  const { user: authUser } = useAuth()
   if (!open || !dispatch) return null
 
   const handlePrint = () => {
@@ -241,6 +244,7 @@ export function DispatchDetailModal({
           </button>
 
           <div className="flex items-center gap-2">
+            {canEnterWeights(authUser?.role) && (
             <Link
               to={`/dispatch/edit/${dispatch.id}`}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition cursor-pointer shadow-2xs"
@@ -248,6 +252,7 @@ export function DispatchDetailModal({
               <Pencil className="h-3.5 w-3.5 text-amber-700" />
               <span>Edit Dispatch</span>
             </Link>
+            )}
 
             <button
               type="button"

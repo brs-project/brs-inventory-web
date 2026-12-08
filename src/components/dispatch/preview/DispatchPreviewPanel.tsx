@@ -187,7 +187,7 @@ export function DispatchPreviewPanel({
           </div>
 
           <div className="flex justify-between items-center py-1">
-            <span className="text-slate-400 font-medium">Lorry No:</span>
+            <span className="text-slate-400 font-medium">Lorry no.:</span>
             {data.lorry_number ? (
               <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
                 {data.lorry_number}

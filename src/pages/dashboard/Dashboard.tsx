@@ -1,157 +1,113 @@
-import { useState } from 'react'
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  Package,
-  Truck,
-  RotateCw,
-  PlusCircle,
-} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { format } from 'date-fns'
-import { toast } from 'sonner'
-import { PageHeader } from '@components/ui/PageHeader'
-import { KPICard } from '@components/dashboard/KPICard'
 import { InwardOutwardChart } from '@components/dashboard/InwardOutwardChart'
 import { QualityPieChart } from '@components/dashboard/QualityPieChart'
-import { MonthlyBarChart } from '@components/dashboard/MonthlyBarChart'
-import { TopSuppliersChart } from '@components/dashboard/TopSuppliersChart'
-import { RecentTransactions } from '@components/dashboard/RecentTransactions'
 import { useDashboard } from '@hooks/useDashboard'
-import { formatWeight } from '@lib/utils'
+import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney } from '@lib/permissions'
+import { cn } from '@lib/utils'
+
+/** Day-on-day change from real figures. Says nothing when there is nothing to compare. */
+function dayChange(today: number, yesterday: number): string | undefined {
+  if (yesterday <= 0) return today > 0 ? 'Nothing yesterday' : undefined
+  const pct = Math.round(((today - yesterday) / yesterday) * 100)
+  if (pct === 0) return 'Same as yesterday'
+  return `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% from yesterday`
+}
+
+function Tile({
+  label,
+  value,
+  unit,
+  note,
+  to,
+  loading,
+}: {
+  label: string
+  value: string
+  unit?: string
+  note?: string
+  to?: string
+  loading: boolean
+}) {
+  const body = (
+    <div
+      className={cn(
+        'h-full rounded-md border border-slate-200 bg-white p-4',
+        to && 'hover:border-indigo-300'
+      )}
+    >
+      <p className="text-sm text-slate-600">{label}</p>
+      {loading ? (
+        <div className="mt-2 h-8 w-24 animate-pulse rounded bg-slate-100" />
+      ) : (
+        <p className="mt-1 font-mono text-3xl font-semibold text-slate-900">
+          {value}
+          {unit && <span className="ml-1.5 text-base font-medium text-slate-500">{unit}</span>}
+        </p>
+      )}
+      <p className="mt-1 min-h-4 text-xs text-slate-500">{loading ? '' : note}</p>
+    </div>
+  )
+  return to ? <Link to={to}>{body}</Link> : body
+}
 
 export function Dashboard() {
-  const { data, isLoading, isRefetching, refetch } = useDashboard()
-  const [isRefreshing, setIsRefreshing] = useState(false)
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    await refetch()
-    setIsRefreshing(false)
-    toast.success('Dashboard metrics refreshed successfully')
-  }
-
-  const currentDateText = format(new Date(), 'EEEE, dd MMMM yyyy')
+  const { data, isLoading } = useDashboard()
+  const { user } = useAuth()
+  const showMoney = canSeeMoney(user?.role)
+  const k = data.kpis
+  const mt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
   return (
-    <div className="space-y-6 max-w-full">
-      {/* =========================================================================
-          PAGE HEADER: Title, Date Subtitle & Actions
-      ========================================================================= */}
-      <PageHeader
-        title="Dashboard"
-        subtitle={`Live operational overview &bull; ${currentDateText}`}
-        actions={
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={isLoading || isRefetching || isRefreshing}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:bg-slate-100 text-xs font-semibold shadow-sm transition disabled:opacity-60 cursor-pointer"
-            >
-              <RotateCw
-                className={`h-4 w-4 text-blue-600 ${
-                  isRefetching || isRefreshing ? 'animate-spin' : ''
-                }`}
-              />
-              <span>Refresh</span>
-            </button>
+    <div className="mx-auto max-w-6xl space-y-5">
+      <p className="text-sm text-slate-500">Today, {format(new Date(), 'EEEE dd MMMM yyyy')}</p>
 
-            <Link
-              to="/inventory/add"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold shadow-md shadow-blue-600/25 transition"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>New Entry</span>
-            </Link>
-          </div>
-        }
-      />
-
-      {/* =========================================================================
-          ROW 1: KPI Cards (4 columns grid, 2 on mobile)
-      ========================================================================= */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-        {/* Total Inward Today */}
-        <KPICard
-          title="Total Inward Today"
-          value={formatWeight(data.kpis.totalInwardToday).replace(' MT', '')}
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-3 sm:gap-4',
+          showMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+        )}
+      >
+        <Tile
+          label="Inward today"
+          value={mt(k.totalInwardToday)}
           unit="MT"
-          subtitle="Weighbridge In"
-          icon={<ArrowDownRight className="h-6 w-6" />}
-          color="blue"
-          trend="up"
-          trendValue="↑ 12% vs yesterday"
-          isLoading={isLoading}
+          note={dayChange(k.totalInwardToday, k.totalInwardYesterday)}
+          loading={isLoading}
         />
-
-        {/* Total Outward Today */}
-        <KPICard
-          title="Total Outward Today"
-          value={formatWeight(data.kpis.totalOutwardToday).replace(' MT', '')}
+        <Tile
+          label="Dispatch today"
+          value={mt(k.totalOutwardToday)}
           unit="MT"
-          subtitle="Dispatch Out"
-          icon={<ArrowUpRight className="h-6 w-6" />}
-          color="red"
-          trend="down"
-          trendValue="↓ 8% vs yesterday"
-          isLoading={isLoading}
+          note={dayChange(k.totalOutwardToday, k.totalOutwardYesterday)}
+          loading={isLoading}
         />
-
-        {/* Current Stock */}
-        <KPICard
-          title="Current Stock"
-          value={formatWeight(data.kpis.currentStock).replace(' MT', '')}
+        <Tile
+          label="Yard stock"
+          value={mt(k.currentStock)}
           unit="MT"
-          subtitle="Across All Godowns"
-          icon={<Package className="h-6 w-6" />}
-          color="green"
-          trend="up"
-          trendValue="↑ 5% this week"
-          isLoading={isLoading}
+          note="All inward minus all dispatch"
+          loading={isLoading}
         />
-
-        {/* Active Lorries */}
-        <KPICard
-          title="Active Lorries"
-          value={data.kpis.activeLorriesToday}
-          unit="Trucks"
-          subtitle="Today"
-          icon={<Truck className="h-6 w-6" />}
-          color="amber"
-          isLoading={isLoading}
-        />
+        {showMoney && (
+          <Tile
+            label="Pending bills"
+            value={String(k.pendingBills)}
+            note="Waiting for an invoice rate or payment"
+            to="/billing/sheet"
+            loading={isLoading}
+          />
+        )}
       </div>
 
-      {/* =========================================================================
-          ROW 2: Charts (2 column grid: InwardOutwardChart 2cols, QualityPie 1col)
-      ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <InwardOutwardChart data={data.dailyTrend} isLoading={isLoading} />
         </div>
         <div className="lg:col-span-1">
-          <QualityPieChart data={data.qualityStock} isLoading={isLoading} />
+          <QualityPieChart data={data.qualityStock} isLoading={isLoading} overDispatched={data.overDispatched} />
         </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 3: Charts (2 column grid: MonthlyBarChart & TopSuppliersChart)
-      ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <MonthlyBarChart data={data.monthlyData} isLoading={isLoading} />
-        </div>
-        <div>
-          <TopSuppliersChart data={data.topSuppliers} isLoading={isLoading} />
-        </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 4: Recent Transactions Table (Full Width)
-      ========================================================================= */}
-      <div>
-        <RecentTransactions transactions={data.recentTransactions} isLoading={isLoading} />
       </div>
     </div>
   )

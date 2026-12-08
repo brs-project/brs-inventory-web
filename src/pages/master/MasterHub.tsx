@@ -2,10 +2,6 @@ import { useState, useMemo, useEffect } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
-  ChevronRight,
-  Home,
-  Building2,
-  Truck,
   Award,
   Pencil,
   Eye,
@@ -29,6 +25,7 @@ import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useParties, useTransporters, useQualities } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
 import { cn } from '@lib/utils'
+import { canSeeMoney } from '@lib/permissions'
 import type { Transporter } from '@types'
 import type { PartyModel } from '@/services/partiesService'
 import type { QualityGradeWithStock } from '@/services/gradesService'
@@ -44,6 +41,8 @@ export interface MasterHubProps {
 export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  // Admin and manager add and edit master data. Everyone else views.
+  const canEditMaster = user?.role === 'admin' || user?.role === 'manager'
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Determine initial tab: URL query param -> initialTab/defaultTab prop -> 'parties'
@@ -337,6 +336,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           const item = row.original
           return (
             <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+{canEditMaster && (
+<>
               <button
                 type="button"
                 onClick={() => {
@@ -362,8 +363,10 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
               >
                 {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
               </button>
+</>
+)}
 
-              {isAdmin && (
+{isAdmin && (
                 <button
                   type="button"
                   onClick={() => {
@@ -385,7 +388,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         },
       },
     ],
-    [copiedId, isAdmin, togglePartyStatus]
+    [copiedId, isAdmin, canEditMaster, togglePartyStatus]
   )
 
   // =========================================================================
@@ -400,161 +403,196 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       const q = searchQuery.toLowerCase().trim()
       const name = (t.name || '').toLowerCase()
       const contact = (t.contact_person || '').toLowerCase()
-      const phone = (t.phone || '').toLowerCase()
-      const city = (t.city || '').toLowerCase()
+      const phone = (t.phone || '').replace(/\D/g, '')
+      const qDigits = q.replace(/\D/g, '')
+      const gstin = (t.gstin || '').toLowerCase()
 
-      return name.includes(q) || contact.includes(q) || phone.includes(q) || city.includes(q)
+      return (
+        name.includes(q) ||
+        contact.includes(q) ||
+        gstin.includes(q) ||
+        (qDigits !== '' && phone.includes(qDigits))
+      )
     })
   }, [transporters, statusFilter, searchQuery])
 
   const transporterColumns = useMemo<ColumnDef<Transporter>[]>(
-    () => [
-      {
-        accessorKey: 'name',
-        header: 'Transporter / Agency Name',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 shrink-0">
-              <Truck className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="font-bold text-xs sm:text-sm text-zinc-900 block truncate max-w-[240px]">
+    () => {
+      const dash = <span className="text-zinc-400">—</span>
+
+      const tripCell = (count: number, to: string, label: string) =>
+        count > 0 ? (
+          <Link
+            to={to}
+            title={label}
+            aria-label={label}
+            className="tabular-nums text-sm font-medium text-indigo-700 hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40 rounded-sm"
+          >
+            {count}
+          </Link>
+        ) : (
+          <span className="tabular-nums text-sm text-zinc-400">0</span>
+        )
+
+      const actionClass =
+        'p-1.5 rounded-md text-zinc-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40'
+
+      return [
+        {
+          accessorKey: 'name',
+          header: 'Transporter',
+          cell: ({ row }) => (
+            <div className="min-w-0 max-w-[260px]">
+              <span className="block truncate text-sm font-medium text-zinc-900" title={row.original.name}>
                 {row.original.name}
               </span>
-              <span className="text-[11px] text-zinc-500 font-mono">Logistics Provider</span>
-            </div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'contact_person',
-        header: 'Contact Person',
-        cell: ({ row }) => {
-          const contact = row.original.contact_person
-          if (!contact) return <span className="text-xs text-zinc-400">—</span>
-          return (
-            <div className="flex items-center gap-1.5 text-xs text-zinc-700 font-medium">
-              <UserIcon className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <span>{contact}</span>
-            </div>
-          )
-        },
-      },
-      {
-        accessorKey: 'phone',
-        header: 'Phone Number',
-        cell: ({ row }) => {
-          const phone = row.original.phone
-          if (!phone) return <span className="text-xs text-zinc-400">—</span>
-          return (
-            <a
-              href={'tel:' + phone}
-              className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-700 hover:text-emerald-600 hover:underline transition"
-            >
-              <Phone className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <span>{phone}</span>
-            </a>
-          )
-        },
-      },
-      {
-        accessorKey: 'city',
-        header: 'City / Base Depot',
-        cell: ({ row }) => {
-          const city = row.original.city
-          if (!city) return <span className="text-xs text-zinc-400">—</span>
-          return (
-            <div className="flex items-center gap-1.5 text-xs text-zinc-700 font-medium">
-              <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <span>{city}</span>
-            </div>
-          )
-        },
-      },
-      {
-        accessorKey: 'is_active',
-        header: 'Status',
-        cell: ({ row }) => {
-          const isActive = row.original.is_active
-          return (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border select-none',
-                isActive
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                  : 'bg-zinc-100 text-zinc-600 border-zinc-200/80'
+              {row.original.gstin && (
+                <span className="block font-mono text-[11px] leading-4 text-zinc-500">{row.original.gstin}</span>
               )}
-            >
-              <span
-                className={cn(
-                  'w-1.5 h-1.5 rounded-full shrink-0',
-                  isActive ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'
-                )}
-              />
-              <span>{isActive ? 'Active' : 'Inactive'}</span>
-            </span>
-          )
+            </div>
+          ),
         },
-        size: 100,
-      },
-      {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        size: 90,
-        cell: ({ row }) => {
-          const item = row.original
-          return (
-            <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingTransporter(item)
-                  setTransporterModalOpen(true)
-                }}
-                title="Edit Transporter"
-                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+        {
+          accessorKey: 'contact_person',
+          header: 'Contact',
+          enableSorting: false,
+          cell: ({ row }) =>
+            row.original.contact_person ? (
+              <span className="block max-w-[180px] truncate text-sm text-zinc-700" title={row.original.contact_person}>
+                {row.original.contact_person}
+              </span>
+            ) : (
+              dash
+            ),
+        },
+        {
+          accessorKey: 'phone',
+          header: 'Phone',
+          enableSorting: false,
+          cell: ({ row }) => {
+            const phone = row.original.phone
+            if (!phone) return dash
+            const shown = /^\d{10}$/.test(phone) ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
+            return (
+              <a
+                href={'tel:' + phone}
+                className="text-sm tabular-nums text-zinc-700 whitespace-nowrap hover:text-indigo-700 hover:underline underline-offset-2"
               >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => toggleTransporterStatus(item.id)}
-                title={item.is_active ? 'Deactivate Transporter' : 'Activate Transporter'}
-                className={cn(
-                  'p-1.5 rounded-lg transition cursor-pointer',
-                  item.is_active
-                    ? 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
-                    : 'text-emerald-600 hover:bg-emerald-50'
-                )}
-              >
-                {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              </button>
-
-              {isAdmin && (
+                {shown}
+              </a>
+            )
+          },
+        },
+        {
+          id: 'location',
+          header: 'Location',
+          accessorFn: (t) => [t.city, t.state].filter(Boolean).join(', '),
+          cell: ({ row }) => {
+            const { city, state } = row.original
+            if (!city && !state) return dash
+            const text = `${city || '—'}, ${state || '—'}`
+            return (
+              <span className="block max-w-[200px] truncate text-sm text-zinc-700" title={text}>
+                {text}
+              </span>
+            )
+          },
+        },
+        {
+          accessorKey: 'inward_trips',
+          header: 'Inward trips',
+          meta: { align: 'right' },
+          cell: ({ row }) =>
+            tripCell(
+              row.original.inward_trips,
+              `/inventory/list?transporter_id=${encodeURIComponent(row.original.id)}`,
+              `View ${row.original.inward_trips} inward trips by ${row.original.name}`
+            ),
+        },
+        {
+          accessorKey: 'dispatch_trips',
+          header: 'Dispatch trips',
+          meta: { align: 'right' },
+          cell: ({ row }) =>
+            tripCell(
+              row.original.dispatch_trips,
+              `/dispatch/list?transporter_id=${encodeURIComponent(row.original.id)}`,
+              `View ${row.original.dispatch_trips} dispatch trips by ${row.original.name}`
+            ),
+        },
+        {
+          accessorKey: 'is_active',
+          header: 'Status',
+          cell: ({ row }) => {
+            const isActive = row.original.is_active
+            return (
+              <span className="inline-flex items-center gap-2 text-sm text-zinc-700 whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className={cn('h-2 w-2 rounded-full', isActive ? 'bg-indigo-600' : 'bg-zinc-300')}
+                />
+                {isActive ? 'Active' : 'Inactive'}
+              </span>
+            )
+          },
+        },
+        {
+          id: 'actions',
+          header: () => <span className="sr-only">Actions</span>,
+          enableSorting: false,
+          cell: ({ row }) => {
+            const item = row.original
+            const toggleLabel = item.is_active ? 'Mark inactive' : 'Mark active'
+            return (
+              <div className="flex items-center justify-end gap-0.5">
+{canEditMaster && (
+<>
                 <button
                   type="button"
                   onClick={() => {
-                    setDeletingItem({
-                      id: item.id,
-                      name: item.name,
-                      type: 'transporter',
-                    })
-                    setDeleteDialogOpen(true)
+                    setEditingTransporter(item)
+                    setTransporterModalOpen(true)
                   }}
-                  title="Delete Transporter"
-                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                  title="Edit"
+                  aria-label={`Edit ${item.name}`}
+                  className={cn(actionClass, 'hover:bg-zinc-100 hover:text-indigo-700')}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Pencil className="h-4 w-4" />
                 </button>
-              )}
-            </div>
-          )
+
+                <button
+                  type="button"
+                  onClick={() => toggleTransporterStatus(item.id)}
+                  title={toggleLabel}
+                  aria-label={`${toggleLabel}: ${item.name}`}
+                  className={cn(actionClass, 'hover:bg-zinc-100 hover:text-zinc-800')}
+                >
+                  {item.is_active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </button>
+</>
+)}
+
+{isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeletingItem({ id: item.id, name: item.name, type: 'transporter' })
+                      setDeleteDialogOpen(true)
+                    }}
+                    title="Delete"
+                    aria-label={`Delete ${item.name}`}
+                    className={cn(actionClass, 'hover:bg-red-50 hover:text-red-600')}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            )
+          },
         },
-      },
-    ],
-    [isAdmin, toggleTransporterStatus]
+      ]
+    },
+    [isAdmin, canEditMaster, toggleTransporterStatus]
   )
 
   // =========================================================================
@@ -679,6 +717,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           const item = row.original
           return (
             <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+{canEditMaster && (
+<>
               <button
                 type="button"
                 onClick={() => {
@@ -704,8 +744,10 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
               >
                 {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
               </button>
+</>
+)}
 
-              {isAdmin && (
+{isAdmin && (
                 <button
                   type="button"
                   onClick={() => {
@@ -727,7 +769,13 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         },
       },
     ],
-    [isAdmin, toggleQualityStatus]
+    [isAdmin, canEditMaster, toggleQualityStatus]
+  )
+
+  // Operators never see rates
+  const visibleGradeColumns = useMemo(
+    () => (canSeeMoney(user?.role) ? gradeColumns : gradeColumns.filter((c) => c.id !== 'default_rate')),
+    [gradeColumns, user?.role]
   )
 
   // =========================================================================
@@ -748,10 +796,10 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
 
   const addButtonLabel =
     activeTab === 'parties'
-      ? '+ Add Party'
+      ? 'Add Party'
       : activeTab === 'transporters'
-      ? '+ Add Transporter'
-      : '+ Add Quality Grade'
+      ? 'Add Transporter'
+      : 'Add Quality Grade'
 
   // =========================================================================
   // 7. SAVE HANDLERS
@@ -792,15 +840,29 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     try {
       if (deletingItem.type === 'party') {
         await deleteParty(deletingItem.id)
+        toast.success('Party removed successfully')
       } else if (deletingItem.type === 'transporter') {
         await deleteTransporter(deletingItem.id)
+        toast.success('Transporter removed successfully')
       } else if (deletingItem.type === 'grade') {
         await deleteQuality(deletingItem.id)
+        toast.success('Quality grade removed successfully')
       }
       setDeleteDialogOpen(false)
       setDeletingItem(null)
-    } catch {
-      // Error handled by hook toast
+    } catch (err: any) {
+      const rawMsg = err?.message || ''
+      const isFK =
+        rawMsg.includes('foreign key') ||
+        rawMsg.includes('violates foreign key constraint') ||
+        rawMsg.includes('still referenced') ||
+        err?.code === '23503'
+      const errorMsg = isFK
+        ? `Cannot delete ${deletingItem.type}: Active transactions or bills are linked. Deactivate the ${deletingItem.type} instead.`
+        : rawMsg || `Failed to delete ${deletingItem.type}`
+      // useTransporters already shows the error toast for transporter deletes
+      if (deletingItem.type !== 'transporter') toast.error(errorMsg)
+      else setDeleteDialogOpen(false)
     } finally {
       setIsDeleting(false)
     }
@@ -814,93 +876,53 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       breadcrumb: 'Parties',
     },
     transporters: {
-      title: 'Transporters Master',
-      subtitle: 'Directory of authorized logistics transporter agencies and fleet operators.',
+      title: 'Transporters',
+      subtitle: 'Transport agencies used for inward and dispatch.',
       breadcrumb: 'Transporters',
     },
     grades: {
       title: 'Quality Grades Master',
-      subtitle: 'Specifications, default rates, and live warehouse inventory positions across scrap grades.',
+      subtitle: canSeeMoney(user?.role)
+        ? 'Specifications, default rates, and live warehouse inventory positions across scrap grades.'
+        : 'Specifications and live warehouse stock for each grade.',
       breadcrumb: 'Quality Grades',
     },
   }[activeTab]
 
   return (
     <div className="space-y-5 select-none pb-12">
-      {/* Breadcrumb: Home > Master Data > Parties / Transporters / Quality Grades */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-        <Link to="/dashboard" className="hover:text-blue-600 transition flex items-center gap-1">
-          <Home className="h-3.5 w-3.5" />
-          <span>Home</span>
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-        <Link to="/master" className="hover:text-blue-600 transition">
-          <span>Master Data</span>
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-        <span className="font-bold text-slate-800">{tabConfig.breadcrumb}</span>
-      </nav>
-
       {/* Dynamic Header */}
-      <PageHeader
-        title={tabConfig.title}
-        subtitle={tabConfig.subtitle}
-      />
+      <PageHeader title={tabConfig.title} subtitle={tabConfig.subtitle} className="pb-0 mb-0 border-b-0" />
 
-      {/* =========================================================================
-          TOP SEGMENTED 3-BUTTON BAR
-      ========================================================================= */}
-      <div className="p-1.5 bg-zinc-100/90 rounded-2xl border border-zinc-200/80 shadow-2xs flex flex-col sm:flex-row items-stretch gap-1.5">
-        <button
-          type="button"
-          onClick={() => handleTabChange('parties')}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer',
-            activeTab === 'parties'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/90'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
-          )}
-        >
-          <Building2 className={cn('h-4 w-4', activeTab === 'parties' ? 'text-blue-600' : 'text-zinc-400')} />
-          <span>Parties (Buyer / Seller)</span>
-          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200/70">
-            {partyStats.total}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleTabChange('transporters')}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer',
-            activeTab === 'transporters'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/90'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
-          )}
-        >
-          <Truck className={cn('h-4 w-4', activeTab === 'transporters' ? 'text-emerald-600' : 'text-zinc-400')} />
-          <span>Transporters</span>
-          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200/70">
-            {transporterStats.total}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleTabChange('grades')}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer',
-            activeTab === 'grades'
-              ? 'bg-white text-zinc-900 shadow-sm border border-zinc-200/90'
-              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
-          )}
-        >
-          <Award className={cn('h-4 w-4', activeTab === 'grades' ? 'text-purple-600' : 'text-zinc-400')} />
-          <span>Quality Grades</span>
-          <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200/70">
-            {qualityStats.total}
-          </span>
-        </button>
+      {/* Section tabs */}
+      <div role="tablist" aria-label="Master data" className="flex items-center gap-6 border-b border-zinc-200">
+        {(
+          [
+            { id: 'parties', label: 'Parties', count: partyStats.total },
+            { id: 'transporters', label: 'Transporters', count: transporterStats.total },
+            { id: 'grades', label: 'Quality Grades', count: qualityStats.total },
+          ] as const
+        ).map((tab) => {
+          const isCurrent = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isCurrent}
+              onClick={() => handleTabChange(tab.id)}
+              className={cn(
+                'inline-flex items-center gap-2 -mb-px border-b-2 px-0.5 py-2.5 text-sm font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 rounded-sm',
+                isCurrent
+                  ? 'border-indigo-600 text-zinc-900'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-800'
+              )}
+            >
+              <span>{tab.label}</span>
+              <span className="text-xs font-normal tabular-nums text-zinc-400">{tab.count}</span>
+            </button>
+          )
+        })}
       </div>
 
       {/* =========================================================================
@@ -921,7 +943,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: partyStats.active,
             inactive: partyStats.inactive,
           }}
-          onAdd={handleOpenAdd}
+          onAdd={canEditMaster ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
           emptyTitle="No trading parties found"
           emptyDescription="There are no buyers or sellers matching your filter. Add a new trading account to begin registering transactions."
@@ -933,7 +955,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           columns={transporterColumns}
           data={filteredTransporters}
           isLoading={loadingTransporters}
-          searchPlaceholder="Search transporter agency, contact person, phone, city..."
+          variant="flat"
+          searchPlaceholder="Search name, contact, phone, GSTIN"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
@@ -943,16 +966,16 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: transporterStats.active,
             inactive: transporterStats.inactive,
           }}
-          onAdd={handleOpenAdd}
+          onAdd={canEditMaster ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
-          emptyTitle="No transporter agencies found"
-          emptyDescription="There are no logistics agencies registered. Add a transporter agency to assign dispatches and transport contracts."
+          emptyTitle={searchQuery || statusFilter !== 'all' ? 'No transporters match.' : 'No transporters yet.'}
+          emptyDescription=""
         />
       )}
 
       {activeTab === 'grades' && (
         <MasterDataTable
-          columns={gradeColumns}
+          columns={visibleGradeColumns}
           data={filteredGrades}
           isLoading={loadingQualities}
           searchPlaceholder="Search grade name, code, HSN code, category..."
@@ -965,7 +988,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: qualityStats.active,
             inactive: qualityStats.inactive,
           }}
-          onAdd={handleOpenAdd}
+          onAdd={canEditMaster ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
           emptyTitle="No quality grades found"
           emptyDescription="There are no commodity grades configured. Add scrap material qualities to track weighments and stock valuation."

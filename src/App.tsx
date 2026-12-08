@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
@@ -6,6 +6,9 @@ import { ProtectedRoute } from '@components/auth/ProtectedRoute'
 import { AppLayout } from '@components/layout/AppLayout'
 import { PageSkeleton } from '@components/ui/Skeleton'
 import { ErrorBoundary } from '@components/common/ErrorBoundary'
+import { useAuthStore } from '@store/authStore'
+import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES } from '@lib/permissions'
+import { restoreSession } from '@/services/authService'
 
 // Lazy-loaded Page Components for Optimized Code-Splitting
 const Login = lazy(() => import('@pages/auth/Login').then((m) => ({ default: m.Login })))
@@ -13,6 +16,7 @@ const ForgotPassword = lazy(() => import('@pages/auth/ForgotPassword').then((m) 
 const Dashboard = lazy(() => import('@pages/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })))
 const MasterHub = lazy(() => import('@pages/master/MasterHub').then((m) => ({ default: m.MasterHub })))
 const Transports = lazy(() => import('@pages/master/Transports').then((m) => ({ default: m.Transports })))
+const InventoryHub = lazy(() => import('@pages/inventory/InventoryHub').then((m) => ({ default: m.InventoryHub })))
 const AddTransaction = lazy(() => import('@pages/inventory/AddTransaction').then((m) => ({ default: m.AddTransaction })))
 const ViewTransactions = lazy(() => import('@pages/inventory/ViewTransactions').then((m) => ({ default: m.ViewTransactions })))
 const EditTransaction = lazy(() => import('@pages/inventory/EditTransaction').then((m) => ({ default: m.EditTransaction })))
@@ -40,6 +44,25 @@ const queryClient = new QueryClient({
 })
 
 export function App() {
+  const setUser = useAuthStore((s) => s.setUser)
+  const setInitialized = useAuthStore((s) => s.setInitialized)
+
+  // Check for a saved Supabase session once, so a page reload keeps you signed in.
+  useEffect(() => {
+    let active = true
+    restoreSession()
+      .then((profile) => {
+        if (active && profile) setUser(profile)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setInitialized(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [setUser, setInitialized])
+
   return (
     <QueryClientProvider client={queryClient}>
       <Toaster position="top-right" richColors closeButton />
@@ -70,26 +93,29 @@ export function App() {
               <Route path="/master/vehicles" element={<Transports />} />
 
               {/* Inventory Routes */}
-              <Route path="/inventory/add" element={<AddTransaction />} />
+              <Route path="/inventory" element={<InventoryHub />} />
+              <Route path="/inventory/transactions" element={<InventoryHub />} />
+              <Route path="/inventory/hub" element={<InventoryHub />} />
+              <Route path="/inventory/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddTransaction /></ProtectedRoute>} />
               <Route path="/inventory/list" element={<ViewTransactions />} />
-              <Route path="/inventory/edit/:id" element={<EditTransaction />} />
+              <Route path="/inventory/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditTransaction /></ProtectedRoute>} />
 
               {/* Dispatch Routes */}
-              <Route path="/dispatch/add" element={<AddDispatch />} />
+              <Route path="/dispatch/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddDispatch /></ProtectedRoute>} />
               <Route path="/dispatch/list" element={<ViewDispatches />} />
-              <Route path="/dispatch/edit/:id" element={<EditDispatch />} />
+              <Route path="/dispatch/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditDispatch /></ProtectedRoute>} />
 
               {/* Billing Routes */}
-              <Route path="/billing/add" element={<AddBillEntry />} />
-              <Route path="/billing/sheet" element={<ViewBills />} />
-              <Route path="/billing/list" element={<ViewBills />} />
-              <Route path="/billing/edit/:id" element={<EditBillEntry />} />
+              <Route path="/billing/add" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><AddBillEntry /></ProtectedRoute>} />
+              <Route path="/billing/sheet" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+              <Route path="/billing/list" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+              <Route path="/billing/edit/:id" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><EditBillEntry /></ProtectedRoute>} />
 
               {/* Reports Routes */}
               <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
-              <Route path="/reports/sauda" element={<SaudaRateReport />} />
-              <Route path="/reports/item-wise-sauda" element={<SaudaRateReport />} />
-              <Route path="/reports/rate-difference" element={<RateDifferenceReport />} />
+              <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
+              <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
+              <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDifferenceReport /></ProtectedRoute>} />
 
               {/* Account Profile Route */}
               <Route path="/profile" element={<MyProfile />} />
@@ -104,7 +130,7 @@ export function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="/settings/app" element={<AppSettings />} />
+              <Route path="/settings/app" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><AppSettings /></ProtectedRoute>} />
             </Route>
 
             {/* Root Redirect to Dashboard */}

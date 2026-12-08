@@ -341,7 +341,7 @@ export function Qualities() {
               <Award className="h-4 w-4" />
             </div>
             <h1 className="text-xl font-bold text-zinc-900 tracking-tight flex items-center gap-2">
-              <span>Qualities &amp; Commodities</span>
+              <span>Total</span>
               <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200/80">
                 {stats.total}
               </span>

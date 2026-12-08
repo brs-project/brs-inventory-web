@@ -1,0 +1,378 @@
+import { useMemo, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { SearchableSelect } from '@components/inventory/SearchableSelect'
+import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
+import { cn } from '@lib/utils'
+import type { InwardFormData, YardLot } from './types'
+
+const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
+
+export interface InwardQuickFormProps {
+  values: InwardFormData
+  onChange: <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => void
+  netWeightMt: number
+  /** Operators and viewers never see or enter the agreed rate. */
+  showRate: boolean
+  isSubmitting: boolean
+  submitError: string | null
+  tareFilledFromVisit: boolean
+  onSave: () => void
+  onClear: () => void
+}
+
+type FieldKey = 'lorry' | 'party' | 'grade' | 'gross' | 'tare' | 'deduction'
+
+const inputClass = (invalid: boolean) =>
+  cn(
+    'h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2',
+    invalid
+      ? 'border-red-400 focus:ring-red-500/20 focus:border-red-500'
+      : 'border-slate-300 focus:ring-indigo-500/25 focus:border-indigo-500'
+  )
+
+function Field({
+  label,
+  error,
+  help,
+  children,
+}: {
+  label: string
+  error?: string
+  help?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="block text-sm font-medium text-slate-800">{label}</label>
+      {children}
+      {error ? (
+        <p className="text-xs text-red-600">{error}</p>
+      ) : help ? (
+        <p className="text-xs text-slate-500">{help}</p>
+      ) : null}
+    </div>
+  )
+}
+
+export function InwardQuickForm({
+  values,
+  onChange,
+  netWeightMt,
+  showRate,
+  isSubmitting,
+  submitError,
+  tareFilledFromVisit,
+  onSave,
+  onClear,
+}: InwardQuickFormProps) {
+  const { parties } = useParties()
+  const { qualities } = useQualities()
+  const { transporters } = useTransporters()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
+  const [showMore, setShowMore] = useState(false)
+
+  const partyOptions = useMemo(
+    () =>
+      parties
+        .filter((p) => p.is_active && p.id)
+        .map((p) => ({
+          value: p.id,
+          label: p.name || p.party_name,
+          sublabel: p.code || p.party_code,
+          badge: p.city || undefined,
+        })),
+    [parties]
+  )
+  const gradeOptions = useMemo(
+    () =>
+      qualities
+        .filter((q) => q.is_active && q.id)
+        .map((q) => ({ value: q.id, label: q.name || q.quality_name })),
+    [qualities]
+  )
+  const transporterOptions = useMemo(
+    () =>
+      transporters
+        .filter((t) => t.is_active || t.name === values.transporterName)
+        .map((t) => ({ value: t.name, label: t.name, sublabel: t.city || undefined })),
+    [transporters, values.transporterName]
+  )
+
+  const gross = typeof values.grossWeightMt === 'number' ? values.grossWeightMt : 0
+  const tare = typeof values.tareWeightMt === 'number' ? values.tareWeightMt : 0
+  const deductionKg = typeof values.deductionValue === 'number' ? values.deductionValue : 0
+
+  // One short sentence per problem, shown under the field once it has been visited.
+  const errors: Partial<Record<FieldKey, string>> = {}
+  if (values.lorryNumber.trim().length < 4) errors.lorry = 'Enter the lorry number.'
+  if (!values.partyId) errors.party = 'Pick a supplier.'
+  if (!values.qualityGradeId) errors.grade = 'Pick a grade.'
+  if (gross <= 0) errors.gross = 'Enter the gross weight.'
+  if (tare <= 0) errors.tare = 'Enter the tare weight.'
+  else if (gross > 0 && tare >= gross) errors.tare = 'Tare must be less than gross.'
+  if (deductionKg < 0) errors.deduction = 'Deduction cannot be negative.'
+  else if (gross > tare && tare > 0 && deductionKg / 1000 >= gross - tare) {
+    errors.deduction = 'Deduction must be less than the load.'
+  }
+
+  const visible = (k: FieldKey) => (touched[k] ? errors[k] : undefined)
+  const touch = (k: FieldKey) => setTouched((t) => ({ ...t, [k]: true }))
+
+  const focusSeq = (seq: number) => {
+    const el = formRef.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`)
+    if (!el) return false
+    const target = el.matches('input,button,select') ? el : el.querySelector<HTMLElement>('input,button')
+    target?.focus()
+    return true
+  }
+
+  const trySave = () => {
+    const keys: FieldKey[] = ['lorry', 'party', 'grade', 'gross', 'tare', 'deduction']
+    setTouched(Object.fromEntries(keys.map((k) => [k, true])))
+    const firstBad = keys.findIndex((k) => errors[k])
+    if (firstBad >= 0) {
+      focusSeq(firstBad + 1)
+      return
+    }
+    onSave()
+  }
+
+  // Enter moves to the next field; Enter on the last field saves.
+  const lastSeq = showRate ? 8 : 7
+  const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Enter') return
+    const target = e.target as HTMLElement
+    const seqHost = target.closest<HTMLElement>('[data-seq]')
+    if (!seqHost || !target.matches('input,select')) return
+    if (target.closest('[role="listbox"]')) return
+    e.preventDefault()
+    const seq = Number(seqHost.dataset.seq)
+    if (seq >= lastSeq) trySave()
+    else focusSeq(seq + 1)
+  }
+
+  const num = (raw: string) => (raw === '' ? '' : Number(raw))
+
+  return (
+    <form
+      ref={formRef}
+      onKeyDown={handleEnter}
+      onSubmit={(e) => {
+        e.preventDefault()
+        trySave()
+      }}
+      noValidate
+      className="rounded-md border border-slate-200 bg-white p-5 sm:p-6"
+    >
+      <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+        <Field label="Lorry no." error={visible('lorry')}>
+          <input
+            data-seq={1}
+            autoFocus
+            value={values.lorryNumber}
+            onChange={(e) => onChange('lorryNumber', e.target.value.toUpperCase().replace(/\s+/g, ' '))}
+            onBlur={() => touch('lorry')}
+            placeholder="MH12AB1234"
+            className={cn(inputClass(!!visible('lorry')), 'font-mono tracking-wide')}
+            autoComplete="off"
+          />
+        </Field>
+
+        <Field label="Supplier" error={visible('party')}>
+          <div data-seq={2}>
+            <SearchableSelect
+              options={partyOptions}
+              value={values.partyId}
+              onChange={(v) => {
+                onChange('partyId', v)
+                touch('party')
+              }}
+              onCommit={() => focusSeq(3)}
+              placeholder="Search supplier"
+              searchPlaceholder="Type name, code or city"
+              error={visible('party')}
+            />
+          </div>
+        </Field>
+
+        <Field label="Grade" error={visible('grade')}>
+          <div data-seq={3}>
+            <SearchableSelect
+              options={gradeOptions}
+              value={values.qualityGradeId}
+              onChange={(v) => {
+                onChange('qualityGradeId', v)
+                touch('grade')
+              }}
+              onCommit={() => focusSeq(4)}
+              placeholder="Search grade"
+              searchPlaceholder="Type grade name"
+              error={visible('grade')}
+            />
+          </div>
+        </Field>
+
+        <Field label="Gross weight (MT)" error={visible('gross')}>
+          <input
+            data-seq={4}
+            type="number"
+            inputMode="decimal"
+            step="0.001"
+            min="0"
+            value={values.grossWeightMt}
+            onChange={(e) => onChange('grossWeightMt', num(e.target.value))}
+            onBlur={() => touch('gross')}
+            placeholder="0.000"
+            className={cn(inputClass(!!visible('gross')), 'text-right font-mono')}
+          />
+        </Field>
+
+        <Field
+          label="Tare weight (MT)"
+          error={visible('tare')}
+          help={tareFilledFromVisit && !visible('tare') ? 'Filled from this lorry’s last visit.' : undefined}
+        >
+          <input
+            data-seq={5}
+            type="number"
+            inputMode="decimal"
+            step="0.001"
+            min="0"
+            value={values.tareWeightMt}
+            onChange={(e) => onChange('tareWeightMt', num(e.target.value))}
+            onBlur={() => touch('tare')}
+            placeholder="0.000"
+            className={cn(inputClass(!!visible('tare')), 'text-right font-mono')}
+          />
+        </Field>
+
+        <Field
+          label="Deduction (kg)"
+          error={visible('deduction')}
+          help="Moisture or dirt. Taken off the net weight."
+        >
+          <input
+            data-seq={6}
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min="0"
+            value={values.deductionValue}
+            onChange={(e) => onChange('deductionValue', num(e.target.value))}
+            onBlur={() => touch('deduction')}
+            placeholder="0"
+            className={cn(inputClass(!!visible('deduction')), 'text-right font-mono')}
+          />
+        </Field>
+
+        <Field label="Godown bay" help="Where this load is unloaded.">
+          <select
+            data-seq={7}
+            value={values.targetYardLot}
+            onChange={(e) => onChange('targetYardLot', e.target.value as YardLot)}
+            className={inputClass(false)}
+          >
+            {BAYS.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {showRate && (
+          <Field label="Agreed rate (₹/MT)" help="The price agreed with the supplier. Leave empty if not known yet.">
+            <input
+              data-seq={8}
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min="0"
+              value={values.saudaRatePerMt ?? ''}
+              onChange={(e) => onChange('saudaRatePerMt', num(e.target.value))}
+              placeholder="0"
+              className={cn(inputClass(false), 'text-right font-mono')}
+            />
+          </Field>
+        )}
+      </div>
+
+      {/* Net weight: always calculated, never typed */}
+      <div
+        className="mt-5 flex items-baseline justify-between rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3"
+        aria-live="polite"
+      >
+        <div>
+          <p className="text-sm font-medium text-emerald-900">Net weight</p>
+          <p className="text-xs text-emerald-800/80">Gross − Tare − Deduction</p>
+        </div>
+        <div className="text-right">
+          <p className="font-mono text-2xl font-semibold text-emerald-800">
+            {netWeightMt.toFixed(3)} <span className="text-base font-medium">MT</span>
+          </p>
+          <p className="font-mono text-xs text-emerald-800/80">
+            {Math.round(netWeightMt * 1000).toLocaleString('en-IN')} kg
+          </p>
+        </div>
+      </div>
+
+      {/* Optional extras, kept out of the way */}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => setShowMore((v) => !v)}
+          className="text-sm font-medium text-indigo-700 hover:underline"
+          aria-expanded={showMore}
+        >
+          {showMore ? 'Hide extra details' : 'Add transporter or challan no. (optional)'}
+        </button>
+        {showMore && (
+          <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+            <Field label="Transporter" help="Leave empty for your own lorry.">
+              <SearchableSelect
+                options={transporterOptions}
+                value={values.transporterName}
+                onChange={(v) => onChange('transporterName', v)}
+                placeholder="Search transporter"
+                searchPlaceholder="Type transporter name"
+              />
+            </Field>
+            <Field label="Challan no.">
+              <input
+                value={values.supplierChallanNo}
+                onChange={(e) => onChange('supplierChallanNo', e.target.value)}
+                className={inputClass(false)}
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+        )}
+      </div>
+
+      {submitError && <p className="mt-4 text-sm text-red-600">{submitError}</p>}
+
+      <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4">
+        <button
+          type="button"
+          onClick={() => {
+            setTouched({})
+            onClear()
+            focusSeq(1)
+          }}
+          className="text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          Clear
+        </button>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="inline-flex h-10 items-center gap-2 rounded-md bg-indigo-600 px-6 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+        >
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+          <span>{isSubmitting ? 'Saving' : 'Save'}</span>
+        </button>
+      </div>
+    </form>
+  )
+}

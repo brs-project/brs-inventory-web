@@ -93,7 +93,7 @@ export function DispatchSuccessCard({ entry, onAddAnother }: DispatchSuccessCard
           <div className="flex items-center justify-between py-1 border-b border-slate-100 sm:border-none">
             <span className="text-slate-400 flex items-center gap-1.5 font-medium">
               <Truck className="w-3.5 h-3.5 text-slate-400" />
-              Lorry No:
+              Lorry no.:
             </span>
             <span className="font-mono font-bold px-2 py-0.5 rounded bg-slate-200/70 text-slate-800">
               {entry.lorry_number}

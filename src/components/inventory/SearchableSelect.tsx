@@ -25,6 +25,8 @@ export interface SearchableSelectProps {
   required?: boolean
   className?: string
   id?: string
+  /** Called after a choice is made, so a form can move focus to its next field. */
+  onCommit?: () => void
 }
 
 export function SearchableSelect({
@@ -39,6 +41,7 @@ export function SearchableSelect({
   error,
   className,
   id,
+  onCommit,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -129,6 +132,7 @@ export function SearchableSelect({
     onChange(optValue)
     setIsOpen(false)
     setSearchQuery('')
+    onCommit?.()
   }
 
   const handleSelectCustom = () => {

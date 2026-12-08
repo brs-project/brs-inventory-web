@@ -47,6 +47,11 @@ export interface MasterDataTableProps<TData> {
   pageSizeOptions?: number[]
   initialPageSize?: number
   renderMobileCard?: (item: TData) => React.ReactNode
+  /**
+   * 'flat' = neutral greys, 6px radius, no shadows, plain-text status filter and
+   * a one-line empty state. Columns can set meta.align = 'right' for numeric data.
+   */
+  variant?: 'default' | 'flat'
 }
 
 export function MasterDataTable<TData>({
@@ -69,7 +74,9 @@ export function MasterDataTable<TData>({
   pageSizeOptions = [10, 25, 50],
   initialPageSize = 10,
   renderMobileCard,
+  variant = 'default',
 }: MasterDataTableProps<TData>) {
+  const flat = variant === 'flat'
   const [sorting, setSorting] = useState<SortingState>([])
   const [pagination, setPagination] = useState({
     pageIndex: 0,
@@ -124,7 +131,12 @@ export function MasterDataTable<TData>({
   const isFiltered = searchQuery !== '' || statusFilter !== 'all'
 
   return (
-    <div className="bg-white rounded-xl border border-zinc-200/80 shadow-xs overflow-hidden select-none flex flex-col transition-all">
+    <div
+      className={cn(
+        'bg-white border overflow-hidden select-none flex flex-col',
+        flat ? 'rounded-md border-zinc-200' : 'rounded-xl border-zinc-200/80 shadow-xs transition-all'
+      )}
+    >
       {/* =========================================================================
           CONTROLS TOOLBAR: Search, Status Tabs, Actions
       ========================================================================= */}
@@ -132,7 +144,7 @@ export function MasterDataTable<TData>({
         {/* Left Side: Search + Segmented Tabs */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 max-w-2xl">
           {/* Sleek Search Box with Keyboard Hint */}
-          <div className="relative flex-1 min-w-[220px]">
+          <div className={cn('relative flex-1', flat ? 'min-w-[300px]' : 'min-w-[220px]')}>
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
               <Search className="h-4 w-4" />
             </div>
@@ -142,7 +154,12 @@ export function MasterDataTable<TData>({
               value={searchQuery}
               onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full pl-9 pr-14 py-2 bg-zinc-50/70 hover:bg-zinc-50 border border-zinc-200 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 rounded-lg transition-all focus:outline-none focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 shadow-2xs"
+              className={cn(
+                'w-full pl-9 pr-14 py-2 border border-zinc-200 text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-600',
+                flat
+                  ? 'bg-white rounded-md focus-visible:ring-2 focus-visible:ring-indigo-600/20'
+                  : 'bg-zinc-50/70 hover:bg-zinc-50 rounded-lg transition-all focus:bg-white focus:ring-2 focus:ring-indigo-100 shadow-2xs'
+              )}
             />
             {searchQuery ? (
               <button
@@ -155,7 +172,7 @@ export function MasterDataTable<TData>({
               </button>
             ) : (
               <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-                <kbd className="text-[10px] font-mono font-medium text-zinc-400 bg-white border border-zinc-200 px-1.5 py-0.5 rounded shadow-2xs">
+                <kbd className={cn('text-[10px] font-medium text-zinc-400 bg-white border border-zinc-200 px-1.5 py-0.5 rounded', flat ? 'font-sans' : 'font-mono shadow-2xs')}>
                   /
                 </kbd>
               </div>
@@ -164,7 +181,12 @@ export function MasterDataTable<TData>({
 
           {/* Status Segmented Control Tabs */}
           {onStatusFilterChange && (
-            <div className="bg-zinc-100/90 p-1 rounded-lg border border-zinc-200/70 inline-flex items-center gap-1 shrink-0 select-none">
+            <div
+              className={cn(
+                'inline-flex items-center shrink-0 select-none',
+                flat ? 'gap-4 px-1' : 'bg-zinc-100/90 p-1 rounded-lg border border-zinc-200/70 gap-1'
+              )}
+            >
               {(
                 [
                   { id: 'all', label: 'All', count: statusCounts?.all },
@@ -179,20 +201,34 @@ export function MasterDataTable<TData>({
                     type="button"
                     onClick={() => onStatusFilterChange(tab.id)}
                     className={cn(
-                      'px-3 py-1 text-xs font-medium rounded-md transition-all flex items-center gap-1.5 cursor-pointer',
-                      isActive
-                        ? 'bg-white text-zinc-900 font-semibold shadow-2xs border border-zinc-200/70'
-                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40'
+                      'text-xs font-medium flex items-center gap-1.5 cursor-pointer',
+                      flat
+                        ? cn(
+                            'py-1 border-b-2 -mb-px focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 rounded-sm',
+                            isActive
+                              ? 'border-indigo-600 text-zinc-900'
+                              : 'border-transparent text-zinc-600 hover:text-zinc-900'
+                          )
+                        : cn(
+                            'px-3 py-1 rounded-md transition-all',
+                            isActive
+                              ? 'bg-white text-zinc-900 font-semibold shadow-2xs border border-zinc-200/70'
+                              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40'
+                          )
                     )}
                   >
                     <span>{tab.label}</span>
                     {typeof tab.count === 'number' && (
                       <span
                         className={cn(
-                          'text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full',
-                          isActive
-                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                            : 'bg-zinc-200/70 text-zinc-500'
+                          flat
+                            ? 'text-xs tabular-nums text-zinc-400'
+                            : cn(
+                                'text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full',
+                                isActive
+                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                  : 'bg-zinc-200/70 text-zinc-500'
+                              )
                         )}
                       >
                         {tab.count}
@@ -224,9 +260,12 @@ export function MasterDataTable<TData>({
             <button
               type="button"
               onClick={onAdd}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs sm:text-sm font-medium shadow-xs shadow-indigo-600/20 transition cursor-pointer"
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs sm:text-sm font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2',
+                flat ? 'rounded-md' : 'rounded-lg shadow-xs shadow-indigo-600/20 transition'
+              )}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               <span>{addButtonLabel}</span>
             </button>
           )}
@@ -281,22 +320,34 @@ export function MasterDataTable<TData>({
             {table.getHeaderGroups().map((headerGroup) => (
               <tr
                 key={headerGroup.id}
-                className="bg-zinc-50/90 border-b border-zinc-200/80 text-zinc-500 font-semibold uppercase tracking-wider text-[11px] sticky top-0 z-10 backdrop-blur-xs"
+                className={cn(
+                  'border-b sticky top-0 z-10',
+                  flat
+                    ? 'bg-zinc-50 border-zinc-200 text-zinc-500 text-xs font-medium'
+                    : 'bg-zinc-50/90 border-zinc-200/80 text-zinc-500 font-semibold uppercase tracking-wider text-[11px] backdrop-blur-xs'
+                )}
               >
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort()
                   const sortDirection = header.column.getIsSorted()
+                  const alignRight =
+                    (header.column.columnDef.meta as { align?: 'left' | 'right' } | undefined)?.align === 'right'
 
                   return (
                     <th
                       key={header.id}
                       className={cn(
-                        'py-3 px-4 font-semibold select-none text-zinc-500',
+                        'px-4 select-none text-zinc-500',
+                        flat ? 'py-2.5 font-medium whitespace-nowrap' : 'py-3 font-semibold',
+                        alignRight && 'text-right',
                         canSort ? 'cursor-pointer hover:bg-zinc-100/80 transition' : ''
                       )}
+                      aria-sort={
+                        sortDirection === 'asc' ? 'ascending' : sortDirection === 'desc' ? 'descending' : undefined
+                      }
                       onClick={header.column.getToggleSortingHandler()}
                     >
-                      <div className="flex items-center gap-1.5">
+                      <div className={cn('flex items-center gap-1.5', alignRight && 'justify-end')}>
                         {flexRender(header.column.columnDef.header, header.getContext())}
                         {canSort && (
                           <span className="text-zinc-400">
@@ -334,10 +385,18 @@ export function MasterDataTable<TData>({
               table.getRowModel().rows.map((row) => (
                 <tr
                   key={row.id}
-                  className="hover:bg-zinc-50/90 transition-colors duration-150 group"
+                  className={cn('hover:bg-zinc-50/90 group', flat ? 'h-12' : 'transition-colors duration-150')}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="py-3 px-4 text-zinc-700">
+                    <td
+                      key={cell.id}
+                      className={cn(
+                        'px-4 text-zinc-700',
+                        flat ? 'py-1.5' : 'py-3',
+                        (cell.column.columnDef.meta as { align?: 'left' | 'right' } | undefined)?.align === 'right' &&
+                          'text-right'
+                      )}
+                    >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
@@ -348,13 +407,17 @@ export function MasterDataTable<TData>({
               <tr>
                 <td colSpan={columns.length} className="py-16 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
-                    <div className="h-11 w-11 rounded-xl bg-zinc-100 text-zinc-400 flex items-center justify-center mb-3 shadow-2xs">
-                      <Inbox className="h-5 w-5" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-zinc-900 mb-1">{emptyTitle}</h3>
-                    <p className="text-xs text-zinc-500 mb-5 leading-relaxed">
-                      {emptyDescription}
-                    </p>
+                    {!flat && (
+                      <div className="h-11 w-11 rounded-xl bg-zinc-100 text-zinc-400 flex items-center justify-center mb-3 shadow-2xs">
+                        <Inbox className="h-5 w-5" />
+                      </div>
+                    )}
+                    <h3 className={cn('text-sm font-semibold text-zinc-900', flat ? 'mb-3 font-normal text-zinc-600' : 'mb-1')}>
+                      {emptyTitle}
+                    </h3>
+                    {!flat && (
+                      <p className="text-xs text-zinc-500 mb-5 leading-relaxed">{emptyDescription}</p>
+                    )}
                     {isFiltered ? (
                       <button
                         type="button"
@@ -370,9 +433,12 @@ export function MasterDataTable<TData>({
                       <button
                         type="button"
                         onClick={onAdd}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs shadow-indigo-600/20 transition cursor-pointer"
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2',
+                          flat ? 'rounded-md' : 'rounded-lg shadow-xs shadow-indigo-600/20 transition'
+                        )}
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{addButtonLabel}</span>
                       </button>
                     ) : null}
@@ -390,12 +456,12 @@ export function MasterDataTable<TData>({
       <div className="px-4 py-3 border-t border-zinc-200/70 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
         <div className="flex items-center gap-3">
           <span>
-            Showing <strong className="font-semibold text-zinc-800 font-mono">{startRow}</strong>–
-            <strong className="font-semibold text-zinc-800 font-mono">{endRow}</strong> of{' '}
-            <strong className="font-semibold text-zinc-800 font-mono">{totalRows}</strong> records
+            Showing <strong className="font-semibold text-zinc-800 tabular-nums">{startRow}</strong>–
+            <strong className="font-semibold text-zinc-800 tabular-nums">{endRow}</strong> of{' '}
+            <strong className="font-semibold text-zinc-800 tabular-nums">{totalRows}</strong> records
           </span>
 
-          <span className="text-zinc-300">│</span>
+          <span className="text-zinc-300" aria-hidden="true">│</span>
 
           <div className="flex items-center gap-1.5">
             <span className="text-zinc-400">Rows:</span>
@@ -404,7 +470,7 @@ export function MasterDataTable<TData>({
               onChange={(e) => {
                 table.setPageSize(Number(e.target.value))
               }}
-              className="px-2 py-0.5 bg-white border border-zinc-200 rounded text-xs font-medium text-zinc-700 focus:outline-none focus:ring-1 focus:ring-indigo-600 cursor-pointer shadow-2xs"
+              className="px-2 py-0.5 bg-white border border-zinc-200 rounded text-xs font-medium text-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 cursor-pointer"
             >
               {pageSizeOptions.map((sz) => (
                 <option key={sz} value={sz}>
@@ -420,7 +486,7 @@ export function MasterDataTable<TData>({
             type="button"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 bg-white text-zinc-700 font-medium hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 bg-white text-zinc-700 font-medium hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>Prev</span>
@@ -435,7 +501,7 @@ export function MasterDataTable<TData>({
             type="button"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 bg-white text-zinc-700 font-medium hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-200 bg-white text-zinc-700 font-medium hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
           >
             <span>Next</span>
             <ChevronRight className="h-3.5 w-3.5" />

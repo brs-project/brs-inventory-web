@@ -248,15 +248,8 @@ export type Database = {
             foreignKeyName: "dispatch_records_transporter_id_fkey"
             columns: ["transporter_id"]
             isOneToOne: false
-            referencedRelation: "parties"
+            referencedRelation: "transporters"
             referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "dispatch_records_transporter_id_fkey"
-            columns: ["transporter_id"]
-            isOneToOne: false
-            referencedRelation: "view_party_turnover_summary"
-            referencedColumns: ["party_id"]
           },
           {
             foreignKeyName: "dispatch_records_trip_id_fkey"
@@ -398,6 +391,7 @@ export type Database = {
           status: string
           transaction_date: string
           transaction_type: string
+          transporter_id: string | null
           updated_at: string | null
           weight_kg: number | null
           weight_mt: number
@@ -412,6 +406,7 @@ export type Database = {
           status?: string
           transaction_date?: string
           transaction_type?: string
+          transporter_id?: string | null
           updated_at?: string | null
           weight_kg?: number | null
           weight_mt?: number
@@ -426,6 +421,7 @@ export type Database = {
           status?: string
           transaction_date?: string
           transaction_type?: string
+          transporter_id?: string | null
           updated_at?: string | null
           weight_kg?: number | null
           weight_mt?: number
@@ -585,30 +581,39 @@ export type Database = {
           city: string | null
           contact_person: string | null
           created_at: string | null
+          gstin: string | null
           id: string
           is_active: boolean
           name: string
           phone: string | null
+          state: string | null
+          state_code: string | null
           updated_at: string | null
         }
         Insert: {
           city?: string | null
           contact_person?: string | null
           created_at?: string | null
+          gstin?: string | null
           id?: string
           is_active?: boolean
           name: string
           phone?: string | null
+          state?: string | null
+          state_code?: string | null
           updated_at?: string | null
         }
         Update: {
           city?: string | null
           contact_person?: string | null
           created_at?: string | null
+          gstin?: string | null
           id?: string
           is_active?: boolean
           name?: string
           phone?: string | null
+          state?: string | null
+          state_code?: string | null
           updated_at?: string | null
         }
         Relationships: []
@@ -985,6 +990,24 @@ export type Database = {
           total_bills: number | null
           total_sauda_turnover_inr: number | null
           total_tonnage_mt: number | null
+        }
+        Relationships: []
+      }
+      view_transporters_with_trips: {
+        Row: {
+          city: string | null
+          contact_person: string | null
+          created_at: string | null
+          dispatch_trips: number
+          gstin: string | null
+          id: string | null
+          inward_trips: number
+          is_active: boolean | null
+          name: string | null
+          phone: string | null
+          state: string | null
+          state_code: string | null
+          updated_at: string | null
         }
         Relationships: []
       }

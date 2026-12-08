@@ -9,8 +9,13 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
-  const { user, clearUser } = useAuthStore()
+  const { user, clearUser, initialized } = useAuthStore()
   const location = useLocation()
+
+  // 0. Wait until the saved session has been checked
+  if (!initialized) {
+    return <div className="min-h-screen bg-slate-50" aria-busy="true" />
+  }
 
   // 1. If not authenticated, redirect to /login preserving intended destination
   if (!user) {

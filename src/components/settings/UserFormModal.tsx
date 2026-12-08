@@ -33,6 +33,11 @@ const ROLE_DESCRIPTIONS: Record<string, { label: string; desc: string; badgeColo
     desc: 'Full CRUD access to inventory transactions and master data. Can generate and export all analytical reports.',
     badgeColor: 'bg-purple-100 text-purple-800 border-purple-200',
   },
+  accountant: {
+    label: 'Accountant',
+    desc: 'Views weighbridge entries. Enters invoice rates, settles bills and reads rate reports. Cannot enter weights.',
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  },
   operator: {
     label: 'Weighbridge Operator',
     desc: 'Can create and modify weighbridge transactions, view inventory stock, and inspect master data.',
@@ -62,7 +67,7 @@ export function UserFormModal({
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
-  const [role, setRole] = useState<'admin' | 'manager' | 'operator' | 'viewer' | 'auditor'>('operator')
+  const [role, setRole] = useState<'admin' | 'manager' | 'accountant' | 'operator' | 'viewer' | 'auditor'>('operator')
   const [isActive, setIsActive] = useState(true)
   const [password, setPassword] = useState('')
   const [passwordConfirm, setPasswordConfirm] = useState('')
@@ -286,6 +291,7 @@ export function UserFormModal({
                 >
                   <option value="admin">Administrator (Full Access)</option>
                   <option value="manager">Operations Manager (CRUD &amp; Reports)</option>
+                  <option value="accountant">Accountant (Billing &amp; Rates)</option>
                   <option value="operator">Weighbridge Operator (Data Entry)</option>
                   <option value="viewer">Viewer (Read-Only)</option>
                   <option value="auditor">Stock Auditor (Audit &amp; Export)</option>

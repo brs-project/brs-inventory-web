@@ -100,6 +100,10 @@ export function useDispatch() {
         result = result.filter((d) => (d.lorry_number || '').toLowerCase().includes(q))
       }
 
+      if (filters.transporterId) {
+        result = result.filter((d) => d.transporter_id === filters.transporterId)
+      }
+
       if (filters.transporter?.trim()) {
         const q = filters.transporter.toLowerCase().trim()
         result = result.filter((d) => (d.transporter || '').toLowerCase().includes(q))

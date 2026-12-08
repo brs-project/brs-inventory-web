@@ -24,7 +24,6 @@ export interface DispatchRow {
   transporter?: {
     id: string;
     name: string;
-    code: string;
   } | null;
   quality_grades?: {
     id: string;
@@ -108,6 +107,7 @@ export function mapRowToDispatchEntry(row: DispatchRow): DispatchEntry {
     party_id: row.party_id,
     bill_number: row.purchase_bill_no || '',
     transporter: row.transporter?.name || '',
+    transporter_id: row.transporter_id ?? null,
     dispatch_bill_number: row.outward_bill_no,
     remarks: '',
     status: normalizedStatus as 'draft' | 'dispatched' | 'cancelled',
@@ -125,7 +125,7 @@ export async function fetchDispatchRecords(): Promise<DispatchEntry[]> {
   const { data, error } = await supabase
     .from('dispatch_records')
     .select(
-      '*, parties!party_id(id, name, code, city), transporter:parties!transporter_id(id, name, code), quality_grades(id, name, hsn_code)'
+      '*, parties!party_id(id, name, code, city), transporter:transporters!transporter_id(id, name), quality_grades(id, name, hsn_code)'
     )
     .order('created_at', { ascending: false });
 
@@ -155,7 +155,7 @@ export async function createDispatchRecord(formData: CreateDispatchInput): Promi
   if (!outward_bill_no) throw new Error('Outward Bill Number is required');
   if (!quality_grade_id) throw new Error('Quality Grade is required');
   if (!party_id) throw new Error('Party is required');
-  if (!lorry_no) throw new Error('Lorry Number is required');
+  if (!lorry_no) throw new Error('Lorry no. is required');
 
   const { data, error } = await supabase
     .from('dispatch_records')
@@ -171,7 +171,7 @@ export async function createDispatchRecord(formData: CreateDispatchInput): Promi
       status,
     })
     .select(
-      '*, parties!party_id(id, name, code, city), transporter:parties!transporter_id(id, name, code), quality_grades(id, name, hsn_code)'
+      '*, parties!party_id(id, name, code, city), transporter:transporters!transporter_id(id, name), quality_grades(id, name, hsn_code)'
     )
     .single();
 
@@ -223,7 +223,7 @@ export async function updateDispatchRecord(
     .update(updateData as any)
     .eq('id', id)
     .select(
-      '*, parties!party_id(id, name, code, city), transporter:parties!transporter_id(id, name, code), quality_grades(id, name, hsn_code)'
+      '*, parties!party_id(id, name, code, city), transporter:transporters!transporter_id(id, name), quality_grades(id, name, hsn_code)'
     )
     .single();
 

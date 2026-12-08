@@ -73,10 +73,10 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
     <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm flex flex-col justify-between select-none">
       <div className="mb-4">
         <h2 className="text-base font-bold text-slate-900 tracking-tight">
-          Daily Inward vs Outward (MT)
+          Inward and dispatch each day
         </h2>
         <p className="text-xs text-slate-500 font-normal mt-0.5">
-          Last 14 days weighbridge transaction volume
+          MT received and sent out, last 7 days.
         </p>
       </div>
 

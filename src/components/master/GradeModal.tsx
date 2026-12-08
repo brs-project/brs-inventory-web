@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, Loader2, Save, Award, IndianRupee, FileText } from 'lucide-react'
 import { cn } from '@lib/utils'
+import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney } from '@lib/permissions'
 import type { Quality } from '@types'
 
 const CATEGORIES = ['Scrap', 'Heavy', 'Processed', 'Primary', 'Other']
@@ -43,6 +45,7 @@ export function GradeModal({
   onSave,
   nextCode = 'Q001',
 }: GradeModalProps) {
+  const { user } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(quality)
 
@@ -220,6 +223,7 @@ export function GradeModal({
               )}
             </div>
 
+            {canSeeMoney(user?.role) && (
             <div>
               <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
                 <IndianRupee className="h-3.5 w-3.5 text-zinc-400" />
@@ -242,6 +246,7 @@ export function GradeModal({
                 </span>
               </div>
             </div>
+            )}
           </div>
 
           {/* Row 3: Unit of Measure & Category */}

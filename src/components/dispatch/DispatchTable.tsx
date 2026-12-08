@@ -1,4 +1,4 @@
-import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
+import { formatISTDate } from '@lib/dateUtils'
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -23,7 +23,6 @@ import {
   ChevronsRight,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
-import { EmptyState } from '@components/ui/EmptyState'
 import { SkeletonTable } from '@components/ui/Skeleton'
 import type { DispatchEntry } from '@types'
 
@@ -54,14 +53,6 @@ export function DispatchTable({
     return data.reduce((sum, item) => sum + (item.bill_weight || 0), 0)
   }, [data])
 
-  const uniquePartiesCount = useMemo(() => {
-    const set = new Set<string>()
-    for (const d of data) {
-      if (d.party_id) set.add(d.party_id)
-      if (d.parties?.party_name) set.add(d.parties.party_name)
-    }
-    return set.size
-  }, [data])
 
   const columns = useMemo<ColumnDef<DispatchEntry>[]>(
     () => [
@@ -84,7 +75,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center justify-center gap-1 w-full text-center hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>DATE</span>
+            <span>Date</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -100,11 +91,6 @@ export function DispatchTable({
               <span className="font-mono text-xs font-semibold text-zinc-700 block">
                 {formatISTDate(row.original.dispatch_date)}
               </span>
-              {row.original.created_at ? (
-                <span className="text-[10px] text-zinc-400 font-mono block" title="Created At (IST)">
-                  {formatISTDateTime(row.original.created_at)}
-                </span>
-              ) : null}
             </div>
           )
         },
@@ -119,7 +105,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center gap-1 hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>QUALITY</span>
+            <span>Grade</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -131,19 +117,7 @@ export function DispatchTable({
         ),
         cell: ({ row }) => {
           const name = row.original.qualities?.quality_name || row.original.quality_id
-          const cat = row.original.qualities?.category || 'Scrap'
-          return (
-            <div className="leading-tight space-y-0.5">
-              <div className="font-medium text-zinc-900 text-[13px] whitespace-nowrap">
-                {name}
-              </div>
-              <div>
-                <span className="px-1.5 py-0.2 rounded text-[9.5px] font-semibold uppercase bg-slate-100 text-slate-600 border border-slate-200/80">
-                  {cat}
-                </span>
-              </div>
-            </div>
-          )
+          return <span className="whitespace-nowrap text-sm text-zinc-900">{name}</span>
         },
         size: 130,
       },
@@ -155,7 +129,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center gap-1 hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>LORRY NO</span>
+            <span>Lorry no.</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -182,7 +156,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center justify-end gap-1 w-full text-right hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>BILL WT</span>
+            <span>Weight (MT)</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -194,8 +168,7 @@ export function DispatchTable({
         ),
         cell: ({ row }) => (
           <div className="font-mono font-bold text-[13.5px] text-zinc-900 text-right tabular-nums whitespace-nowrap">
-            {row.original.bill_weight.toFixed(3)}{' '}
-            <span className="text-xs font-normal text-zinc-400">MT</span>
+            {row.original.bill_weight.toFixed(3)}
           </div>
         ),
         size: 110,
@@ -209,7 +182,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center gap-1 hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>PARTY NAME</span>
+            <span>Buyer</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -221,25 +194,17 @@ export function DispatchTable({
         ),
         cell: ({ row }) => {
           const name = row.original.parties?.party_name || row.original.party_id
-          const code = row.original.parties?.party_code || row.original.party_id
           return (
-            <div className="leading-tight space-y-0.5 max-w-[170px]" title={name}>
-              <div className="font-semibold text-zinc-900 text-[13px] truncate">
-                {name}
-              </div>
-              {code && (
-                <div className="text-[10.5px] font-mono text-zinc-400">
-                  {code}
-                </div>
-              )}
-            </div>
+            <span className="block max-w-[200px] truncate text-sm font-medium text-zinc-900" title={name}>
+              {name}
+            </span>
           )
         },
         size: 170,
       },
       {
         accessorKey: 'bill_number',
-        header: 'BILL NO',
+        header: 'Ref bill no.',
         cell: ({ row }) => (
           <span className="font-mono text-xs font-medium text-zinc-400 block whitespace-nowrap">
             {row.original.bill_number || '—'}
@@ -249,7 +214,7 @@ export function DispatchTable({
       },
       {
         accessorKey: 'transporter',
-        header: 'TRANSPORTER',
+        header: 'Transporter',
         cell: ({ row }) => (
           <span
             className="italic text-xs text-zinc-600 block truncate max-w-[150px]"
@@ -268,7 +233,7 @@ export function DispatchTable({
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
             className="flex items-center justify-center gap-1 w-full text-center hover:text-zinc-900 transition-colors cursor-pointer"
           >
-            <span>DISPATCH BILL</span>
+            <span>Bill no.</span>
             {column.getIsSorted() === 'asc' ? (
               <ArrowUp className="h-3 w-3 text-zinc-900" />
             ) : column.getIsSorted() === 'desc' ? (
@@ -289,29 +254,15 @@ export function DispatchTable({
       },
       {
         accessorKey: 'status',
-        header: 'STATUS',
+        header: 'Status',
         cell: ({ row }) => {
           const s = row.original.status
-          if (s === 'dispatched') {
-            return (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs whitespace-nowrap">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                <span>Dispatched</span>
-              </span>
-            )
-          }
-          if (s === 'draft') {
-            return (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/80 shadow-2xs whitespace-nowrap">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                <span>Draft</span>
-              </span>
-            )
-          }
+          const dot = s === 'dispatched' ? 'bg-emerald-500' : s === 'draft' ? 'bg-amber-500' : 'bg-slate-400'
+          const word = s === 'dispatched' ? 'Dispatched' : s === 'draft' ? 'Draft' : 'Cancelled'
           return (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 shadow-2xs whitespace-nowrap">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-              <span>Cancelled</span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-zinc-700">
+              <span className={`h-2 w-2 rounded-full ${dot}`} />
+              {word}
             </span>
           )
         },
@@ -319,7 +270,7 @@ export function DispatchTable({
       },
       {
         id: 'actions',
-        header: 'ACTIONS',
+        header: '',
         enableSorting: false,
         cell: ({ row }) => {
           const item = row.original
@@ -393,10 +344,9 @@ export function DispatchTable({
   // Empty state
   if (data.length === 0) {
     return (
-      <EmptyState
-        title="No Dispatch Records Found"
-        description="There are no outward dispatch records matching your current filter criteria or date range."
-      />
+      <p className="rounded-md border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-600">
+        No dispatches found. Change the search or dates.
+      </p>
     )
   }
 
@@ -413,13 +363,13 @@ export function DispatchTable({
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr
                   key={headerGroup.id}
-                  className="bg-[#F4F5F7] border-b border-[#E5E7EB] text-zinc-500 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                  className="bg-[#F4F5F7] border-b border-[#E5E7EB] text-zinc-600 text-sm font-medium"
                 >
                   {headerGroup.headers.map((header) => (
                     <th
                       key={header.id}
                       style={{ width: `${header.getSize()}px` }}
-                      className="px-3.5 py-3 border-b border-[#E5E7EB]"
+                      className="px-3.5 py-2 text-left border-b border-[#E5E7EB]"
                     >
                       {header.isPlaceholder
                         ? null
@@ -436,10 +386,10 @@ export function DispatchTable({
                 <tr
                   key={row.id}
                   onClick={() => onViewDetail(row.original)}
-                  className="hover:bg-zinc-50/90 transition-colors cursor-pointer group text-xs text-zinc-700"
+                  className="h-12 hover:bg-zinc-50/90 transition-colors cursor-pointer group text-sm text-zinc-700"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3.5 py-2.5">
+                    <td key={cell.id} className="px-3.5 py-1">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
@@ -449,21 +399,11 @@ export function DispatchTable({
           </table>
         </div>
 
-        {/* Anchored Totals Footer Bar */}
-        <div className="bg-[#111827] text-white px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-          <div className="text-zinc-300 font-medium">
-            <strong className="text-white font-mono">{data.length}</strong> dispatches recorded across{' '}
-            <strong className="text-white font-mono">{uniquePartiesCount}</strong> unique buyers
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-zinc-400 uppercase font-semibold text-[11px] tracking-wider">
-              Total Outward Tonnage:
-            </span>
-            <span className="font-mono font-bold text-white text-sm sm:text-base tabular-nums">
-              {totalBillWeight.toFixed(3)} MT
-            </span>
-          </div>
+        <div className="flex items-center justify-between border-t border-[#E5E7EB] bg-[#F4F5F7] px-4 py-2 text-sm text-zinc-700">
+          <span>{data.length} dispatches</span>
+          <span>
+            Total <strong className="font-mono tabular-nums">{totalBillWeight.toFixed(3)}</strong> MT
+          </span>
         </div>
       </div>
 

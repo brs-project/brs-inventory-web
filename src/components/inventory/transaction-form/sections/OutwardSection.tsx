@@ -34,7 +34,7 @@ export function OutwardSection({
     >
       {/* Row 1: Lorry Out & Outward Weight */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Lorry Number (Out) */}
+        {/* Lorry no. (Out) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">

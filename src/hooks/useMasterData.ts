@@ -123,15 +123,12 @@ export function useParties() {
     setIsLoading(true)
     setError(null)
     try {
-      const target = parties.find((p) => p.id === id)
       await apiDeleteParty(id)
       setParties((prev) => prev.filter((p) => p.id !== id))
-      toast.success(target ? `Party '${target.party_name || target.name}' deleted` : 'Party deleted successfully')
       return true
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete party'
       setError(msg)
-      toast.error(msg)
       throw err
     } finally {
       setIsLoading(false)

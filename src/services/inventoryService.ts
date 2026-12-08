@@ -10,6 +10,7 @@ export interface InventoryTransactionRow {
   party_id: string;
   quality_grade_id: string;
   lorry_number: string | null;
+  transporter_id?: string | null;
   weight_mt: number;
   weight_kg: number | null;
   transaction_type: string;
@@ -44,6 +45,8 @@ export interface TransactionFilters {
 }
 
 export interface CreateInventoryTransactionInput {
+  /** Transporter from Master Hub. Leave empty for own lorry. */
+  transporter_id?: string | null;
   transaction_date?: string | Date;
   transactionDate?: string;
   invoice_no?: string;
@@ -67,6 +70,8 @@ export interface CreateInventoryTransactionInput {
   transactionType?: string;
   status?: string;
   remarks?: string;
+  saudaRatePerMt?: number | '';
+  saudaRate?: number | '';
 }
 
 export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTransaction {
@@ -117,6 +122,7 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
     created_at: row.created_at || new Date().toISOString(),
     updated_at: row.updated_at || new Date().toISOString(),
     lorry_number: row.lorry_number || undefined,
+    transporter_id: row.transporter_id ?? null,
     vehicle_in_id: row.lorry_number || undefined,
     vehicle_out_id: row.lorry_number || undefined,
     parties: party,
@@ -263,6 +269,7 @@ export async function createInventoryTransaction(
     transaction_type,
     status,
   };
+  if (payload.transporter_id) insertPayload.transporter_id = payload.transporter_id;
   delete insertPayload.weight_kg;
 
   console.log('[inventoryService.createInventoryTransaction] Insert Payload:', insertPayload);
@@ -279,6 +286,36 @@ export async function createInventoryTransaction(
     const detail = error.details ? ` (${error.details})` : '';
     const hint = error.hint ? ` [Hint: ${error.hint}]` : '';
     throw new Error(`${error.message}${detail}${hint}`);
+  }
+
+  // Auto-sync inward entry into public.bill_settlements for commercial under-billing
+  if (transaction_type === 'INWARD') {
+    try {
+      const saudaKgRate = payload.saudaRatePerMt
+        ? Number(payload.saudaRatePerMt) / 1000
+        : payload.saudaRate
+        ? Number(payload.saudaRate)
+        : 0;
+
+      await supabase.from('bill_settlements').insert({
+        bill_date: transaction_date,
+        party_id,
+        quality_grade_id,
+        lorry_no: lorry_number,
+        quantity_mt: weight_mt,
+        quantity_kg: Math.round(weight_mt * 1000),
+        actual_rate: saudaKgRate,
+        bill_rate: 0,
+        rate_diff: 0,
+        rtgs_amount: 0,
+        billing_type: 'UNDER_BILLING',
+        payment_status: 'pending',
+        notes: invoice_no ? `Inward Slip: ${invoice_no}` : null,
+      });
+      console.log('[inventoryService] Successfully auto-synced inward consignment to bill_settlements.');
+    } catch (syncErr) {
+      console.warn('[inventoryService] Notice: auto-sync to bill_settlements warning:', syncErr);
+    }
   }
 
   // Retrieve joined party and quality metadata for returned model

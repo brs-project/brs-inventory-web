@@ -434,7 +434,7 @@ export function RateDifferenceReport() {
         `${idx + 1}. ${r.bill_date} | ${r.item_name}${r.lorry_no ? ` | Lorry: ${r.lorry_no}` : ''}`
       )
       lines.push(
-        `   • Qty: ${r.qty.toFixed(3)} MT | Bill: ₹${r.bill_rate} | Sauda: ₹${r.sauda_rate}`
+        `   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ₹${r.bill_rate} | Agreed: ₹${r.sauda_rate}`
       )
       lines.push(
         `   • Diff: ${r.difference >= 0 ? '+' : ''}₹${r.difference}/unit | Amount: ₹${r.total_amount.toLocaleString('en-IN')}`
@@ -476,10 +476,10 @@ export function RateDifferenceReport() {
       'Party Code': r.party_code || '',
       Item: r.item_name,
       'HSN Code': r.hsn_code || '7204',
-      'Lorry No': r.lorry_no || '',
+      'Lorry no.': r.lorry_no || '',
       'Quantity (MT)': r.qty.toFixed(3),
-      'Bill Rate (INR)': r.bill_rate,
-      'Sauda Rate (INR)': r.sauda_rate,
+      'Invoice rate (INR)': r.bill_rate,
+      'Agreed rate (INR)': r.sauda_rate,
       'Difference (INR)': r.difference,
       'Total Amount (INR)': r.total_amount,
       'Paid Amount (INR)': r.paid_amount,
@@ -515,11 +515,11 @@ export function RateDifferenceReport() {
               <TrendingUp className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              <h1 className="sr-only">
                 Vendor Payable & Rate Difference Report
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Sauda rate differences, vendor payable ledgers, and settlement tracking
+                Rate differences, vendor payable ledgers, and settlement tracking
               </p>
             </div>
           </div>
@@ -577,10 +577,10 @@ export function RateDifferenceReport() {
           </p>
         </div>
 
-        {/* KPI 2: Total Payable Amount */}
+        {/* KPI 2: Amount to pay */}
         <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
           <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total Payable Amount
+            Amount to pay
           </span>
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
@@ -966,10 +966,10 @@ export function RateDifferenceReport() {
                                       <tr className="bg-zinc-100/70 dark:bg-zinc-800 text-zinc-500 font-bold uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-700">
                                         <th className="py-2 px-3">Date</th>
                                         <th className="py-2 px-3">Item / Scrap Grade</th>
-                                        <th className="py-2 px-3">Lorry No</th>
+                                        <th className="py-2 px-3">Lorry no.</th>
                                         <th className="py-2 px-3 text-right">Qty (MT)</th>
-                                        <th className="py-2 px-3 text-right">Bill Rate</th>
-                                        <th className="py-2 px-3 text-right">Sauda Rate</th>
+                                        <th className="py-2 px-3 text-right">Invoice rate</th>
+                                        <th className="py-2 px-3 text-right">Agreed rate</th>
                                         <th className="py-2 px-3 text-right">Diff (₹)</th>
                                         <th className="py-2 px-3 text-right">Total Amount (₹)</th>
                                         <th className="py-2 px-3 text-center">Status</th>
@@ -1097,8 +1097,8 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-3 text-center">HSN Code</th>
                       <th className="py-3 px-3 text-right">Deals</th>
                       <th className="py-3 px-4 text-right">Total Qty (MT)</th>
-                      <th className="py-3 px-4 text-right">Avg Bill Rate (₹)</th>
-                      <th className="py-3 px-4 text-right">Wtd Avg Sauda Rate (₹)</th>
+                      <th className="py-3 px-4 text-right">Avg Invoice rate (₹)</th>
+                      <th className="py-3 px-4 text-right">Wtd Avg Agreed rate (₹)</th>
                       <th className="py-3 px-4 text-right">Wtd Avg Diff (₹/MT)</th>
                       <th className="py-3 px-4 text-right">Total Diff Amount (₹)</th>
                     </tr>
@@ -1309,7 +1309,7 @@ export function RateDifferenceReport() {
                         className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
                       >
                         <div className="flex items-center justify-end gap-1">
-                          <span>Bill Rate</span>
+                          <span>Invoice rate</span>
                           <ArrowUpDown className="h-3 w-3" />
                         </div>
                       </th>
@@ -1318,7 +1318,7 @@ export function RateDifferenceReport() {
                         className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
                       >
                         <div className="flex items-center justify-end gap-1">
-                          <span>Sauda Rate</span>
+                          <span>Agreed rate</span>
                           <ArrowUpDown className="h-3 w-3" />
                         </div>
                       </th>

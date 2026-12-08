@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@store/authStore'
 import type { UserProfile } from '@types'
+import { signInWithEmail, sendPasswordReset, signOutEverywhere } from '@/services/authService'
 
 export function useAuth() {
   const navigate = useNavigate()
@@ -9,79 +10,40 @@ export function useAuth() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  /**
-   * Mock asynchronous Sign In operation (1500ms delay)
-   */
+  /** Signs in with Supabase and loads the person's role. */
   const signIn = async (email: string, password: string): Promise<UserProfile> => {
     setLoading(true)
     setStoreLoading(true)
     setError(null)
-
-    return new Promise<UserProfile>((resolve, reject) => {
-      setTimeout(() => {
-        // Special case simulation for disabled account testing
-        if (email.toLowerCase().includes('disabled')) {
-          const disabledUser: UserProfile = {
-            id: '99',
-            full_name: 'Disabled User',
-            role: 'operator',
-            is_active: false,
-            created_at: new Date().toISOString(),
-          }
-          setUser(disabledUser)
-          setLoading(false)
-          setStoreLoading(false)
-          resolve(disabledUser)
-          return
-        }
-
-        // Special case simulation for wrong password testing
-        if (password === 'wrongpass') {
-          const errMessage = 'Invalid email or password. Please check your credentials.'
-          setError(errMessage)
-          setLoading(false)
-          setStoreLoading(false)
-          reject(new Error(errMessage))
-          return
-        }
-
-        // Standard successful sign in
-        const mockUser: UserProfile = {
-          id: '1',
-          full_name: 'Admin User',
-          phone: '+91 98765 43210',
-          role: 'admin',
-          is_active: true,
-          created_at: '2026-09-14T09:00:00Z',
-        }
-
-        setUser(mockUser)
-        setLoading(false)
-        setStoreLoading(false)
-        resolve(mockUser)
-      }, 1500)
-    })
+    try {
+      const profile = await signInWithEmail(email, password)
+      setUser(profile)
+      return profile
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not sign in. Try again.'
+      setError(msg)
+      throw err
+    } finally {
+      setLoading(false)
+      setStoreLoading(false)
+    }
   }
 
-  /**
-   * Mock asynchronous Password Reset Link operation (1500ms delay)
-   */
-  const resetPassword = async (_email: string): Promise<boolean> => {
+  /** Emails a password reset link. */
+  const resetPassword = async (email: string): Promise<boolean> => {
     setLoading(true)
     setError(null)
-
-    return new Promise<boolean>((resolve) => {
-      setTimeout(() => {
-        setLoading(false)
-        resolve(true)
-      }, 1500)
-    })
+    try {
+      await sendPasswordReset(email)
+      return true
+    } finally {
+      setLoading(false)
+    }
   }
 
-  /**
-   * Sign out current user and redirect to login
-   */
+  /** Sign out and go to the login page. */
   const signOut = () => {
+    void signOutEverywhere()
     clearUser()
     navigate('/login', { replace: true })
   }

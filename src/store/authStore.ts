@@ -4,6 +4,9 @@ import type { UserProfile } from '@/types'
 export interface AuthState {
   user: UserProfile | null
   isLoading: boolean
+  /** False until the saved session has been checked on page load. */
+  initialized: boolean
+  setInitialized: (v: boolean) => void
   setUser: (user: UserProfile | null) => void
   setIsLoading: (isLoading: boolean) => void
   clearUser: () => void
@@ -12,6 +15,8 @@ export interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isLoading: false,
+  initialized: false,
+  setInitialized: (initialized) => set({ initialized }),
   setUser: (user) => set({ user, isLoading: false }),
   setIsLoading: (isLoading) => set({ isLoading }),
   clearUser: () => set({ user: null, isLoading: false }),

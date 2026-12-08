@@ -1,0 +1,336 @@
+import { useState, useMemo, useEffect, useCallback } from 'react'
+import { Printer, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/services/supabaseClient'
+import { createInventoryTransaction } from '@/services/inventoryService'
+import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
+import { useInventory } from '@hooks/useInventory'
+import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney } from '@lib/permissions'
+import { getISTTodayDateString, formatISTTime } from '@lib/dateUtils'
+import { InwardQuickForm } from './InwardQuickForm'
+import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
+import type {
+  InwardFormData,
+  KnownVehicle,
+  SavedWeighbridgeRecord,
+} from './types'
+
+export function InwardWeighbridgeWorkflow() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const { parties } = useParties()
+  const { qualities } = useQualities()
+  const { transporters } = useTransporters()
+  /** Master Hub transporter id for the picked name; null for own lorry or unknown names. */
+  const transporterIdForName = (name?: string) =>
+    transporters.find((t) => t.name.toLowerCase() === (name || '').trim().toLowerCase())?.id ?? null
+  const { transactions } = useInventory()
+
+  const todayIST = useMemo(() => getISTTodayDateString(), [])
+
+  // Known vehicles cache (from transports & vehicles)
+  const [knownVehicles, setKnownVehicles] = useState<KnownVehicle[]>([])
+
+  useEffect(() => {
+    async function loadKnownVehicles() {
+      try {
+        const [transportsRes, vehiclesRes] = await Promise.all([
+          supabase.from('transports').select('vehicle_number, transporter_name, default_tare_weight_mt, driver_name, driver_phone').limit(100),
+          supabase.from('vehicles').select('plate_number, last_known_tare_weight, transporter_name, driver_name, driver_phone').limit(100),
+        ])
+
+        const map = new Map<string, KnownVehicle>()
+
+        if (transportsRes.data) {
+          for (const t of transportsRes.data) {
+            const plate = (t.vehicle_number || '').trim().toUpperCase()
+            if (plate) {
+              map.set(plate, {
+                lorryNumber: plate,
+                transporterName: t.transporter_name || undefined,
+                registeredTareMt: t.default_tare_weight_mt ? Number(t.default_tare_weight_mt) : undefined,
+                driverName: t.driver_name || undefined,
+                driverPhone: t.driver_phone || undefined,
+              })
+            }
+          }
+        }
+
+        if (vehiclesRes.data) {
+          for (const v of vehiclesRes.data) {
+            const plate = (v.plate_number || '').trim().toUpperCase()
+            if (plate) {
+              const existing = map.get(plate) || { lorryNumber: plate }
+              if (v.last_known_tare_weight && !existing.registeredTareMt) {
+                existing.registeredTareMt = Number(v.last_known_tare_weight) / 1000
+              }
+              if (v.transporter_name && !existing.transporterName) {
+                existing.transporterName = v.transporter_name
+              }
+              map.set(plate, existing)
+            }
+          }
+        }
+
+        // Also add unique vehicles from recent inventory transactions
+        if (transactions && transactions.length > 0) {
+          for (const tx of transactions) {
+            const lorry = (tx.lorry_number || tx.vehicle_in_id || '').trim().toUpperCase()
+            if (lorry && !map.has(lorry)) {
+              map.set(lorry, { lorryNumber: lorry })
+            }
+          }
+        }
+
+        setKnownVehicles(Array.from(map.values()))
+      } catch (err) {
+        console.error('Failed to load known vehicles:', err)
+      }
+    }
+
+    loadKnownVehicles()
+  }, [transactions])
+
+  // Sequence Slip Number Generator: WB-{YYYYMMDD}-{SERIAL}
+  const generateNextSlipNumber = useCallback(() => {
+    const cleanDate = todayIST.replace(/-/g, '')
+    const prefix = `WB-${cleanDate}-`
+
+    let maxSerial = 1000
+    if (transactions) {
+      for (const t of transactions) {
+        const bill = t.bill_number || ''
+        if (bill.startsWith(prefix)) {
+          const serialPart = bill.slice(prefix.length)
+          const num = parseInt(serialPart, 10)
+          if (!isNaN(num) && num > maxSerial) {
+            maxSerial = num
+          }
+        }
+      }
+    }
+    return `${prefix}${maxSerial + 1}`
+  }, [todayIST, transactions])
+
+  const emptyForm = (slipNumber: string): InwardFormData => ({
+    transactionDate: todayIST,
+    partyId: '',
+    lorryNumber: '',
+    transporterName: '',
+    supplierChallanNo: '',
+    qualityGradeId: '',
+    targetYardLot: 'Main Yard',
+    saudaRatePerMt: '',
+    grossWeightMt: '',
+    tareWeightMt: '',
+    deductionValue: '',
+    deductionUnit: 'kg',
+    isCrossDock: false,
+    outwardLorryNumber: '',
+    outwardPartyId: '',
+    outwardChallanNo: '',
+    outwardTargetWeightMt: '',
+    slipNumber,
+  })
+
+  const [formData, setFormData] = useState<InwardFormData>(() => emptyForm(generateNextSlipNumber()))
+  const [savedRecord, setSavedRecord] = useState<SavedWeighbridgeRecord | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
+
+  const showRate = canSeeMoney(user?.role)
+
+  // Calculations: Net = Gross - Tare - Deduction (deduction typed in kg)
+  const grossNum = typeof formData.grossWeightMt === 'number' ? formData.grossWeightMt : 0
+  const tareNum = typeof formData.tareWeightMt === 'number' ? formData.tareWeightMt : 0
+  const deductionKg = typeof formData.deductionValue === 'number' ? formData.deductionValue : 0
+  const deductionMt = Math.round(deductionKg) / 1000
+
+  const netWeightMt = useMemo(() => {
+    if (grossNum <= 0 || tareNum <= 0 || tareNum >= grossNum) return 0
+    return Math.max(0, Math.round((grossNum - tareNum - deductionMt) * 1000) / 1000)
+  }, [grossNum, tareNum, deductionMt])
+
+  const selectedParty = useMemo(() => parties.find((p) => p.id === formData.partyId), [parties, formData.partyId])
+  const selectedQuality = useMemo(
+    () => qualities.find((q) => q.id === formData.qualityGradeId),
+    [qualities, formData.qualityGradeId]
+  )
+
+  const updateField = <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => {
+    if (key === 'tareWeightMt') setTareFilledFromVisit(false)
+    setFormData((prev) => ({ ...prev, [key]: value }))
+  }
+
+  // A lorry seen before brings back its usual tare and transporter, unless already filled in.
+  const matchedVehicle = useMemo(() => {
+    const clean = formData.lorryNumber.trim().toUpperCase().replace(/\s+/g, '')
+    if (clean.length < 4) return null
+    return knownVehicles.find((v) => v.lorryNumber.trim().toUpperCase().replace(/\s+/g, '') === clean) || null
+  }, [knownVehicles, formData.lorryNumber])
+
+  const matchedLorry = matchedVehicle?.lorryNumber
+  useEffect(() => {
+    if (!matchedVehicle) return
+    setFormData((prev) => {
+      const next = { ...prev }
+      let changed = false
+      if (matchedVehicle.registeredTareMt && prev.tareWeightMt === '') {
+        next.tareWeightMt = matchedVehicle.registeredTareMt
+        changed = true
+        setTareFilledFromVisit(true)
+      }
+      if (matchedVehicle.transporterName && !prev.transporterName) {
+        next.transporterName = matchedVehicle.transporterName
+        changed = true
+      }
+      return changed ? next : prev
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchedLorry])
+
+  const nextSlipAfter = (slip: string) => {
+    const m = slip.match(/^(.*-)(\d+)$/)
+    return m ? `${m[1]}${parseInt(m[2], 10) + 1}` : generateNextSlipNumber()
+  }
+
+  const handleClear = () => {
+    setFormData(emptyForm(formData.slipNumber))
+    setTareFilledFromVisit(false)
+    setSubmitError(null)
+  }
+
+  const handleSave = async () => {
+    setSubmitError(null)
+    setIsSubmitting(true)
+    try {
+      const createdTxn = await createInventoryTransaction({
+        transaction_date: formData.transactionDate,
+        transporter_id: transporterIdForName(formData.transporterName),
+        invoice_no: formData.slipNumber,
+        party_id: formData.partyId,
+        quality_grade_id: formData.qualityGradeId,
+        lorry_number: formData.lorryNumber.trim().toUpperCase(),
+        weight_mt: netWeightMt,
+        transaction_type: 'INWARD',
+        status: 'Completed',
+        saudaRatePerMt: showRate ? formData.saudaRatePerMt : '',
+      })
+
+      // Remember this lorry's tare for next time (not critical if it fails)
+      try {
+        const cleanLorry = formData.lorryNumber.trim().toUpperCase()
+        await supabase
+          .from('transports')
+          .update({ default_tare_weight_mt: tareNum, updated_at: new Date().toISOString() })
+          .ilike('vehicle_number', cleanLorry)
+        await supabase
+          .from('vehicles')
+          .update({
+            last_known_tare_weight: Math.round(tareNum * 1000),
+            tare_captured_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .ilike('plate_number', cleanLorry)
+      } catch (err) {
+        console.warn('Non-critical vehicle tare update warning:', err)
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['inventory-transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['stocks'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard-metrics-live'] })
+
+      setSavedRecord({
+        transactionId: createdTxn.id,
+        slipNumber: formData.slipNumber,
+        transactionDate: formData.transactionDate,
+        inwardTime: formatISTTime(new Date()),
+        partyName: selectedParty?.name || selectedParty?.party_name || 'Supplier',
+        partyCode: selectedParty?.code || selectedParty?.party_code,
+        partyCity: selectedParty?.city,
+        qualityName: selectedQuality?.name || selectedQuality?.quality_name || 'Grade',
+        qualityCode: selectedQuality?.hsn_code || selectedQuality?.quality_code,
+        targetYardLot: formData.targetYardLot,
+        lorryNumber: formData.lorryNumber.trim().toUpperCase(),
+        transporterName: formData.transporterName || undefined,
+        supplierChallanNo: formData.supplierChallanNo || undefined,
+        grossWeightMt: grossNum,
+        tareWeightMt: tareNum,
+        deductionMt,
+        netWeightMt,
+        netWeightKg: Math.round(netWeightMt * 1000),
+      })
+
+      // Ready for the next truck straight away
+      setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
+      setTareFilledFromVisit(false)
+      setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 50)
+    } catch (err: any) {
+      console.error('Error saving inward transaction:', err)
+      setSubmitError(err?.message ? `Could not save. ${err.message}` : 'Could not save. Try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      {savedRecord && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 print:hidden"
+        >
+          <p className="text-sm font-medium text-emerald-900">
+            Saved. Slip ready to print.{' '}
+            <span className="font-mono font-normal text-emerald-800">
+              {savedRecord.lorryNumber} · {savedRecord.netWeightMt.toFixed(3)} MT
+            </span>
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Print slip</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSavedRecord(null)}
+              aria-label="Dismiss"
+              className="rounded-md p-1.5 text-emerald-800 hover:bg-emerald-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="print:hidden">
+        <InwardQuickForm
+          values={formData}
+          onChange={updateField}
+          netWeightMt={netWeightMt}
+          showRate={showRate}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          tareFilledFromVisit={tareFilledFromVisit}
+          onSave={handleSave}
+          onClear={handleClear}
+        />
+      </div>
+
+      {/* Only the slip prints */}
+      {savedRecord && (
+        <div className="hidden print:block">
+          <WeighbridgeSlipDocument record={savedRecord} />
+        </div>
+      )}
+    </div>
+  )
+}

@@ -10,9 +10,10 @@ interface QualityItem {
 interface QualityPieChartProps {
   data: QualityItem[]
   isLoading?: boolean
+  overDispatched?: { name: string; shortBy: number }[]
 }
 
-export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
+export function QualityPieChart({ data, isLoading, overDispatched = [] }: QualityPieChartProps) {
   const totalWeight = data.reduce((acc, curr) => acc + curr.value, 0)
 
   const CustomTooltip = ({ active, payload }: any) => {
@@ -52,10 +53,10 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
     <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm flex flex-col justify-between select-none">
       <div className="mb-2">
         <h2 className="text-base font-bold text-slate-900 tracking-tight">
-          Quality-wise Stock Distribution
+          Stock by grade
         </h2>
         <p className="text-xs text-slate-500 font-normal mt-0.5">
-          Current stock breakdown by grade
+          MT in the yard now, per grade.
         </p>
       </div>
 
@@ -111,6 +112,12 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
           )
         })}
       </div>
+
+      {overDispatched.length > 0 && (
+        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-amber-700">
+          Sent out more than received: {overDispatched.map((g) => `${g.name} (${g.shortBy} MT)`).join(', ')}. Yard stock above already subtracts this.
+        </p>
+      )}
     </div>
   )
 }

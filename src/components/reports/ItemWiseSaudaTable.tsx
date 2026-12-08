@@ -81,10 +81,10 @@ export function ItemWiseSaudaTable({
       'HSN Code': row.hsn_code || '7204',
       'Total Deals': row.total_deals,
       'Total Quantity (MT)': row.total_quantity_mt.toFixed(3),
-      'Weighted Avg Sauda Rate (INR)': row.weighted_avg_sauda_rate.toFixed(2),
-      'Min Sauda Rate (INR)': row.min_sauda_rate.toFixed(2),
-      'Max Sauda Rate (INR)': row.max_sauda_rate.toFixed(2),
-      'Total Sauda Turnover (INR)': row.total_sauda_value_inr.toFixed(2),
+      'Average agreed rate (INR)': row.weighted_avg_sauda_rate.toFixed(2),
+      'Lowest agreed rate (INR)': row.min_sauda_rate.toFixed(2),
+      'Highest agreed rate (INR)': row.max_sauda_rate.toFixed(2),
+      'Total agreed value (INR)': row.total_sauda_value_inr.toFixed(2),
       'Total RTGS Difference (INR)': row.total_rtgs_difference_inr.toFixed(2),
     }))
     exportToCSV(exportRows, 'Item_Wise_Sauda_Rate_Summary')
@@ -97,7 +97,7 @@ export function ItemWiseSaudaTable({
         {/* Requirement Badge: Rates reflect commercial Sauda agreement */}
         <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shadow-2xs select-none">
           <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 animate-pulse" />
-          <span>Rates reflect commercial Sauda agreement (excluding GST invoice bill rate)</span>
+          <span>Rates are the agreed rates, not the invoice rates</span>
         </div>
 
         {/* Action Controls */}
@@ -106,7 +106,7 @@ export function ItemWiseSaudaTable({
             type="button"
             onClick={loadData}
             disabled={isLoading}
-            title="Refresh Sauda Data"
+            title="Refresh data"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin text-blue-600')} />
@@ -142,7 +142,7 @@ export function ItemWiseSaudaTable({
           <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
             <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
               <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
-              Total Sauda Deals
+              Total deals
             </span>
             <span className="text-lg font-bold font-mono text-emerald-700 mt-0.5 block">
               {totals.totalDeals} Deals
@@ -162,7 +162,7 @@ export function ItemWiseSaudaTable({
           <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
             <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
               <IndianRupee className="h-3.5 w-3.5 text-purple-500" />
-              Total Sauda Turnover
+              Total agreed value
             </span>
             <span className="text-lg font-bold font-mono text-purple-900 mt-0.5 block">
               ₹{totals.totalTurnoverInr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -200,9 +200,9 @@ export function ItemWiseSaudaTable({
                 <th className="py-3 px-4">Scrap Quality</th>
                 <th className="py-3 px-4 text-center">Total Deals</th>
                 <th className="py-3 px-4 text-right">Total Quantity (MT)</th>
-                <th className="py-3 px-4 text-right">Weighted Avg Sauda Rate (₹)</th>
+                <th className="py-3 px-4 text-right">Weighted Avg Agreed Rate (₹)</th>
                 <th className="py-3 px-4 text-center">Price Range (Min – Max)</th>
-                <th className="py-3 px-4 text-right">Total Sauda Turnover (₹)</th>
+                <th className="py-3 px-4 text-right">Total Agreed Value (₹)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
@@ -271,7 +271,7 @@ export function ItemWiseSaudaTable({
                         {row.total_quantity_mt.toFixed(3)} <span className="text-[10px] text-slate-500 font-normal">MT</span>
                       </td>
 
-                      {/* 4. Weighted Avg Sauda Rate (₹) */}
+                      {/* 4. Weighted Avg Agreed Rate (₹) */}
                       <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
                         ₹{avgFormatted} <span className="text-[10px] text-slate-500 font-normal">/ MT</span>
                       </td>
@@ -283,7 +283,7 @@ export function ItemWiseSaudaTable({
                         </span>
                       </td>
 
-                      {/* 6. Total Sauda Turnover (₹) */}
+                      {/* 6. Total Agreed Value (₹) */}
                       <td className="py-3 px-4 text-right font-mono font-extrabold text-slate-900">
                         ₹{turnoverFormatted}
                       </td>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BRS Inventory &amp; Weighbridge - How it works</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font: 8.6pt/1.32 "Segoe UI", Arial, sans-serif; color: #1c1c1c; margin: 0; }
+  h1 { font-size: 15pt; margin: 0 0 1mm; }
+  h2 { font-size: 10.2pt; margin: 3.2mm 0 1.2mm; padding-bottom: .6mm; border-bottom: 1.2px solid #1c1c1c; }
+  h3 { font-size: 8.8pt; margin: 0 0 .8mm; }
+  p { margin: 0 0 1.2mm; }
+  .sub { color: #555; margin-bottom: 1mm; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 1.2mm; }
+  th, td { border: 1px solid #bdbdbd; padding: .7mm 1.5mm; text-align: left; vertical-align: top; }
+  th { background: #efefef; font-weight: 600; }
+  td.c, th.c { text-align: center; }
+  ol, ul { margin: 0 0 .8mm; padding-left: 4.4mm; }
+  li { margin: 0; }
+  .flow { display: flex; gap: 2.5mm; align-items: stretch; margin-bottom: 1.2mm; }
+  .step { flex: 1; border: 1px solid #888; padding: 1.2mm 1.8mm; }
+  .step b { display: block; font-size: 9pt; }
+  .arrow { align-self: center; font-size: 11pt; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; }
+  .card { border: 1px solid #888; padding: 1.3mm 2mm; break-inside: avoid; }
+  .card .who { color: #555; font-size: 7.8pt; margin-bottom: .6mm; }
+  .card dt { font-weight: 600; margin-top: .6mm; }
+  .card dd { margin: 0; }
+  .ex { background: #f6f6f6; border: 1px solid #bdbdbd; padding: 1mm 2mm; margin-bottom: 1mm; break-inside: avoid; }
+  .page-break { break-before: page; }
+  .q li { margin-bottom: .5mm; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+</style>
+</head>
+<body>
+
+<h1>BRS Inventory &amp; Weighbridge: how it works</h1>
+<p class="sub">For the gate operator, the accounts clerk and the yard owner. Read time: 5 minutes.</p>
+
+<h2>1. What this app replaces</h2>
+<p>You used to keep weights, lorries and bills in Excel sheets. Each person typed the same numbers again, and rates sat in files anyone could open. Now each number is typed once, and the app carries it to the next step.</p>
+
+<h2>2. The whole flow</h2>
+<div class="flow">
+  <div class="step"><b>1. Setup</b>Admin adds suppliers, buyers, transporters and scrap grades.<br><i>Automatic:</i> these appear as pick lists everywhere.</div>
+  <div class="arrow">&rarr;</div>
+  <div class="step"><b>2. Weighbridge</b>Operator records each Inward and Dispatch lorry.<br><i>Automatic:</i> Net weight, today's date, uppercase lorry number.</div>
+  <div class="arrow">&rarr;</div>
+  <div class="step"><b>3. Auto-sent to Billing</b>Nobody types anything.<br><i>Automatic:</i> every Inward creates a bill row marked "Awaiting invoice rate".</div>
+  <div class="arrow">&rarr;</div>
+  <div class="step"><b>4. Settlement</b>Accountant enters the Invoice rate and the bank UTR.<br><i>Automatic:</i> rate difference and amount payable.</div>
+</div>
+
+<h2>3. Who can do what</h2>
+<table>
+  <tr><th>What</th><th class="c">Operator</th><th class="c">Accountant</th><th class="c">Admin</th></tr>
+  <tr><td>Dashboard</td><td class="c">&#10004;</td><td class="c">&#10004;</td><td class="c">&#10004;</td></tr>
+  <tr><td>Master Hub: add and edit</td><td class="c">view only</td><td class="c">view only</td><td class="c">&#10004;</td></tr>
+  <tr><td>Master Hub: delete</td><td class="c">hidden</td><td class="c">hidden</td><td class="c">&#10004;</td></tr>
+  <tr><td>Inward Sheet: enter weights</td><td class="c">&#10004;</td><td class="c">view only</td><td class="c">&#10004;</td></tr>
+  <tr><td>Dispatch Sheet: enter and print gate pass</td><td class="c">&#10004;</td><td class="c">view only</td><td class="c">&#10004;</td></tr>
+  <tr><td>Bill &amp; Under-Billing</td><td class="c">hidden</td><td class="c">&#10004;</td><td class="c">&#10004;</td></tr>
+  <tr><td>Rate reports</td><td class="c">hidden</td><td class="c">&#10004;</td><td class="c">&#10004;</td></tr>
+  <tr><td>Users and settings</td><td class="c">hidden</td><td class="c">hidden</td><td class="c">&#10004;</td></tr>
+</table>
+<p><b>Operators never see rates or money.</b> The app now enforces this table. Managers work like Admins, but cannot delete master records or manage users. Viewers and Auditors can only look.</p>
+
+<h2>Glossary</h2>
+<table>
+  <tr><td style="width:50%"><b>Inward</b>: a lorry brings scrap into the yard.<br><b>Dispatch</b>: a lorry takes scrap out to a buyer.<br><b>Gross</b>: weight of lorry plus load.<br><b>Tare</b>: weight of the empty lorry.<br><b>Net</b>: weight of the scrap you pay for.<br><b>MT</b>: metric ton. 1 MT = 1,000 kg.</td>
+  <td><b>Agreed rate</b> (Sauda rate): the price per kg you agreed with the supplier.<br><b>Invoice rate</b>: the price per kg printed on the supplier's bill.<br><b>Under-Billing</b>: the Invoice rate is lower than the Agreed rate. You pay the gap by bank transfer.<br><b>UTR</b>: the reference number of that bank transfer.<br><b>GSTIN</b>: the 15-character GST number of a party.</td></tr>
+</table>
+
+<h2>4. Screen by screen</h2>
+<div class="cards">
+
+<div class="card"><h3>Login</h3><div class="who">Everyone</div>
+<dl><dt>Why</dt><dd>It tells the app who you are.</dd>
+<dt>Steps</dt><dd><ol><li>Type your work email.</li><li>Type your password. Use the eye to check it.</li><li>Tick "Remember me" on your own device only.</li><li>Click Sign In.</li></ol></dd>
+<dt>The app fills in</dt><dd>Your name and role, and the first page you see.</dd>
+<dt>You can't</dt><dd>Create your own account. Ask the admin.</dd></dl></div>
+
+<div class="card"><h3>Dashboard</h3><div class="who">Everyone</div>
+<dl><dt>Why</dt><dd>It shows today's yard position at a glance.</dd>
+<dt>Steps</dt><dd><ol><li>Open Dashboard after you sign in.</li><li>Read Inward today, Outward today, Current Stock, Active Lorries.</li><li>Click a row in the recent list to see its detail.</li></ol></dd>
+<dt>The app fills in</dt><dd>All figures. Stock is Inward minus Outward.</dd>
+<dt>You can't</dt><dd>Edit anything here.</dd></dl></div>
+
+<div class="card"><h3>Master Hub</h3><div class="who">Admin adds and edits. Others view.</div>
+<dl><dt>Why</dt><dd>One list of parties, transporters and grades keeps names the same everywhere.</dd>
+<dt>Steps</dt><dd><ol><li>Pick the tab: Parties, Transporters or Quality Grades.</li><li>Search by name, phone or GSTIN.</li><li>Click Add, or the pencil to edit.</li><li>Fill the form. Name and State are required for a transporter.</li><li>Click Save.</li><li>To stop using a record, click "Mark inactive".</li></ol></dd>
+<dt>The app fills in</dt><dd>State code for GSTIN checks. Inward and Dispatch trip counts.</dd>
+<dt>You can't</dt><dd>Delete a transporter that has trips.</dd></dl></div>
+
+<div class="card"><h3>Inward Sheet</h3><div class="who">Operator. Accountant views.</div>
+<dl><dt>Why</dt><dd>It records every lorry that brings scrap in.</dd>
+<dt>Steps</dt><dd><ol><li>Click "+ Inward Entry".</li><li>Step 1: pick supplier, type lorry number, pick transporter, type challan number.</li><li>Step 2: pick scrap grade and yard bay. Accountants and Admins can also type the Agreed rate.</li><li>Step 3: click Read Scale, or type Gross and Tare.</li><li>Add a Moisture / Dirt / Burning deduction if any.</li><li>Check Net weight, then click Save &amp; Print Slip.</li></ol></dd>
+<dt>The app fills in</dt><dd>Date, uppercase lorry, Net weight, slip number, bill row.</dd>
+<dt>You can't</dt><dd>Save if Tare is not less than Gross.</dd></dl></div>
+
+<div class="card"><h3>Dispatch Sheet</h3><div class="who">Operator. Accountant views.</div>
+<dl><dt>Why</dt><dd>It records every lorry that takes scrap out.</dd>
+<dt>Steps</dt><dd><ol><li>Click "+ Dispatch Entry".</li><li>Check the date. Type the outward bill number.</li><li>Pick the buying mill and the scrap grade.</li><li>Type the exit lorry number and weight in MT.</li><li>Pick the transporter, or leave it empty for own lorry.</li><li>Click Save. Use the row's Gate Pass button to print.</li></ol></dd>
+<dt>The app fills in</dt><dd>Today's date, uppercase lorry, stock update.</dd>
+<dt>You can't</dt><dd>Delete a dispatch unless you are manager or admin.</dd></dl></div>
+
+<div class="card" style="grid-column: span 2"><h3>Bill &amp; Under-Billing</h3><div class="who">Accountant and admin. Hidden from operators.</div>
+<dl style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 3mm"><div><dt>Why</dt><dd>It shows what you owe a supplier when the bill is lower than the deal.</dd></div>
+<div><dt>The app fills in</dt><dd>Supplier, grade, lorry, weight and Agreed rate. Rate difference and amount payable.</dd></div>
+<div><dt>You can't</dt><dd>See rates as an operator. Mark Paid without a UTR if your office requires one.</dd></div></dl>
+<dt style="font-weight:600">Steps</dt>
+<ol style="columns:2"><li>Open the Bill &amp; Under-Billing tab.</li><li>Filter by "Pending Bill" to find rows awaiting an Invoice rate.</li><li>Click Settle on a row.</li><li>Type the Invoice rate per kg from the supplier's bill. Add the Agreed rate if it is empty.</li><li>Check the amount payable, or "Supplier owes you" if the bill is too high. Pay by bank transfer.</li><li>Type the UTR. Choose Paid or Partial. Click Save.</li></ol></div>
+
+</div>
+
+<h2>5. Calculations in plain words</h2>
+<div class="grid2">
+<div class="ex"><b>Net weight</b> = Gross &minus; Tare &minus; Dirt/Moisture deduction<br>
+Gross 18.250 MT &minus; Tare 14.600 MT = 3.650 MT.<br>
+Deduction 240 kg = 0.240 MT.<br>
+3.650 &minus; 0.240 = <b>3.410 MT net</b>.</div>
+<div class="ex"><b>Rate difference</b> = Agreed rate &minus; Invoice rate (both per kg)<br>
+Agreed ₹35.00/kg &minus; Invoice ₹34.90/kg = <b>₹0.10/kg</b>.<br>
+A positive result is Under-Billing. A negative result is Over-Billing: the supplier owes you.</div>
+</div>
+<div class="ex"><b>Amount payable</b> = Quantity in kg &times; Rate difference<br>
+Net weight 3.410 MT &times; 1,000 = 3,410 kg.<br>
+3,410 kg &times; ₹0.10 = <b>₹341.00</b> to pay the supplier.</div>
+
+<h2>6. What the app does for you</h2>
+<ul style="columns:2">
+  <li>Changes lorry numbers to uppercase.</li>
+  <li>Uses today's date in Indian time.</li>
+  <li>Works out Net weight and converts MT to kg.</li>
+  <li>Updates stock after every Inward and Dispatch.</li>
+  <li>Creates a bill row for every Inward.</li>
+  <li>Shows "Awaiting invoice rate" until you enter it.</li>
+  <li>Prints the weighment slip after Inward.</li>
+  <li>Prints the gate pass for a Dispatch.</li>
+  <li>Checks the GSTIN starts with the state code.</li>
+  <li>Copies the Agreed rate into the bill row, when one was entered.</li>
+</ul>
+
+<h2>7. Common mistakes the app stops</h2>
+<table>
+  <tr><th style="width:44%">If you...</th><th>The app...</th></tr>
+  <tr><td>Enter Tare equal to or above Gross</td><td>Refuses to save. Shows "Tare weight cannot be greater than or equal to Gross weight."</td></tr>
+  <tr><td>Enter a Net weight of zero or less</td><td>Refuses to save.</td></tr>
+  <tr><td>Delete a transporter that has trips</td><td>Blocks it. Shows "Used in N trips. Mark inactive instead."</td></tr>
+  <tr><td>Type a phone number that is not 10 digits</td><td>Shows an error under the phone box.</td></tr>
+  <tr><td>Type a GSTIN that does not match the state</td><td>Shows "GSTIN doesn't match selected state."</td></tr>
+  <tr><td>Use a GSTIN already saved for another transporter</td><td>Refuses to save.</td></tr>
+  <tr><td>Type a lorry number in small letters</td><td>Changes it to capitals.</td></tr>
+</table>
+
+<h2>Changes made after review, and what is left</h2>
+<table>
+  <tr><th style="width:38%">Earlier question</th><th>What the app does now</th></tr>
+  <tr><td>Practice login</td><td>Real sign-in. Each person needs a Supabase sign-in and a profile row with a role.</td></tr>
+  <tr><td>No Accountant role</td><td>Accountant added. Run the role migration so the database accepts it.</td></tr>
+  <tr><td>Operators saw money</td><td>Billing, rate reports and the Agreed rate field are hidden from operators.</td></tr>
+  <tr><td>Units: MT and kg</td><td>Unchanged. You type weight in MT. Rates are per kg. The amount uses kg = MT &times; 1,000.</td></tr>
+  <tr><td>Two lorry columns</td><td>Only "Outward Lorry no" is left on the Dispatch Sheet.</td></tr>
+  <tr><td>Five rate names</td><td>Two names on screen: Agreed rate and Invoice rate.</td></tr>
+  <tr><td>Dashboard counted 50 records</td><td>It now counts every record. "Week" means the last 7 days.</td></tr>
+  <tr><td>Bill rows showed &#8377;0</td><td>They show "Awaiting invoice rate" until you enter it.</td></tr>
+  <tr><td>Transporter typed on Inward</td><td>Now a pick list. Inward trips count from the next Inward on.</td></tr>
+  <tr><td>Over-Billing</td><td>Shown as "Supplier owes you" with the amount.</td></tr>
+</table>
+<p><b>Still to confirm:</b> should Viewers and Auditors see rates? They can today. Past Inward rows will not get a transporter automatically.</p>
+
+</body>
+</html>

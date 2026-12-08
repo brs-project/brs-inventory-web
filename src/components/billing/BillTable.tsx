@@ -8,12 +8,11 @@ import {
   ArrowDown,
   CreditCard,
   ChevronDown,
-  Layers,
-  List,
-  CheckCircle,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
 import { cn } from '@lib/utils'
+import { useAuth } from '@hooks/useAuth'
+import { canEditBilling } from '@lib/permissions'
 import type { BillEntry } from '@types'
 
 export interface BillTableProps {
@@ -29,6 +28,21 @@ export interface BillTableProps {
 
 type ViewMode = 'grouped' | 'flat'
 
+/** A bill row created from an Inward has no invoice rate until the accountant enters it. */
+const isAwaitingRate = (e: { bill_rate: number }) => !e.bill_rate || e.bill_rate <= 0
+
+const plain = (n: number) => Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const renderAmount = (e: { bill_rate: number; billing_type: string; rtgs_amount: number }) => {
+  if (isAwaitingRate(e)) {
+    return <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
+  }
+  if (e.billing_type === 'over') {
+    return <span>Supplier owes you {plain(e.rtgs_amount)}</span>
+  }
+  return <>{plain(e.rtgs_amount)}</>
+}
+
 export function BillTable({
   data,
   onView,
@@ -39,7 +53,9 @@ export function BillTable({
   selectedIds = [],
   onSelectionChange,
 }: BillTableProps) {
-  const [viewMode, setViewMode] = useState<ViewMode>('grouped')
+  const { user } = useAuth()
+  const canModify = canEditBilling(user?.role)
+  const [viewMode] = useState<ViewMode>('flat')
   const [sortField, setSortField] = useState<keyof BillEntry>('bill_date')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
@@ -161,32 +177,15 @@ export function BillTable({
 
   // Quick payment status pill helper
   const renderStatusBadge = (status: string, billingType: string) => {
-    if (billingType === 'exact') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200">
-          N/A
-        </span>
-      )
-    }
-    if (status === 'paid') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-          <CheckCircle className="w-2.5 h-2.5" />
-          Paid
-        </span>
-      )
-    }
-    if (status === 'partial') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-200">
-          Partial
-        </span>
-      )
-    }
+    if (billingType === 'exact') return <span className="text-sm text-gray-400">—</span>
+    const settled = status === 'paid'
+    const partial = status === 'partial'
+    const dot = settled ? 'bg-emerald-500' : partial ? 'bg-violet-500' : 'bg-amber-500'
+    const word = settled ? 'Settled' : partial ? 'Partial' : 'Pending'
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-        Pending
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-700">
+        <span className={`h-2 w-2 rounded-full ${dot}`} />
+        {word}
       </span>
     )
   }
@@ -204,15 +203,9 @@ export function BillTable({
 
   if (data.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-[#ECECEE] p-12 text-center shadow-xs">
-        <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto text-gray-400 mb-3">
-          <Layers className="w-6 h-6" />
-        </div>
-        <h3 className="text-sm font-semibold text-gray-900">No bill entries found</h3>
-        <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-          Try adjusting your search query, filter criteria, or record a new bill entry.
-        </p>
-      </div>
+      <p className="rounded-md border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-600">
+        No bills found. Change the search or dates.
+      </p>
     )
   }
 
@@ -222,7 +215,7 @@ export function BillTable({
       <div className="bg-white rounded-t-2xl border border-b-0 border-[#ECECEE] px-4 py-2.5 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-2 text-xs">
           <span className="font-semibold text-gray-900">
-            {data.length} transactions
+            {data.length} bills
           </span>
           <span className="text-gray-300">|</span>
           <span className="text-gray-500 flex items-center gap-1">
@@ -240,38 +233,6 @@ export function BillTable({
           </span>
         </div>
 
-        {/* View Mode Toggle */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[#ECECEE] p-0.5 bg-gray-50 text-xs">
-            <button
-              type="button"
-              onClick={() => setViewMode('grouped')}
-              className={cn(
-                'px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-all',
-                viewMode === 'grouped'
-                  ? 'bg-white text-gray-900 shadow-2xs font-semibold'
-                  : 'text-gray-500 hover:text-gray-900'
-              )}
-            >
-              <Layers className="w-3 h-3" />
-              <span>Grouped Ledger</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('flat')}
-              className={cn(
-                'px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-all',
-                viewMode === 'flat'
-                  ? 'bg-white text-gray-900 shadow-2xs font-semibold'
-                  : 'text-gray-500 hover:text-gray-900'
-              )}
-            >
-              <List className="w-3 h-3" />
-              <span>Flat Table</span>
-            </button>
-          </div>
-        </div>
       </div>
 
       {/* MAIN CONTAINER */}
@@ -410,11 +371,17 @@ export function BillTable({
                                   entry.billing_type === 'exact' && 'text-emerald-600'
                                 )}
                               >
-                                {entry.rate_difference > 0 ? '+' : ''}
-                                ₹{entry.rate_difference.toFixed(2)}
-                                {entry.billing_type === 'under' && ' ↑'}
-                                {entry.billing_type === 'over' && ' ↓'}
-                                {entry.billing_type === 'exact' && ' ✓'}
+                                {isAwaitingRate(entry) ? (
+                                  '—'
+                                ) : (
+                                  <>
+                                    {entry.rate_difference > 0 ? '+' : ''}
+                                    ₹{entry.rate_difference.toFixed(2)}
+                                    {entry.billing_type === 'under' && ' ↑'}
+                                    {entry.billing_type === 'over' && ' ↓'}
+                                    {entry.billing_type === 'exact' && ' ✓'}
+                                  </>
+                                )}
                               </span>
                             </div>
 
@@ -428,7 +395,7 @@ export function BillTable({
                                   entry.billing_type === 'exact' && 'text-emerald-600'
                                 )}
                               >
-                                {formatCurrency(Math.abs(entry.rtgs_amount))}
+                                {renderAmount(entry)}
                               </span>
                             </div>
 
@@ -451,6 +418,7 @@ export function BillTable({
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
 
+                              {canModify && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -462,8 +430,9 @@ export function BillTable({
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
+                              )}
 
-                              {entry.payment_status === 'pending' && onMarkAsPaid && (
+                              {canModify && entry.payment_status === 'pending' && onMarkAsPaid && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -477,6 +446,7 @@ export function BillTable({
                                 </button>
                               )}
 
+                              {canModify && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -488,6 +458,7 @@ export function BillTable({
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -502,20 +473,20 @@ export function BillTable({
           /* FLAT TABLE VIEW */
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-[#FCFCFD] border-b border-[#ECECEE] text-gray-400 uppercase tracking-wider text-[10px]">
+              <thead className="border-b border-[#ECECEE] bg-[#FCFCFD] text-sm font-medium text-gray-600">
                 <tr>
-                  <th className="px-3 py-2.5 w-10 text-center">#</th>
-                  <th className="px-3 py-2.5">Date</th>
-                  <th className="px-3 py-2.5">Supplier / Party</th>
-                  <th className="px-3 py-2.5">Quality</th>
-                  <th className="px-3 py-2.5">Lorry No</th>
-                  <th className="px-3 py-2.5 text-right">Quantity</th>
-                  <th className="px-3 py-2.5 text-right">Bill Rate</th>
-                  <th className="px-3 py-2.5 text-right">Actual Rate</th>
-                  <th className="px-3 py-2.5 text-right">Rate Diff</th>
-                  <th className="px-3 py-2.5 text-right">RTGS Amount</th>
-                  <th className="px-3 py-2.5 text-center">Status</th>
-                  <th className="px-3 py-2.5 text-right w-16">Actions</th>
+                  <th className="px-3 py-2 w-10 text-center">#</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Supplier</th>
+                  <th className="px-3 py-2">Grade</th>
+                  <th className="px-3 py-2">Lorry no.</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">Weight (MT)</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">Invoice rate (₹/kg)</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">Agreed rate (₹/kg)</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">Difference (₹/kg)</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">Amount to pay (₹)</th>
+                  <th className="px-3 py-2 text-left">Status</th>
+                  <th className="px-3 py-2 w-16"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -523,7 +494,7 @@ export function BillTable({
                   <tr
                     key={entry.id}
                     onClick={() => onView(entry)}
-                    className="h-11 hover:bg-[#F7F7F8] cursor-pointer transition-colors group"
+                    className="h-12 text-sm whitespace-nowrap hover:bg-[#F7F7F8] cursor-pointer transition-colors group"
                   >
                     <td className="px-3 py-2 text-center text-gray-400 font-mono text-[11px]">
                       {idx + 1}
@@ -532,10 +503,7 @@ export function BillTable({
                       {formatISTDate(entry.bill_date)}
                     </td>
                     <td className="px-3 py-2">
-                      <span className="font-mono font-bold text-gray-900 mr-1.5">
-                        {entry.party_code}
-                      </span>
-                      <span className="text-gray-500 group-hover:underline">
+                      <span className="block max-w-[200px] truncate text-gray-800">
                         {entry.parties?.party_name || '—'}
                       </span>
                     </td>
@@ -546,13 +514,13 @@ export function BillTable({
                       {entry.lorry_number}
                     </td>
                     <td className="px-3 py-2 text-right font-mono font-medium text-gray-900">
-                      {entry.quantity_mt.toFixed(3)} MT
+                      {entry.quantity_mt.toFixed(3)}
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-gray-500">
-                      ₹{entry.bill_rate.toFixed(2)}
+                      {isAwaitingRate(entry) ? '—' : entry.bill_rate.toFixed(2)}
                     </td>
                     <td className="px-3 py-2 text-right font-mono text-gray-500">
-                      ₹{entry.actual_rate.toFixed(2)}
+                      {entry.actual_rate.toFixed(2)}
                     </td>
                     <td
                       className={cn(
@@ -562,8 +530,14 @@ export function BillTable({
                         entry.billing_type === 'exact' && 'text-emerald-600'
                       )}
                     >
-                      {entry.rate_difference > 0 ? '+' : ''}
-                      ₹{entry.rate_difference.toFixed(2)}
+                      {isAwaitingRate(entry) ? (
+                        '—'
+                      ) : (
+                        <>
+                          {entry.rate_difference > 0 ? '+' : ''}
+                          {entry.rate_difference.toFixed(2)}
+                        </>
+                      )}
                     </td>
                     <td
                       className={cn(
@@ -573,9 +547,9 @@ export function BillTable({
                         entry.billing_type === 'exact' && 'text-emerald-600'
                       )}
                     >
-                      {formatCurrency(Math.abs(entry.rtgs_amount))}
+                      {renderAmount(entry)}
                     </td>
-                    <td className="px-3 py-2 text-center">
+                    <td className="px-3 py-2 text-left">
                       {renderStatusBadge(entry.payment_status, entry.billing_type)}
                     </td>
                     <td className="px-3 py-2 text-right">
@@ -590,6 +564,7 @@ export function BillTable({
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
+                        {canModify && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -600,6 +575,8 @@ export function BillTable({
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
+                        )}
+                        {canModify && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -610,6 +587,7 @@ export function BillTable({
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -620,26 +598,13 @@ export function BillTable({
         )}
       </div>
 
-      {/* 5. DARK FOOTER TOTALS BAR */}
-      <div className="bg-[#17181A] text-white rounded-b-2xl px-5 py-3.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-2 text-xs text-white/70">
-          <span className="font-semibold text-white">
-            {data.length} total entries
-          </span>
-          <span>·</span>
-          <span className="font-mono text-white/90">
-            {formatMT(overallTotalMT)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-white/60 uppercase tracking-wider text-[10px] font-semibold">
-            Net RTGS:
-          </span>
-          <span className="text-base sm:text-lg font-bold font-mono text-white">
-            {formatCurrency(Math.abs(overallNetRTGS))}
-          </span>
-        </div>
+      <div className="flex items-center justify-between rounded-b-md border border-[#ECECEE] bg-[#FCFCFD] px-4 py-2 text-sm text-gray-700">
+        <span>
+          {data.length} bills, <span className="font-mono">{overallTotalMT.toFixed(3)}</span> MT
+        </span>
+        <span>
+          Amount to pay (₹) <strong className="font-mono">{plain(overallNetRTGS)}</strong>
+        </span>
       </div>
     </div>
   )

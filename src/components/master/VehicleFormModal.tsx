@@ -149,7 +149,7 @@ export function VehicleFormModal({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit(onSubmit)} className="p-6 overflow-y-auto space-y-4 flex-1">
-          {/* Row 1: Lorry Number & Vehicle Type */}
+          {/* Row 1: Lorry no. & Vehicle Type */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label

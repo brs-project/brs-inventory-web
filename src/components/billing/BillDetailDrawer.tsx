@@ -219,13 +219,13 @@ export function BillDetailDrawer({
 
             <div className="bg-gray-50/80 rounded-xl p-3.5 border border-gray-100 space-y-2 text-xs">
               <div className="flex justify-between items-center">
-                <span className="text-gray-500">Bill Rate</span>
+                <span className="text-gray-500">Invoice rate</span>
                 <span className="font-mono font-medium text-gray-700">
                   {formatRate(entry.bill_rate)}
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-gray-500">Actual Rate</span>
+                <span className="text-gray-500">Agreed rate</span>
                 <span className="font-mono font-medium text-gray-700">
                   {formatRate(entry.actual_rate)}
                 </span>

@@ -255,7 +255,7 @@ export async function deleteParty(id: string): Promise<boolean> {
 
   if (error) {
     console.error('[partiesService.deleteParty] error:', error)
-    throw error
+    throw new Error(error.message)
   }
 
   return true

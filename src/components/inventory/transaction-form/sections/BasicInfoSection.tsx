@@ -332,7 +332,7 @@ export function BasicInfoSection({
                 error={errors.quality_id?.message}
                 disabled={isSaving}
                 footerLink={{
-                  label: '+ Configure New Commodity Grade',
+                  label: '+ Configure New Grade',
                   onClick: onOpenQualityModal,
                 }}
               />
@@ -341,9 +341,9 @@ export function BasicInfoSection({
         </div>
       </div>
 
-      {/* Row 3: Lorry Number (In) & Inward Weight (MT) */}
+      {/* Row 3: Lorry no. (In) & Inward Weight (MT) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Lorry Number (In) */}
+        {/* Lorry no. (In) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">

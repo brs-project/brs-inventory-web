@@ -216,7 +216,7 @@ export function TransactionDetailModal({
 
             {/* Inward Transport */}
             <div className="flex justify-between items-center py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Inward Lorry:</span>
+              <span className="text-zinc-400 w-28 shrink-0 font-medium">Lorry no.:</span>
               <span className="font-mono font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200/70">
                 {transaction.vehicles_in?.lorry_number || transaction.vehicle_in_id || '—'}
               </span>
@@ -230,7 +230,7 @@ export function TransactionDetailModal({
             </h3>
 
             <div className="flex justify-between items-center py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Outward Lorry:</span>
+              <span className="text-zinc-400 w-28 shrink-0 font-medium">Outward lorry no.:</span>
               <span className="font-mono font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200/70">
                 {transaction.vehicles_out?.lorry_number || transaction.vehicle_out_id || '—'}
               </span>

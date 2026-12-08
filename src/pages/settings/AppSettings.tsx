@@ -108,7 +108,7 @@ export function AppSettings() {
             <Sliders className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+            <h1 className="sr-only">
               Operational & Weighbridge Rules
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -227,7 +227,7 @@ export function AppSettings() {
             <TrendingUp className="h-4 w-4 text-emerald-600" />
             <div>
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                2. Commercial Sauda & Rate Difference Rules
+                2. Rate Difference Rules
               </h2>
               <p className="text-[11px] text-zinc-400">
                 Discrepancy thresholds, tax calculation presets, and deal locking
@@ -243,7 +243,7 @@ export function AppSettings() {
                   High Rate Discrepancy Alert (₹/MT)
                 </label>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Highlight transactions in red with <span className="font-bold text-rose-600">⚠️ High Diff</span> when difference between Sauda Rate and Bill Rate exceeds this value.
+                  Highlight transactions in red with <span className="font-bold text-rose-600">⚠️ High Diff</span> when difference between Agreed rate and Invoice rate exceeds this value.
                 </p>
               </div>
               <div>

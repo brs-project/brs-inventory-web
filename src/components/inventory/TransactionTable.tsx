@@ -1,4 +1,4 @@
-import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
+import { formatISTDate } from '@lib/dateUtils'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -19,16 +19,14 @@ import {
   Eye,
   Pencil,
   Trash2,
-  Columns3,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   CalendarDays,
-  Search,
-  RotateCcw,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { canEnterWeights } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import type { InventoryTransaction } from '@types'
 
@@ -53,6 +51,7 @@ export function TransactionTable({
 }: TransactionTableProps) {
   const { user } = useAuth()
   const canDelete = user?.role === 'admin' || user?.role === 'manager'
+  const canEdit = canEnterWeights(user?.role)
 
   // Column visibility state persisted in localStorage
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() => {
@@ -69,7 +68,7 @@ export function TransactionTable({
     { id: 'transaction_date', desc: true },
   ])
   const [pageSize, setPageSize] = useState<number>(25)
-  const [groupByDate, setGroupByDate] = useState<boolean>(true)
+  const [groupByDate] = useState<boolean>(true)
 
   // Column popover toggle
   const [colMenuOpen, setColMenuOpen] = useState(false)
@@ -171,18 +170,13 @@ export function TransactionTable({
       },
       {
         accessorKey: 'transaction_date',
-        header: 'Date & Time (IST)',
+        header: 'Date',
         cell: ({ row }) => {
           return (
             <div className="space-y-0.5 whitespace-nowrap">
               <span className="font-semibold text-xs text-slate-800 block">
                 {formatISTDate(row.original.transaction_date)}
               </span>
-              {row.original.created_at ? (
-                <span className="text-[10px] text-slate-400 font-mono block" title="Created At (IST)">
-                  {formatISTDateTime(row.original.created_at)}
-                </span>
-              ) : null}
             </div>
           )
         },
@@ -191,14 +185,12 @@ export function TransactionTable({
       {
         id: 'party_name',
         accessorFn: (row) => row.parties?.party_name || row.party_id,
-        header: 'Party',
+        header: 'Supplier',
         cell: ({ row }) => {
           const name = row.original.parties?.party_name || row.original.party_id
-          const code = row.original.parties?.party_code
           return (
             <div className="max-w-[170px] truncate" title={name}>
               <span className="text-xs font-semibold text-slate-800 block truncate">{name}</span>
-              {code && <span className="text-[10px] font-mono text-slate-400 block">{code}</span>}
             </div>
           )
         },
@@ -207,14 +199,12 @@ export function TransactionTable({
       {
         id: 'quality_name',
         accessorFn: (row) => row.qualities?.quality_name || row.quality_id,
-        header: 'Quality',
+        header: 'Grade',
         cell: ({ row }) => {
           const name = row.original.qualities?.quality_name || row.original.quality_id
-          const cat = row.original.qualities?.category
           return (
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-xs font-medium text-slate-700">{name}</span>
-              {getQualityBadge(cat)}
             </div>
           )
         },
@@ -222,7 +212,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'bill_number',
-        header: 'Bill No',
+        header: 'Bill no.',
         cell: ({ row }) => {
           const bill = row.original.bill_number
           return (
@@ -242,7 +232,7 @@ export function TransactionTable({
       {
         id: 'lorry_in',
         accessorFn: (row) => row.vehicles_in?.lorry_number || row.vehicle_in_id,
-        header: 'Lorry In',
+        header: 'Lorry no.',
         cell: ({ row }) => {
           const lorry = row.original.vehicles_in?.lorry_number || row.original.vehicle_in_id
           if (!lorry) return <span className="text-slate-300 text-center block">—</span>
@@ -257,7 +247,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'inward_weight',
-        header: 'Inward MT',
+        header: 'Weight in (MT)',
         cell: ({ row }) => {
           const val = row.original.inward_weight
           if (!val) return <span className="text-slate-300 text-right block font-normal">—</span>
@@ -271,7 +261,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'godown_weight',
-        header: 'Godown MT',
+        header: 'Godown (MT)',
         cell: ({ row }) => {
           const val = row.original.godown_weight
           if (!val) return <span className="text-slate-300 text-right block font-normal">—</span>
@@ -285,7 +275,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'weight_variance',
-        header: 'Variance',
+        header: 'Difference (MT)',
         cell: ({ row }) => {
           const v = row.original.weight_variance
           const isZero = v === 0
@@ -308,7 +298,7 @@ export function TransactionTable({
       {
         id: 'lorry_out',
         accessorFn: (row) => row.vehicles_out?.lorry_number || row.vehicle_out_id,
-        header: 'Lorry Out',
+        header: 'Outward lorry no.',
         cell: ({ row }) => {
           const lorry = row.original.vehicles_out?.lorry_number || row.original.vehicle_out_id
           if (!lorry) return <span className="text-slate-300 text-center block">—</span>
@@ -323,7 +313,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'outward_weight',
-        header: 'Outward MT',
+        header: 'Weight out (MT)',
         cell: ({ row }) => {
           const val = row.original.outward_weight
           if (!val) return <span className="text-slate-300 text-right block font-normal">—</span>
@@ -337,7 +327,7 @@ export function TransactionTable({
       },
       {
         accessorKey: 'net_stock',
-        header: 'Net Stock',
+        header: 'Stock (MT)',
         cell: ({ row }) => {
           const ns = row.original.net_stock
           return (
@@ -358,23 +348,12 @@ export function TransactionTable({
         header: 'Status',
         cell: ({ row }) => {
           const status = row.original.status
-          if (status === 'completed') {
-            return (
-              <span className="inline-flex items-center gap-1 bg-green-50 text-green-700 border border-green-200 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap">
-                <span>✓</span> Done
-              </span>
-            )
-          }
-          if (status === 'draft') {
-            return (
-              <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap">
-                <span>◌</span> Draft
-              </span>
-            )
-          }
+          const dot = status === 'completed' ? 'bg-emerald-500' : status === 'draft' ? 'bg-amber-500' : 'bg-slate-400'
+          const word = status === 'completed' ? 'Received' : status === 'draft' ? 'Draft' : 'Cancelled'
           return (
-            <span className="inline-flex items-center gap-1 bg-red-50 text-red-700 border border-red-200 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap">
-              <span>✕</span> Void
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-slate-700">
+              <span className={`h-2 w-2 rounded-full ${dot}`} />
+              {word}
             </span>
           )
         },
@@ -383,7 +362,7 @@ export function TransactionTable({
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: '',
         enableSorting: false,
         cell: ({ row }) => {
           const txn = row.original
@@ -401,6 +380,7 @@ export function TransactionTable({
                 <Eye className="w-3.5 h-3.5" />
               </button>
 
+              {canEdit && (
               <Link
                 to={`/inventory/edit/${txn.id}`}
                 title="Edit transaction"
@@ -408,6 +388,7 @@ export function TransactionTable({
               >
                 <Pencil className="w-3.5 h-3.5" />
               </Link>
+              )}
 
               {canDelete && (
                 <button
@@ -425,7 +406,7 @@ export function TransactionTable({
         size: 100,
       },
     ],
-    [canDelete, onViewDetail, onDeleteTxn]
+    [canDelete, canEdit, onViewDetail, onDeleteTxn]
   )
 
   const table = useReactTable({
@@ -477,9 +458,6 @@ export function TransactionTable({
   }
 
   // Column definitions list for visibility toggle
-  const toggleableColumns = table
-    .getAllLeafColumns()
-    .filter((col) => col.id !== 'index' && col.id !== 'actions')
 
   return (
     <div className="space-y-4 select-none">
@@ -499,108 +477,9 @@ export function TransactionTable({
               )}
             </span>
 
-            {/* Date Grouping Switch */}
-            {isSortedByDate && (
-              <button
-                type="button"
-                onClick={() => setGroupByDate(!groupByDate)}
-                className={cn(
-                  'ml-3 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer',
-                  groupByDate
-                    ? 'bg-blue-50 text-blue-700 border-blue-200 font-semibold'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                )}
-                title="Toggle visual date grouping headers"
-              >
-                <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
-                <span>Group by Date</span>
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-center">
-            {/* Columns Visibility Popover */}
-            <div className="relative" ref={colMenuRef}>
-              <button
-                type="button"
-                onClick={() => setColMenuOpen(!colMenuOpen)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer',
-                  colMenuOpen
-                    ? 'bg-blue-50 text-blue-700 border-blue-300'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                )}
-              >
-                <Columns3 className="h-3.5 w-3.5 text-slate-500" />
-                <span>Columns</span>
-              </button>
-
-              {colMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-50 bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 w-60 flex flex-col space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="flex items-center justify-between pb-2 mb-1 border-b border-slate-100 text-xs font-bold text-slate-800">
-                    <span className="flex items-center gap-1.5">
-                      <Columns3 className="h-3.5 w-3.5 text-blue-600" />
-                      Visible Columns
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => table.toggleAllColumnsVisible(true)}
-                      className="text-[11px] text-blue-600 hover:underline cursor-pointer font-semibold"
-                    >
-                      Show All
-                    </button>
-                  </div>
-
-                  <div className="max-h-60 overflow-y-auto space-y-0.5 p-0.5">
-                    {toggleableColumns.map((column) => {
-                      const isVisible = column.getIsVisible()
-                      const label = column.columnDef.header
-                        ? String(column.columnDef.header)
-                        : column.id.replace(/_/g, ' ')
-
-                      return (
-                        <label
-                          key={column.id}
-                          className={cn(
-                            'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition select-none',
-                            isVisible ? 'text-slate-800 font-medium' : 'text-slate-400'
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isVisible}
-                            onChange={column.getToggleVisibilityHandler()}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-3.5 w-3.5 cursor-pointer"
-                          />
-                          <span className="capitalize">{label}</span>
-                        </label>
-                      )
-                    })}
-                  </div>
-
-                  <div className="pt-2 mt-1 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setColumnVisibility({})
-                        localStorage.removeItem(LOCAL_STORAGE_VISIBILITY_KEY)
-                      }}
-                      className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      Reset to Default
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setColMenuOpen(false)}
-                      className="text-[11px] text-blue-600 font-semibold cursor-pointer"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Rows Per Page Selector */}
             <div className="flex items-center gap-1 text-xs">
               <select
@@ -628,7 +507,7 @@ export function TransactionTable({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             {/* Table Header */}
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wide text-xs sticky top-0 z-10 select-none">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium text-sm sticky top-0 z-10 select-none">
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr key={headerGroup.id}>
                   {headerGroup.headers.map((header) => {
@@ -650,7 +529,7 @@ export function TransactionTable({
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
                         style={{ width: header.getSize() }}
                         className={cn(
-                          'py-3 px-4 select-none whitespace-nowrap font-semibold',
+                          'py-2 px-4 select-none whitespace-nowrap font-medium',
                           isRight ? 'text-right' : isCenter ? 'text-center' : 'text-left',
                           canSort && 'cursor-pointer hover:bg-slate-100 hover:text-slate-700 transition-colors'
                         )}
@@ -754,7 +633,7 @@ export function TransactionTable({
                         <tr
                           onClick={() => onViewDetail(txn)}
                           className={cn(
-                            'h-[52px] border-b border-slate-100 transition-colors duration-100 cursor-pointer',
+                            'h-12 border-b border-slate-100 transition-colors duration-100 cursor-pointer',
                             isDraft
                               ? 'border-l-2 border-l-amber-400 bg-amber-50/15 hover:bg-amber-50/40'
                               : isCancelled
@@ -763,7 +642,7 @@ export function TransactionTable({
                           )}
                         >
                           {row.getVisibleCells().map((cell) => (
-                            <td key={cell.id} className="py-2.5 px-4 align-middle">
+                            <td key={cell.id} className="py-1 px-4 align-middle">
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </td>
                           ))}
@@ -775,28 +654,13 @@ export function TransactionTable({
               ) : (
                 /* Empty state */
                 <tr>
-                  <td colSpan={visibleLeafColumns.length} className="py-16 text-center">
-                    <div className="flex flex-col items-center justify-center max-w-sm mx-auto space-y-3">
-                      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                        <Search className="w-6 h-6 text-slate-300" />
-                      </div>
-                      <div className="space-y-1">
-                        <p className="text-base font-medium text-slate-700">No transactions found</p>
-                        <p className="text-xs text-slate-400">
-                          No records match your current search and filter settings.
-                        </p>
-                      </div>
-                      {onResetFilters && (
-                        <button
-                          type="button"
-                          onClick={onResetFilters}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Reset Filters</span>
-                        </button>
-                      )}
-                    </div>
+                  <td colSpan={visibleLeafColumns.length} className="py-8 text-center text-sm text-slate-600">
+                    Nothing found.{' '}
+                    {onResetFilters && (
+                      <button type="button" onClick={onResetFilters} className="text-indigo-600 hover:underline">
+                        Clear search
+                      </button>
+                    )}
                   </td>
                 </tr>
               )}
@@ -1030,12 +894,14 @@ export function TransactionTable({
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
+                      {canEdit && (
                       <Link
                         to={`/inventory/edit/${txn.id}`}
                         className="w-7 h-7 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Link>
+                      )}
                       {canDelete && (
                         <button
                           type="button"

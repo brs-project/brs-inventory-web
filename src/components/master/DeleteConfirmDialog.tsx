@@ -38,7 +38,7 @@ export function DeleteConfirmDialog({
         </h3>
 
         <p className="text-xs sm:text-sm text-zinc-500 mb-6 leading-relaxed">
-          Are you sure you want to permanently remove this record? This action cannot be undone and will detach associated historical transaction references.
+          Are you sure you want to permanently remove this record? This action cannot be undone. If you only want to stop using it, mark it inactive instead.
         </p>
 
         {/* Buttons */}

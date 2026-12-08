@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '@store/authStore'
 
-export type UserRole = 'ADMIN' | 'MANAGER' | 'OPERATOR' | 'VIEWER'
+export type UserRole = 'ADMIN' | 'MANAGER' | 'ACCOUNTANT' | 'OPERATOR' | 'VIEWER' | 'AUDITOR'
 
 export interface UserProfileItem {
   id: string
@@ -22,11 +22,18 @@ export interface CreateUserInput {
 }
 
 function normalizeRole(role: string): UserRole {
-  const upper = role?.toUpperCase()
+  const upper = (role || '').trim().toUpperCase()
   if (upper === 'ADMIN') return 'ADMIN'
   if (upper === 'MANAGER') return 'MANAGER'
+  if (upper === 'ACCOUNTANT') return 'ACCOUNTANT'
   if (upper === 'OPERATOR') return 'OPERATOR'
+  if (upper === 'AUDITOR') return 'AUDITOR'
   return 'VIEWER'
+}
+
+/** The database stores roles in lowercase (see the user_profiles_role_check constraint). */
+function toDbRole(role: UserRole): string {
+  return role.toLowerCase()
 }
 
 function getEffectiveCurrentUserId(overrideId?: string): string | undefined {
@@ -72,7 +79,7 @@ export async function createUser(payload: CreateUserInput): Promise<UserProfileI
         email: payload.email.trim().toLowerCase(),
         full_name: payload.full_name.trim(),
         phone: payload.phone?.trim() || null,
-        role: payload.role,
+        role: toDbRole(payload.role),
         is_active: true,
       },
     ])
@@ -112,7 +119,7 @@ export async function updateUserRole(
   const now = new Date().toISOString()
   const { data, error } = await supabase
     .from('user_profiles')
-    .update({ role, updated_at: now })
+    .update({ role: toDbRole(role), updated_at: now })
     .eq('id', id)
     .select()
     .single()

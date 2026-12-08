@@ -427,7 +427,7 @@ export function BillEntryForm({
     }
 
     if (!data.lorry_number?.trim()) {
-      toast.error('Lorry Number is required.');
+      toast.error('Enter the lorry no.');
       return;
     }
 
@@ -692,7 +692,7 @@ export function BillEntryForm({
                   />
                 </div>
 
-                {/* Lorry Number */}
+                {/* Lorry no. */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
@@ -781,10 +781,10 @@ export function BillEntryForm({
 
                 {/* Bill Rate (₹/kg) */}
                 <RateInputField
-                  label="BILL RATE"
+                  label="INVOICE RATE"
                   required
-                  helperText="Invoice rate"
-                  sublabel="Rate on physical bill"
+                  helperText="Per kg"
+                  sublabel="Rate printed on the supplier's bill"
                   value={typeof watchedBillRate === 'number' && !isNaN(watchedBillRate) ? watchedBillRate : ''}
                   onChange={(val) => {
                     setValue('bill_rate', val as number, { shouldValidate: true, shouldDirty: true })
@@ -794,10 +794,10 @@ export function BillEntryForm({
 
                 {/* Actual Rate (₹/kg) */}
                 <RateInputField
-                  label="ACTUAL RATE"
+                  label="AGREED RATE"
                   required
-                  helperText="RTGS rate"
-                  sublabel="Agreed settlement rate"
+                  helperText="Per kg"
+                  sublabel="Rate you agreed with the supplier"
                   value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
                   onChange={(val) => {
                     setValue('actual_rate', val as number, { shouldValidate: true, shouldDirty: true })

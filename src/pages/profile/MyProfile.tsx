@@ -38,8 +38,26 @@ const PRIVILEGES_BY_ROLE: Record<UserRole, { title: string; items: string[] }> =
       'Full access to weighment logs, godown chits, and outward dispatch sheets',
       'Manage party master records and transporter directory',
       'Record commercial billing settlements and rate differences',
-      'Access real-time inventory and Sauda turnover analytics',
+      'Access real-time inventory and agreed-rate analytics',
       'Supervisor tare weight override authorization',
+    ],
+  },
+  ACCOUNTANT: {
+    title: 'Rates & Billing Scope',
+    items: [
+      'Enter invoice rates and settle bills against the agreed rate',
+      'Read the Agreed Rate and Rate Difference reports',
+      'View inward, dispatch and master records',
+      'Restricted from entering weighbridge weights',
+      'Restricted from user management and global settings',
+    ],
+  },
+  AUDITOR: {
+    title: 'Read-Only Auditor Scope',
+    items: [
+      'Read-only visibility into inward/outward weighment history',
+      'Access dispatch sheets, billing summaries, and rate reports',
+      'Restricted from creating, editing, or deleting any record',
     ],
   },
   OPERATOR: {
@@ -53,12 +71,12 @@ const PRIVILEGES_BY_ROLE: Record<UserRole, { title: string; items: string[] }> =
     ],
   },
   VIEWER: {
-    title: 'Read-Only Auditor Scope',
+    title: 'Read-Only Operations Scope',
     items: [
-      'Read-only visibility into inward/outward weighment history',
-      'Access dispatch sheets, billing summaries, and Sauda rate reports',
-      'Inspect computerized weight receipts and rate difference statements',
-      'Restricted from creating, editing, or deleting any yard transactions',
+      'Read-only visibility into inward/outward weights, stock and dispatch sheets',
+      'Inspect computerized weight receipts',
+      'Rates, bills and rate reports are hidden',
+      'Restricted from creating, editing, or deleting any record',
     ],
   },
 }
@@ -208,7 +226,7 @@ export function MyProfile() {
             <User className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+            <h1 className="sr-only">
               My Account & Profile
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">

@@ -3,7 +3,7 @@ export interface UserProfile {
   full_name: string
   email?: string
   phone?: string
-  role: 'admin' | 'manager' | 'operator' | 'viewer' | 'auditor'
+  role: 'admin' | 'manager' | 'accountant' | 'operator' | 'viewer' | 'auditor'
   is_active: boolean
   created_at: string
   last_login?: string
@@ -57,6 +57,14 @@ export interface Transporter {
   contact_person: string | null
   phone: string | null
   city: string | null
+  /** Indian state name; null on records created before state was captured. */
+  state: string | null
+  /** 2-digit GST state code, e.g. '27' for Maharashtra. */
+  state_code: string | null
+  gstin: string | null
+  /** Aggregated server-side (see view_transporters_with_trips). */
+  inward_trips: number
+  dispatch_trips: number
   is_active: boolean
   created_at?: string
   updated_at?: string
@@ -103,6 +111,7 @@ export interface InventoryTransaction {
   godown_id?: string
   vehicle_in_id?: string
   lorry_number?: string
+  transporter_id?: string | null
   bill_number?: string
   inward_weight: number
   godown_weight: number
@@ -209,6 +218,7 @@ export interface DispatchEntry {
   party_id: string                         // Party Name (FK -> parties)
   bill_number: string                      // Bill No (internal/purchase bill)
   transporter: string                      // Transporter name (free text or FK)
+  transporter_id?: string | null           // FK -> transporters
   dispatch_bill_number: string             // BILL NO (outward dispatch bill)
   remarks?: string                         // Optional notes
   status: 'draft' | 'dispatched' | 'cancelled'
@@ -229,6 +239,7 @@ export interface DispatchFilters {
   qualityIds?: string[]
   lorryNumber?: string
   transporter?: string
+  transporterId?: string
   billNumber?: string
   dispatchBillNumber?: string
   status?: string[]

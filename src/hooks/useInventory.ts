@@ -43,6 +43,7 @@ export interface TransactionFilters {
   status?: string[]
   billNumber?: string
   lorryNumber?: string
+  transporterId?: string
   minWeight?: number
   maxWeight?: number
 }
@@ -144,6 +145,8 @@ export function useInventory() {
           const q = filters.billNumber.toLowerCase().trim()
           if (!t.bill_number?.toLowerCase().includes(q)) return false
         }
+
+        if (filters.transporterId && t.transporter_id !== filters.transporterId) return false
 
         if (filters.lorryNumber && filters.lorryNumber.trim() !== '') {
           const q = filters.lorryNumber.toLowerCase().trim()
