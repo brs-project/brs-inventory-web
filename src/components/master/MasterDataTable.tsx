@@ -179,65 +179,21 @@ export function MasterDataTable<TData>({
             )}
           </div>
 
-          {/* Status Segmented Control Tabs */}
+          {/* Status filter: plain text select */}
           {onStatusFilterChange && (
-            <div
-              className={cn(
-                'inline-flex items-center shrink-0 select-none',
-                flat ? 'gap-4 px-1' : 'bg-zinc-100/90 p-1 rounded-lg border border-zinc-200/70 gap-1'
-              )}
-            >
-              {(
-                [
-                  { id: 'all', label: 'All', count: statusCounts?.all },
-                  { id: 'active', label: 'Active', count: statusCounts?.active },
-                  { id: 'inactive', label: 'Inactive', count: statusCounts?.inactive },
-                ] as const
-              ).map((tab) => {
-                const isActive = statusFilter === tab.id
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => onStatusFilterChange(tab.id)}
-                    className={cn(
-                      'text-xs font-medium flex items-center gap-1.5 cursor-pointer',
-                      flat
-                        ? cn(
-                            'py-1 border-b-2 -mb-px focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 rounded-sm',
-                            isActive
-                              ? 'border-indigo-600 text-zinc-900'
-                              : 'border-transparent text-zinc-600 hover:text-zinc-900'
-                          )
-                        : cn(
-                            'px-3 py-1 rounded-md transition-all',
-                            isActive
-                              ? 'bg-white text-zinc-900 font-semibold shadow-2xs border border-zinc-200/70'
-                              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40'
-                          )
-                    )}
-                  >
-                    <span>{tab.label}</span>
-                    {typeof tab.count === 'number' && (
-                      <span
-                        className={cn(
-                          flat
-                            ? 'text-xs tabular-nums text-zinc-400'
-                            : cn(
-                                'text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full',
-                                isActive
-                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                                  : 'bg-zinc-200/70 text-zinc-500'
-                              )
-                        )}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+            <label className="inline-flex items-center gap-2 shrink-0 text-sm text-zinc-600">
+              <span>Show</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => onStatusFilterChange(e.target.value as 'all' | 'active' | 'inactive')}
+                aria-label="Filter by status"
+                className="h-9 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
+              >
+                <option value="all">All{typeof statusCounts?.all === 'number' ? ` (${statusCounts.all})` : ''}</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </label>
           )}
         </div>
 
