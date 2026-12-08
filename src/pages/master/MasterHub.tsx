@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { PageHeader } from '@components/ui/PageHeader'
 import { StatusDot } from '@components/ui/StatusDot'
 import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
+import { AddGradeRow } from '@components/master/AddGradeRow'
 import { MasterDataTable } from '@components/master/MasterDataTable'
 import { PartyModal } from '@components/master/PartyModal'
 import { TransporterModal } from '@components/master/TransporterModal'
@@ -776,6 +777,10 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         />
       )}
 
+      {activeTab === 'grades' && canEditMaster && (
+        <AddGradeRow nextCode={getNextQualityCode()} showRate={canSeeMoney(user?.role)} onAdd={createQuality} />
+      )}
+
       {activeTab === 'grades' && (
         <MasterDataTable
           columns={visibleGradeColumns}
@@ -792,7 +797,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: qualityStats.active,
             inactive: qualityStats.inactive,
           }}
-          onAdd={canEditMaster ? handleOpenAdd : undefined}
+          onAdd={undefined}
           addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No grades match.' : 'No grades yet.'}
           emptyDescription=""

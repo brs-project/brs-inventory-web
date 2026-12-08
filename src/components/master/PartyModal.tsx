@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, Save, Building2, User, Phone, MapPin, FileText } from 'lucide-react'
+import { X, Loader2, Save, User, Phone, MapPin, FileText } from 'lucide-react'
 import { cn } from '@lib/utils'
 import type { Party } from '@types'
 
@@ -110,7 +110,6 @@ export function PartyModal({
   })
 
   const selectedType = watch('party_type')
-  const codeValue = watch('party_code')
 
   // Determine initial party type from party.types
   const getInitialPartyType = (p?: Party | null): 'BUYER' | 'SELLER' | 'BOTH' => {
@@ -186,27 +185,19 @@ export function PartyModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/40 transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Modal Dialog Body */}
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-[480px] bg-white rounded-md shadow-lg border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
+        <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-white shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60">
-              <Building2 className="h-5 w-5" />
-            </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-zinc-900 tracking-tight flex items-center gap-2">
+              <h2 className="text-lg font-semibold text-zinc-900">
                 <span>{isEditing ? 'Edit Trading Party' : 'Add New Trading Party'}</span>
-                {codeValue && (
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70">
-                    {codeValue}
-                  </span>
-                )}
               </h2>
               <p className="text-xs text-zinc-500">
                 Register trading accounts for raw material purchase (Seller) and finished goods sales (Buyer).
@@ -216,7 +207,7 @@ export function PartyModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -227,7 +218,7 @@ export function PartyModal({
           {/* Row 1: Code & Name */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 mb-1">
                 Party Code <span className="text-rose-500">*</span>
               </label>
               <input
@@ -236,7 +227,7 @@ export function PartyModal({
                 onChange={(e) => setValue('party_code', e.target.value.toUpperCase())}
                 placeholder="e.g. P001"
                 className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono font-bold uppercase rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
+                  'w-full px-3 py-2 text-xs sm:text-sm font-mono font-bold uppercase rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
                   errors.party_code ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
                 )}
               />
@@ -246,7 +237,7 @@ export function PartyModal({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 mb-1">
                 Company / Trade Name <span className="text-rose-500">*</span>
               </label>
               <input
@@ -254,7 +245,7 @@ export function PartyModal({
                 {...register('party_name')}
                 placeholder="e.g. Shree Om Scrap Traders"
                 className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
+                  'w-full px-3 py-2 text-xs sm:text-sm rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
                   errors.party_name ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
                 )}
               />
@@ -266,7 +257,7 @@ export function PartyModal({
 
           {/* Row 2: Trading Account Type (Buyer / Seller / Both) */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">
               Trading Account Type <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -274,9 +265,9 @@ export function PartyModal({
                 type="button"
                 onClick={() => setValue('party_type', 'BUYER')}
                 className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
+                  'py-2 px-3 rounded-md border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
                   selectedType === 'BUYER'
-                    ? 'bg-blue-50 border-blue-400 text-blue-700 shadow-2xs'
+                    ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
                     : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                 )}
               >
@@ -287,9 +278,9 @@ export function PartyModal({
                 type="button"
                 onClick={() => setValue('party_type', 'SELLER')}
                 className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
+                  'py-2 px-3 rounded-md border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
                   selectedType === 'SELLER'
-                    ? 'bg-amber-50 border-amber-400 text-amber-700 shadow-2xs'
+                    ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
                     : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                 )}
               >
@@ -300,9 +291,9 @@ export function PartyModal({
                 type="button"
                 onClick={() => setValue('party_type', 'BOTH')}
                 className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
+                  'py-2 px-3 rounded-md border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
                   selectedType === 'BOTH'
-                    ? 'bg-purple-50 border-purple-400 text-purple-700 shadow-2xs'
+                    ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
                     : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                 )}
               >
@@ -313,7 +304,7 @@ export function PartyModal({
 
           {/* Row 3: GSTIN */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+            <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
               <FileText className="h-3.5 w-3.5 text-zinc-400" />
               GSTIN (Tax Identification)
             </label>
@@ -324,7 +315,7 @@ export function PartyModal({
               onChange={(e) => setValue('gst_number', e.target.value.toUpperCase())}
               placeholder="e.g. 27AABCU9603R1ZX (15 chars)"
               className={cn(
-                'w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
+                'w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
                 errors.gst_number ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
               )}
             />
@@ -336,7 +327,7 @@ export function PartyModal({
           {/* Row 4: Contact Person & Phone */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+              <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
                 <User className="h-3.5 w-3.5 text-zinc-400" />
                 Contact Person
               </label>
@@ -344,12 +335,12 @@ export function PartyModal({
                 type="text"
                 {...register('contact_person')}
                 placeholder="e.g. Rajesh Sharma"
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+              <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
                 <Phone className="h-3.5 w-3.5 text-zinc-400" />
                 Phone Number
               </label>
@@ -359,7 +350,7 @@ export function PartyModal({
                 {...register('phone')}
                 placeholder="10-digit number (e.g. 9822012345)"
                 className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
+                  'w-full px-3 py-2 text-xs sm:text-sm font-mono rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
                   errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
                 )}
               />
@@ -372,7 +363,7 @@ export function PartyModal({
           {/* Row 5: City & State */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+              <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-zinc-400" />
                 City
               </label>
@@ -380,15 +371,15 @@ export function PartyModal({
                 type="text"
                 {...register('city')}
                 placeholder="e.g. Jalna"
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">State</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1">State</label>
               <select
                 {...register('state')}
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition cursor-pointer"
+                className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition cursor-pointer"
               >
                 {INDIAN_STATES.map((st) => (
                   <option key={st} value={st}>
@@ -400,7 +391,7 @@ export function PartyModal({
           </div>
 
           {/* Row 6: Active Status */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50">
+          <div className="flex items-center justify-between p-3 rounded-md border border-zinc-200/80 bg-zinc-50/50">
             <div>
               <span className="text-xs font-semibold text-zinc-800 block">Active Status</span>
               <span className="text-[11px] text-zinc-500 block">
@@ -409,7 +400,7 @@ export function PartyModal({
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
               <input type="checkbox" {...register('is_active')} className="sr-only peer" />
-              <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+              <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
           </div>
 
@@ -419,14 +410,14 @@ export function PartyModal({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="py-2 px-4 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs sm:text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer"
+              className="py-2 px-4 rounded-md border border-zinc-300 bg-white text-zinc-700 text-xs sm:text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="py-2 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20 transition flex items-center gap-2 disabled:opacity-70 cursor-pointer"
+              className="py-2 px-5 rounded-md bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold  transition flex items-center gap-2 disabled:opacity-70 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
