@@ -9,7 +9,8 @@ import {
 } from 'lucide-react'
 import { supabase } from '@/services/supabaseClient'
 import { useAuth } from '@hooks/useAuth'
-import { canSeeMoney, canEnterWeights } from '@lib/permissions'
+import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
+import { PageHeader } from '@components/ui/PageHeader'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { getISTTodayDateString } from '@lib/dateUtils'
@@ -33,7 +34,7 @@ function formatDDMMM(dateStr: string | null | undefined): string {
   if (!dateStr) return '—'
   try {
     const d = new Date(dateStr)
-    return isNaN(d.getTime()) ? '—' : format(d, 'dd-MMM')
+    return isNaN(d.getTime()) ? '—' : format(d, 'dd MMM yyyy')
   } catch {
     return '—'
   }
@@ -283,7 +284,7 @@ export function InventoryHub() {
         { key: 'quality', label: 'Quality' },
         { key: 'inward_lorry', label: 'Lorry no.' },
         { key: 'inward_weight', label: 'Inward Weight' },
-        { key: 'outward_lorry', label: 'Outward lorry no.' },
+        { key: 'outward_lorry', label: 'Out lorry no.' },
         { key: 'outward_weight', label: 'Outward Weight' },
         { key: 'party_name', label: 'Party Name' },
         { key: 'bill_no', label: 'Bill No' },
@@ -303,7 +304,7 @@ export function InventoryHub() {
       exportToCSV(rows, `Dispatch_Sheet_${todayIST}.csv`, [
         { key: 'date', label: 'DATE' },
         { key: 'quality', label: 'Quality' },
-        { key: 'outward_lorry', label: 'Outward lorry no.' },
+        { key: 'outward_lorry', label: 'Out lorry no.' },
         { key: 'bill_weight', label: 'Bill Weight' },
         { key: 'party_name', label: 'Party Name' },
         { key: 'bill_no', label: 'Bill No' },
@@ -390,147 +391,88 @@ export function InventoryHub() {
   }
 
   return (
-    <div className="space-y-6 select-none max-w-7xl mx-auto px-1 sm:px-0 pb-16">
-      {/* 1. ACTIONS: the page title is in the top bar */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {canEnter && (
-          <Link
-            to="/inventory/add"
-            className="inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Add inward
-          </Link>
-        )}
-        {canEnter && (
-          <Link
-            to="/dispatch/add"
-            className="inline-flex h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            Add dispatch
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={handleExportActiveTab}
-          className="inline-flex h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-        >
-          Export CSV
-        </button>
-      </div>
+    <div className="space-y-4 select-none pb-16">
+      <PageHeader
+        title="Operations"
+        actions={
+          activeTab === 1 && canEnter ? (
+            <Link to="/inventory/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+              Add inward
+            </Link>
+          ) : activeTab === 2 && canEnter ? (
+            <Link to="/dispatch/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+              Add dispatch
+            </Link>
+          ) : activeTab === 3 && canEditBilling(user?.role) ? (
+            <Link to="/billing/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+              Add bill entry
+            </Link>
+          ) : null
+        }
+      />
 
-      {/* 2. TOP FILTER BAR (Shared Across Active Tab) */}
-      <div className="bg-white rounded-2xl border border-zinc-200/90 p-3.5 sm:p-4 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        {/* Date Range Inputs */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative">
-            <input
-              type="date"
-              max={todayIST}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-800 bg-zinc-50 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-          <span className="text-zinc-400 text-xs font-semibold">to</span>
-          <div className="relative">
-            <input
-              type="date"
-              max={todayIST}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-800 bg-zinc-50 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-        </div>
-
-        {/* Search Bar */}
-        <div className="flex-1 relative">
-          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* One toolbar row: date range, search, Export CSV */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          aria-label="From date"
+          max={todayIST}
+          value={dateFrom}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className="h-9 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
+        />
+        <span className="text-[13px] text-slate-500">to</span>
+        <input
+          type="date"
+          aria-label="To date"
+          max={todayIST}
+          value={dateTo}
+          onChange={(e) => setDateTo(e.target.value)}
+          className="h-9 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
+        />
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             placeholder="Search lorry no., supplier, grade or bill no."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs bg-zinc-50 text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-[13px] focus:border-primary focus:outline-none"
           />
         </div>
+        <button
+          type="button"
+          onClick={handleExportActiveTab}
+          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
+        >
+          Export CSV
+        </button>
       </div>
 
-      {/* 3. 3-TAB SWITCHER WITH LIVE COUNT BADGES */}
-      <div className="border-b border-zinc-200">
-        <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto">
-          {/* TAB 1: Inward Sheet */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(1)}
-            className={cn(
-              'flex items-center gap-2 pb-3 pt-1 border-b-2 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap',
-              activeTab === 1
-                ? 'border-blue-600 text-blue-700'
-                : 'border-transparent text-zinc-500 hover:text-zinc-800'
-            )}
-          >
-            <span>Inward</span>
-            <span
-              className={cn(
-                'px-2 py-0.5 rounded-full text-[11px] font-mono font-bold',
-                activeTab === 1
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-zinc-100 text-zinc-600'
-              )}
-            >
-              {inwardCount}
-            </span>
-          </button>
-
-          {/* TAB 2: Dispatch Sheet */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(2)}
-            className={cn(
-              'flex items-center gap-2 pb-3 pt-1 border-b-2 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap',
-              activeTab === 2
-                ? 'border-blue-600 text-blue-700'
-                : 'border-transparent text-zinc-500 hover:text-zinc-800'
-            )}
-          >
-            <span>Dispatch</span>
-            <span
-              className={cn(
-                'px-2 py-0.5 rounded-full text-[11px] font-mono font-bold',
-                activeTab === 2
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-zinc-100 text-zinc-600'
-              )}
-            >
-              {dispatchCount}
-            </span>
-          </button>
-
-          {/* TAB 3: Bill & Under-Billing (Subject to RBAC: Hidden for Operator) */}
-          {!isOperator && (
+      {/* Tabs: underline style, plain counts */}
+      <div className="border-b border-slate-200">
+        <div className="flex items-center gap-5" role="tablist">
+          {([
+            [1, 'Inward', inwardCount],
+            [2, 'Dispatch', dispatchCount],
+            ...(!isOperator ? [[3, 'Billing', pendingBillCount > 0 ? `${pendingBillCount} pending` : filteredSettlements.length]] : []),
+          ] as Array<[1 | 2 | 3, string, number | string]>).map(([id, label, count]) => (
             <button
+              key={id}
               type="button"
-              onClick={() => setActiveTab(3)}
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => setActiveTab(id)}
               className={cn(
-                'flex items-center gap-2 pb-3 pt-1 border-b-2 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap',
-                activeTab === 3
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-800'
+                '-mb-px border-b-2 pb-2 pt-1 text-sm whitespace-nowrap',
+                activeTab === id
+                  ? 'border-primary font-medium text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               )}
             >
-              <span>Bills</span>
-              {pendingBillCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
-                  {pendingBillCount} Pending
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-zinc-100 text-zinc-600">
-                  {filteredSettlements.length}
-                </span>
-              )}
+              {label} <span className="text-slate-500">({count})</span>
             </button>
-          )}
+          ))}
         </div>
       </div>
 
@@ -538,7 +480,7 @@ export function InventoryHub() {
 
       {/* =========================================================================
           TAB 1: INWARD SHEET (Exact Excel Columns)
-          Date | From | Quality | Lorry no. | Inward Weight | Outward lorry no. | Outward Weight | Party Name | Bill No | Godown Stock | Status | Actions
+          Date | From | Quality | Lorry no. | Inward Weight | Out lorry no. | Outward Weight | Party Name | Bill No | Godown Stock | Status | Actions
       ========================================================================= */}
       {activeTab === 1 && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
@@ -546,33 +488,32 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-3 px-3.5">Date</th>
-                  <th className="py-3 px-3.5">From</th>
-                  <th className="py-3 px-3.5">Grade</th>
-                  <th className="py-3 px-3.5">Lorry no.</th>
-                  <th className="py-3 px-3.5 text-right">Weight in (MT)</th>
-                  <th className="py-3 px-3.5">Outward lorry no.</th>
-                  <th className="py-3 px-3.5 text-right">Weight out (MT)</th>
-                  <th className="py-3 px-3.5">Supplier</th>
-                  <th className="py-3 px-3.5">Bill no.</th>
-                  <th className="py-3 px-3.5">Godown bay (stock MT)</th>
-                  <th className="py-3 px-3.5 text-center">Status</th>
-                  <th className="py-3 px-3.5 text-center"></th>
+                  <th className="py-2 px-2">Date</th>
+                  <th className="py-2 px-2">Supplier</th>
+                  <th className="py-2 px-2">Grade</th>
+                  <th className="py-2 px-2">Lorry no.</th>
+                  <th className="py-2 px-2 text-right">In (MT)</th>
+                  <th className="py-2 px-2">Out lorry no.</th>
+                  <th className="py-2 px-2 text-right">Out (MT)</th>
+                  <th className="py-2 px-2">Bill no.</th>
+                  <th className="py-2 px-2">Godown (stock MT)</th>
+                  <th className="py-2 px-2 text-center">Status</th>
+                  <th className="py-2 px-2 text-center"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {isInwardLoading ? (
                   <tr>
-                    <td colSpan={12} className="py-8 text-center text-zinc-400">
+                    <td colSpan={11} className="py-8 text-center text-zinc-400">
                       Loading
                     </td>
                   </tr>
                 ) : filteredInwards.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-8 text-center text-slate-500">
+                    <td colSpan={11} className="py-8 text-center text-slate-500">
                       <span className="mr-3">No inward entries.</span>
                       {canEnter && (
-                        <Link to="/inventory/add" className="font-medium text-indigo-700 hover:underline">
+                        <Link to="/inventory/add" className="font-medium text-primary hover:underline">
                           Add inward
                         </Link>
                       )}
@@ -582,52 +523,47 @@ export function InventoryHub() {
                   filteredInwards.map((row) => (
                     <tr key={row.id} className="h-12 hover:bg-slate-50 transition-colors">
                       {/* Date */}
-                      <td className="py-3 px-3.5 font-mono font-semibold text-zinc-700">
+                      <td className="py-2 px-2 text-slate-700">
                         {formatDDMMM(row.transaction_date)}
                       </td>
 
-                      {/* From (Vendor Code or Ref) */}
-                      <td className="py-3 px-3.5 font-mono text-zinc-600">
-                        {row.parties?.party_code || '—'}
+                      {/* Party Name */}
+                      <td className="py-2 px-2 text-slate-800 max-w-[200px] truncate">
+                        {row.parties?.party_name || 'Supplier'}
                       </td>
 
                       {/* Quality */}
-                      <td className="py-3 px-3.5 font-bold text-blue-700">
+                      <td className="py-2 px-2 text-slate-800">
                         {row.qualities?.quality_name || 'Scrap'}
                       </td>
 
                       {/* Lorry no. */}
-                      <td className="py-3 px-3.5 font-mono font-bold text-zinc-900 tracking-wide uppercase">
+                      <td className="py-2 px-2 font-id text-slate-900">
                         {row.lorry_number || row.vehicle_in_id || '—'}
                       </td>
 
                       {/* Inward Weight (0.000 MT) */}
-                      <td className="py-3 px-3.5 text-right font-mono font-black text-emerald-600">
+                      <td className="py-2 px-2 text-right font-mono text-slate-900">
                         {Number(row.inward_weight || 0).toFixed(3)}
                       </td>
 
-                      {/* Outward lorry no. */}
-                      <td className="py-3 px-3.5 font-mono text-zinc-500">
+                      {/* Out lorry no. */}
+                      <td className="py-2 px-2 font-mono text-zinc-500">
                         {row.vehicle_out_id || '—'}
                       </td>
 
                       {/* Outward Weight (0.000 MT) */}
-                      <td className="py-3 px-3.5 text-right font-mono text-zinc-600">
+                      <td className="py-2 px-2 text-right font-mono text-zinc-600">
                         {Number(row.outward_weight || 0).toFixed(3)}
                       </td>
 
-                      {/* Party Name */}
-                      <td className="py-3 px-3.5 font-semibold text-zinc-800 max-w-[200px] truncate">
-                        {row.parties?.party_name || 'Supplier'}
-                      </td>
-
                       {/* Bill No */}
-                      <td className="py-3 px-3.5 font-mono text-zinc-700">
+                      <td className="py-2 px-2 font-mono text-zinc-700">
                         {row.bill_number || '—'}
                       </td>
 
                       {/* Godown Stock (Bay + Running MT) */}
-                      <td className="py-3 px-3.5 font-mono text-xs">
+                      <td className="py-2 px-2 font-mono text-xs">
                         <span className="font-semibold text-zinc-800">{row.assignedBay}</span>{' '}
                         <span className="text-[11px] text-zinc-500">
                           ({row.runningStock.toFixed(3)})
@@ -635,7 +571,7 @@ export function InventoryHub() {
                       </td>
 
                       {/* Status Badge */}
-                      <td className="py-3 px-3.5 text-center">
+                      <td className="py-2 px-2 text-center">
                         {row.vehicle_out_id ? (
                           <StatusDot tone="blue" word="Transferred" />
                         ) : row.status === 'completed' ? (
@@ -646,7 +582,7 @@ export function InventoryHub() {
                       </td>
 
                       {/* Actions: View Slip */}
-                      <td className="py-3 px-3.5 text-center">
+                      <td className="py-2 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => handleOpenSlip(row)}
@@ -667,7 +603,7 @@ export function InventoryHub() {
 
       {/* =========================================================================
           TAB 2: DISPATCH SHEET (Exact Excel Columns)
-          DATE | Quality | Outward lorry no. | Bill Weight | Party Name | Bill No | Transporter name | Actions
+          DATE | Quality | Out lorry no. | Bill Weight | Party Name | Bill No | Transporter name | Actions
       ========================================================================= */}
       {activeTab === 2 && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
@@ -675,14 +611,14 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-3 px-3.5">Date</th>
-                  <th className="py-3 px-3.5">Grade</th>
-                  <th className="py-3 px-3.5">Outward lorry no.</th>
-                  <th className="py-3 px-3.5 text-right">Weight (MT)</th>
-                  <th className="py-3 px-3.5">Supplier</th>
-                  <th className="py-3 px-3.5">Bill no.</th>
-                  <th className="py-3 px-3.5">Transporter</th>
-                  <th className="py-3 px-3.5 text-center"></th>
+                  <th className="py-2 px-2">Date</th>
+                  <th className="py-2 px-2">Grade</th>
+                  <th className="py-2 px-2">Out lorry no.</th>
+                  <th className="py-2 px-2 text-right">Weight (MT)</th>
+                  <th className="py-2 px-2">Customer</th>
+                  <th className="py-2 px-2">Bill no.</th>
+                  <th className="py-2 px-2">Transporter</th>
+                  <th className="py-2 px-2 text-center"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -697,7 +633,7 @@ export function InventoryHub() {
                     <td colSpan={8} className="py-8 text-center text-slate-500">
                       <span className="mr-3">No dispatches.</span>
                       {canEnter && (
-                        <Link to="/dispatch/add" className="font-medium text-indigo-700 hover:underline">
+                        <Link to="/dispatch/add" className="font-medium text-primary hover:underline">
                           Add dispatch
                         </Link>
                       )}
@@ -707,42 +643,42 @@ export function InventoryHub() {
                   filteredDispatches.map((disp) => (
                     <tr key={disp.id} className="h-12 hover:bg-slate-50 transition-colors">
                       {/* DATE */}
-                      <td className="py-3 px-3.5 font-mono font-semibold text-zinc-700">
+                      <td className="py-2 px-2 text-slate-700">
                         {formatDDMMM(disp.dispatch_date)}
                       </td>
 
                       {/* Quality */}
-                      <td className="py-3 px-3.5 font-bold text-blue-700">
+                      <td className="py-2 px-2 text-slate-800">
                         {disp.qualities?.quality_name || 'Melting Scrap'}
                       </td>
 
-                      {/* Outward lorry no. */}
-                      <td className="py-3 px-3.5 font-mono font-bold text-zinc-900 tracking-wide uppercase">
+                      {/* Out lorry no. */}
+                      <td className="py-2 px-2 font-id text-slate-900">
                         {disp.lorry_number}
                       </td>
 
                       {/* Bill Weight (0.000 MT) */}
-                      <td className="py-3 px-3.5 text-right font-mono font-black text-emerald-600">
-                        {Number(disp.bill_weight || 0).toFixed(3)} MT
+                      <td className="py-2 px-2 text-right font-mono text-slate-900">
+                        {Number(disp.bill_weight || 0).toFixed(3)}
                       </td>
 
                       {/* Party Name */}
-                      <td className="py-3 px-3.5 font-semibold text-zinc-800 max-w-[200px] truncate">
+                      <td className="py-2 px-2 text-slate-800 max-w-[200px] truncate">
                         {disp.parties?.party_name || 'Buying Mill'}
                       </td>
 
                       {/* Bill No */}
-                      <td className="py-3 px-3.5 font-mono text-zinc-700">
+                      <td className="py-2 px-2 font-mono text-zinc-700">
                         {disp.dispatch_bill_number || disp.bill_number || '—'}
                       </td>
 
                       {/* Transporter name */}
-                      <td className="py-3 px-3.5 text-zinc-600">
+                      <td className="py-2 px-2 text-zinc-600">
                         {disp.transporter || 'Self / Own Fleet'}
                       </td>
 
                       {/* Actions: Print Gate Pass */}
-                      <td className="py-3 px-3.5 text-center">
+                      <td className="py-2 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => handleOpenGatePass(disp)}
@@ -771,17 +707,17 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-3 px-3.5">Date</th>
-                  <th className="py-3 px-3.5">From</th>
-                  <th className="py-3 px-3.5">Grade</th>
-                  <th className="py-3 px-3.5">Lorry no.</th>
-                  <th className="py-3 px-3.5 text-right">Weight (MT)</th>
-                  <th className="py-3 px-3.5 text-right">Invoice rate (₹/kg)</th>
-                  <th className="py-3 px-3.5 text-right">Agreed rate (₹/kg)</th>
-                  <th className="py-3 px-3.5 text-right">Difference (₹/kg)</th>
-                  <th className="py-3 px-3.5 text-right">Amount to pay (₹)</th>
-                  <th className="py-3 px-3.5 text-center">Payment Status</th>
-                  <th className="py-3 px-3.5 text-center">Action</th>
+                  <th className="py-2 px-2">Date</th>
+                  <th className="py-2 px-2">From</th>
+                  <th className="py-2 px-2">Grade</th>
+                  <th className="py-2 px-2">Lorry no.</th>
+                  <th className="py-2 px-2 text-right">Weight (MT)</th>
+                  <th className="py-2 px-2 text-right">Invoice rate (₹/kg)</th>
+                  <th className="py-2 px-2 text-right">Agreed rate (₹/kg)</th>
+                  <th className="py-2 px-2 text-right">Difference (₹/kg)</th>
+                  <th className="py-2 px-2 text-right">Amount to pay (₹)</th>
+                  <th className="py-2 px-2 text-center">Payment Status</th>
+                  <th className="py-2 px-2 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -808,32 +744,32 @@ export function InventoryHub() {
                     return (
                       <tr key={item.id} className="h-12 hover:bg-slate-50 transition-colors">
                         {/* DATE */}
-                        <td className="py-3 px-3.5 font-mono font-semibold text-zinc-700">
+                        <td className="py-2 px-2 text-slate-700">
                           {formatDDMMM(item.bill_date)}
                         </td>
 
                         {/* From (Party Code or Ref) */}
-                        <td className="py-3 px-3.5 font-mono text-zinc-600">
+                        <td className="py-2 px-2 font-mono text-zinc-600">
                           {item.parties?.code || item.notes || '—'}
                         </td>
 
                         {/* Quality */}
-                        <td className="py-3 px-3.5 font-bold text-blue-700">
+                        <td className="py-2 px-2 text-slate-800">
                           {item.quality_grades?.name || 'Melting'}
                         </td>
 
                         {/* Lorry No */}
-                        <td className="py-3 px-3.5 font-mono font-bold text-zinc-900 tracking-wide uppercase">
+                        <td className="py-2 px-2 font-id text-slate-900">
                           {item.lorry_no || '—'}
                         </td>
 
                         {/* Quantity (MT) */}
-                        <td className="py-3 px-3.5 text-right font-mono font-bold text-zinc-900">
+                        <td className="py-2 px-2 text-right font-mono font-bold text-zinc-900">
                           {qty.toFixed(3)}
                         </td>
 
                         {/* Bill Rate (₹/kg) */}
-                        <td className="py-3 px-3.5 text-right font-mono font-semibold">
+                        <td className="py-2 px-2 text-right font-mono font-semibold">
                           {!isPending ? (
                             item.bill_rate.toFixed(2)
                           ) : (
@@ -842,12 +778,12 @@ export function InventoryHub() {
                         </td>
 
                         {/* Rate/kg (Sauda Deal Rate) */}
-                        <td className="py-3 px-3.5 text-right font-mono font-semibold text-zinc-800">
+                        <td className="py-2 px-2 text-right font-mono font-semibold text-zinc-800">
                           {item.actual_rate > 0 ? item.actual_rate.toFixed(2) : '—'}
                         </td>
 
                         {/* Difference (₹/kg) */}
-                        <td className="py-3 px-3.5 text-right font-mono font-bold">
+                        <td className="py-2 px-2 text-right font-mono font-bold">
                           {!isPending ? (
                             <span className={rateDiff > 0 ? 'text-amber-700' : 'text-zinc-600'}>
                               {rateDiff > 0 ? `+${rateDiff.toFixed(2)}` : rateDiff.toFixed(2)}
@@ -858,7 +794,7 @@ export function InventoryHub() {
                         </td>
 
                         {/* Amount (₹) */}
-                        <td className="py-3 px-3.5 text-right font-mono font-black">
+                        <td className="py-2 px-2 text-right font-mono font-black">
                           {!isPending ? (
                             amountPayable < 0 ? (
                               <span className="text-red-700" title="Invoice rate is above the agreed rate">
@@ -875,7 +811,7 @@ export function InventoryHub() {
                         </td>
 
                         {/* Payment Status Badge */}
-                        <td className="py-3 px-3.5 text-center">
+                        <td className="py-2 px-2 text-center">
                           {isPending ? (
                             <StatusDot tone="amber" word="Pending" />
                           ) : item.payment_status === 'partial' ? (
@@ -888,7 +824,7 @@ export function InventoryHub() {
                         </td>
 
                         {/* Action: Edit Rates / Settle */}
-                        <td className="py-3 px-3.5 text-center">
+                        <td className="py-2 px-2 text-center">
                           <button
                             type="button"
                             onClick={() => handleOpenSettle(item)}
