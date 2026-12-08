@@ -1,11 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
-  UserPlus,
-  Search,
-  Trash2,
   Shield,
-  Phone,
-  Mail,
   Loader2,
   X,
   AlertCircle,
@@ -13,6 +8,9 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '@hooks/useAuth'
 import { cn } from '@lib/utils'
+import { PageHeader } from '@components/ui/PageHeader'
+import { StatusDot } from '@components/ui/StatusDot'
+import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import {
   fetchUsers,
@@ -148,8 +146,15 @@ export function UserManagement() {
     [currentUser]
   )
 
+  const activeAdmins = users.filter((u) => u.role === 'ADMIN' && u.is_active).length
+  const isLastAdmin = (u: UserProfileItem) => u.role === 'ADMIN' && u.is_active && activeAdmins <= 1
+
   // Handle Role Change
   const handleRoleChange = async (targetUser: UserProfileItem, newRole: UserRole) => {
+    if (isLastAdmin(targetUser) && newRole !== 'ADMIN') {
+      toast.error('This is the only admin. Make someone else admin first.')
+      return
+    }
     if (isCurrentSignedInUser(targetUser) && newRole !== 'ADMIN') {
       toast.error('Self-lockout prevented', {
         description: 'You cannot demote or alter your own administrative role.',
@@ -179,6 +184,10 @@ export function UserManagement() {
       return
     }
 
+    if (isLastAdmin(targetUser)) {
+      toast.error('This is the only admin. Make someone else admin first.')
+      return
+    }
     const nextStatus = !targetUser.is_active
     try {
       await toggleUserStatus(targetUser.id, nextStatus, currentUser?.id)
@@ -202,6 +211,13 @@ export function UserManagement() {
       toast.error('Self-lockout prevented', {
         description: 'You cannot delete your own account.',
       })
+      setDeleteDialogOpen(false)
+      setUserToDelete(null)
+      return
+    }
+
+    if (isLastAdmin(userToDelete)) {
+      toast.error('This is the only admin. Make someone else admin first.')
       setDeleteDialogOpen(false)
       setUserToDelete(null)
       return
@@ -275,288 +291,144 @@ export function UserManagement() {
     }
   }
 
-  const getInitials = (name: string): string => {
-    if (!name) return 'U'
-    const parts = name.trim().split(' ')
-    return parts.length >= 2
-      ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-      : name.slice(0, 2).toUpperCase()
-  }
+  const field =
+    'h-9 rounded-md border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
 
   return (
-    <div className="min-h-screen bg-zinc-50/50 dark:bg-zinc-950 p-4 sm:p-6 lg:p-8 space-y-6">
-      {/* 1. HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
-        <div>
-          <h1 className="sr-only">
-            User Management & Staff Access
-          </h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Manage operator accounts, assign security roles, and control access permissions
-          </p>
-        </div>
+    <div className="space-y-4 pb-12">
+      <PageHeader
+        title="Users"
+        subtitle="Who can sign in, and what they can do."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setFormErrors({})
+              setIsAddModalOpen(true)
+            }}
+            className="h-9 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          >
+            Invite user
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => {
-            setFormErrors({})
-            setIsAddModalOpen(true)
-          }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-xs transition-colors cursor-pointer shrink-0"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>+ Add New User</span>
-        </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search name, email, phone"
+          aria-label="Search users"
+          className={cn(field, 'min-w-[300px]')}
+        />
+        <label className="inline-flex items-center gap-2 text-sm text-zinc-600">
+          <span>Role</span>
+          <select
+            value={selectedRoleFilter}
+            onChange={(e) => setSelectedRoleFilter(e.target.value as 'ALL' | UserRole)}
+            aria-label="Filter by role"
+            className={field}
+          >
+            <option value="ALL">All</option>
+            {(['ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_MAP[r]?.name ?? r}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      {/* 2. TOP FILTER & SEARCH BAR */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-zinc-900 p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search operator by name, email or phone..."
-            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-          />
-        </div>
-
-        {/* Quick Role Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-          {(['ALL', 'ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((roleKey) => (
-            <button
-              key={roleKey}
-              type="button"
-              onClick={() => setSelectedRoleFilter(roleKey)}
-              className={cn(
-                'px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0',
-                selectedRoleFilter === roleKey
-                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-2xs'
-                  : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-              )}
-            >
-              {roleKey}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 3. USER LIST TABLE */}
-      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
+      <div className="rounded-md border border-zinc-200 bg-white">
         {loading ? (
-          <div className="flex flex-col items-center justify-center p-12 text-zinc-400">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-            <p className="text-sm font-medium">Loading user profiles from Supabase...</p>
+          <div className="space-y-2 p-4" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-10 animate-pulse rounded-md bg-zinc-100" />
+            ))}
           </div>
         ) : filteredUsers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 text-center">
-            <div className="h-12 w-12 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 mb-3">
-              <Search className="h-6 w-6" />
-            </div>
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-1">
-              No matching user accounts
-            </h3>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-sm mb-4">
-              {searchTerm
-                ? `No accounts found matching "${searchTerm}". Try a different keyword.`
-                : 'No users have been registered under this role filter.'}
-            </p>
+          <div className="p-10 text-center">
+            <p className="text-sm text-zinc-700">{searchTerm ? 'No users match.' : 'No users yet.'}</p>
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="mt-2 text-sm font-medium text-indigo-700 hover:underline cursor-pointer"
               >
-                Clear search filter
+                Clear search
               </button>
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4 sm:px-6">User Details</th>
-                  <th className="py-3.5 px-4">Role & Security Scope</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 sm:px-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60 font-sans">
-                {filteredUsers.map((userItem) => {
-                  const isSelf = isCurrentSignedInUser(userItem)
-                  const roleConfig = ROLE_MAP[userItem.role] || ROLE_MAP.VIEWER
-
-                  return (
-                    <tr
-                      key={userItem.id}
-                      className={cn(
-                        'hover:bg-zinc-50/60 dark:hover:bg-zinc-800/30 transition-colors',
-                        !userItem.is_active && 'opacity-60 bg-zinc-50/40 dark:bg-zinc-950/40'
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-zinc-200 text-zinc-600">
+                <th className="px-4 py-2.5 font-medium">Name</th>
+                <th className="px-4 py-2.5 font-medium">Email</th>
+                <th className="px-4 py-2.5 font-medium">Phone</th>
+                <th className="px-4 py-2.5 font-medium">Role</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {filteredUsers.map((u) => {
+                const isSelf = isCurrentSignedInUser(u)
+                const menu: RowMenuItem[] = []
+                if (!isSelf) {
+                  menu.push({
+                    label: u.is_active ? 'Mark inactive' : 'Mark active',
+                    onClick: () => handleStatusToggle(u),
+                  })
+                  menu.push({
+                    label: 'Delete',
+                    danger: true,
+                    onClick: () => {
+                      setUserToDelete(u)
+                      setDeleteDialogOpen(true)
+                    },
+                  })
+                }
+                return (
+                  <tr key={u.id} className="h-12">
+                    <td className="px-4 py-2 font-medium text-zinc-900">
+                      {u.full_name}
+                      {isSelf && <span className="ml-2 font-normal text-zinc-500">(you)</span>}
+                    </td>
+                    <td className="px-4 py-2 text-zinc-700">{u.email}</td>
+                    <td className="px-4 py-2 tabular-nums text-zinc-700">{u.phone || '—'}</td>
+                    <td className="px-4 py-2">
+                      {isSelf ? (
+                        <span className="text-zinc-700">{ROLE_MAP[u.role]?.name ?? u.role}</span>
+                      ) : (
+                        <select
+                          value={u.role}
+                          onChange={(e) => handleRoleChange(u, e.target.value as UserRole)}
+                          aria-label={`Role for ${u.full_name}`}
+                          className={cn(field, 'h-8')}
+                        >
+                          {(['ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_MAP[r]?.name ?? r}
+                            </option>
+                          ))}
+                        </select>
                       )}
-                    >
-                      {/* Column 1: User Details */}
-                      <td className="py-4 px-4 sm:px-6">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={cn(
-                              'h-9 w-9 rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-white dark:ring-zinc-900 shrink-0 shadow-2xs font-mono',
-                              userItem.role === 'ADMIN'
-                                ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300'
-                                : userItem.role === 'MANAGER'
-                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300'
-                                : userItem.role === 'OPERATOR'
-                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'
-                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                            )}
-                          >
-                            {getInitials(userItem.full_name)}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                                {userItem.full_name}
-                              </span>
-                              {isSelf && (
-                                <span className="inline-flex items-center px-1.5 py-0.2 rounded-sm text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wider">
-                                  You
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                              <span className="flex items-center gap-1 truncate">
-                                <Mail className="h-3 w-3 text-zinc-400 shrink-0" />
-                                {userItem.email}
-                              </span>
-                              {userItem.phone && (
-                                <span className="flex items-center gap-1 truncate font-mono text-[11px]">
-                                  <Phone className="h-3 w-3 text-zinc-400 shrink-0" />
-                                  {userItem.phone}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Column 2: Role Badge & Description */}
-                      <td className="py-4 px-4">
-                        <div className="flex flex-col items-start gap-1">
-                          <span
-                            className={cn(
-                              'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide border',
-                              roleConfig.badgeClass
-                            )}
-                          >
-                            {roleConfig.name}
-                          </span>
-                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium leading-none">
-                            {roleConfig.scope}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Column 3: Status Toggle */}
-                      <td className="py-4 px-4 text-center">
-                        <div className="inline-flex flex-col items-center gap-1">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={userItem.is_active}
-                            disabled={isSelf}
-                            onClick={() => handleStatusToggle(userItem)}
-                            title={
-                              isSelf
-                                ? 'Self-lockout guard: You cannot deactivate your own account'
-                                : userItem.is_active
-                                ? 'Click to deactivate'
-                                : 'Click to activate'
-                            }
-                            className={cn(
-                              'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500/20',
-                              userItem.is_active ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700',
-                              isSelf && 'cursor-not-allowed opacity-50'
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out',
-                                userItem.is_active ? 'translate-x-4' : 'translate-x-0'
-                              )}
-                            />
-                          </button>
-                          <span
-                            className={cn(
-                              'text-[10px] font-semibold uppercase tracking-wider',
-                              userItem.is_active
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-zinc-400 dark:text-zinc-500'
-                            )}
-                          >
-                            {userItem.is_active ? 'Active' : 'Inactive'}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Column 4: Actions (Change Role + Delete) */}
-                      <td className="py-4 px-4 sm:px-6 text-right">
-                        <div className="inline-flex items-center justify-end gap-2.5">
-                          {/* Change Role Dropdown */}
-                          <div className="relative">
-                            <select
-                              value={userItem.role}
-                              disabled={isSelf}
-                              onChange={(e) =>
-                                handleRoleChange(userItem, e.target.value as UserRole)
-                              }
-                              title={
-                                isSelf
-                                  ? 'Self-lockout guard: You cannot change or demote your own administrative role'
-                                  : 'Assign new security role'
-                              }
-                              className={cn(
-                                'h-8 px-2.5 pr-7 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 cursor-pointer transition-colors',
-                                isSelf && 'opacity-50 cursor-not-allowed'
-                              )}
-                            >
-                              <option value="ADMIN">ADMIN</option>
-                              <option value="MANAGER">MANAGER</option>
-                              <option value="ACCOUNTANT">ACCOUNTANT</option>
-                              <option value="OPERATOR">OPERATOR</option>
-                              <option value="VIEWER">VIEWER</option>
-                              <option value="AUDITOR">AUDITOR</option>
-                            </select>
-                          </div>
-
-                          {/* Delete Button */}
-                          <button
-                            type="button"
-                            disabled={isSelf}
-                            onClick={() => {
-                              setUserToDelete(userItem)
-                              setDeleteDialogOpen(true)
-                            }}
-                            title={
-                              isSelf
-                                ? 'Self-lockout guard: You cannot delete your own account'
-                                : 'Delete user profile'
-                            }
-                            className={cn(
-                              'h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-900 transition-colors cursor-pointer',
-                              isSelf && 'opacity-30 cursor-not-allowed hover:bg-transparent hover:text-zinc-400 hover:border-transparent'
-                            )}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                    </td>
+                    <td className="px-4 py-2">
+                      <StatusDot active={u.is_active} />
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <RowMenu items={menu} label={`Actions for ${u.full_name}`} />
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         )}
       </div>
 
@@ -565,18 +437,18 @@ export function UserManagement() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in"
+            className="fixed inset-0 bg-black/40 transition-opacity animate-in fade-in"
             onClick={() => !isSubmitting && setIsAddModalOpen(false)}
             aria-hidden="true"
           />
 
           {/* Modal Container */}
-          <div className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 z-50 overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-[480px] bg-white dark:bg-zinc-900 rounded-md shadow-lg border border-zinc-200 dark:border-zinc-800 z-50 overflow-hidden animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                  Add New User Account
+                <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  Invite user
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   Saves the role. The person can sign in once a Supabase Auth user with the same email exists.
@@ -586,7 +458,7 @@ export function UserManagement() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setIsAddModalOpen(false)}
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                className="h-8 w-8 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -596,7 +468,7 @@ export function UserManagement() {
             <form onSubmit={handleCreateUser} className="p-6 space-y-4">
               {/* Full Name */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 mb-1">
                   Full Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -605,10 +477,10 @@ export function UserManagement() {
                   onChange={(e) => setAddName(e.target.value)}
                   placeholder="e.g. Anand Kumar"
                   className={cn(
-                    'w-full px-3.5 py-2.5 text-sm rounded-lg border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
+                    'w-full px-3.5 py-2.5 text-sm rounded-md border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
                     formErrors.name
                       ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-zinc-200 dark:border-zinc-700 focus:ring-blue-500/20 focus:border-blue-500'
+                      : 'border-zinc-200 dark:border-zinc-700 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
                   )}
                 />
                 {formErrors.name && (
@@ -621,7 +493,7 @@ export function UserManagement() {
 
               {/* Email Address */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 mb-1">
                   Email Address <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -630,10 +502,10 @@ export function UserManagement() {
                   onChange={(e) => setAddEmail(e.target.value)}
                   placeholder="e.g. anand@brs-steel.com"
                   className={cn(
-                    'w-full px-3.5 py-2.5 text-sm rounded-lg border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
+                    'w-full px-3.5 py-2.5 text-sm rounded-md border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
                     formErrors.email
                       ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-zinc-200 dark:border-zinc-700 focus:ring-blue-500/20 focus:border-blue-500'
+                      : 'border-zinc-200 dark:border-zinc-700 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
                   )}
                 />
                 {formErrors.email && (
@@ -646,7 +518,7 @@ export function UserManagement() {
 
               {/* Phone Number */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 mb-1">
                   Official Phone <span className="text-zinc-400 text-[10px] lowercase">(optional)</span>
                 </label>
                 <input
@@ -654,19 +526,19 @@ export function UserManagement() {
                   value={addPhone}
                   onChange={(e) => setAddPhone(e.target.value)}
                   placeholder="e.g. +91 98220 12345"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600 transition-all font-mono"
                 />
               </div>
 
               {/* Security Role Dropdown */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 mb-1">
                   Security Role <span className="text-rose-500">*</span>
                 </label>
                 <select
                   value={addRole}
                   onChange={(e) => setAddRole(e.target.value as UserRole)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600 transition-all font-semibold"
                 >
                   <option value="ADMIN">ADMIN — Full Control</option>
                   <option value="MANAGER">MANAGER — Yard & Commercial Ops</option>
@@ -677,7 +549,7 @@ export function UserManagement() {
                 </select>
 
                 {/* Role Guidance Description Box */}
-                <div className="mt-2.5 p-3 rounded-lg border bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700/80">
+                <div className="mt-2.5 p-3 rounded-md border bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700/80">
                   <div className="flex items-start gap-2">
                     <Shield className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
                     <div className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
@@ -696,14 +568,14 @@ export function UserManagement() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
