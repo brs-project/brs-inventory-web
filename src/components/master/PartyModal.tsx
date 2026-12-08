@@ -197,11 +197,8 @@ export function PartyModal({
           <div className="flex items-center gap-2.5">
             <div>
               <h2 className="text-lg font-semibold text-zinc-900">
-                <span>{isEditing ? 'Edit Trading Party' : 'Add New Trading Party'}</span>
+                <span>{isEditing ? 'Edit party' : 'Add party'}</span>
               </h2>
-              <p className="text-xs text-zinc-500">
-                Register trading accounts for raw material purchase (Seller) and finished goods sales (Buyer).
-              </p>
             </div>
           </div>
           <button

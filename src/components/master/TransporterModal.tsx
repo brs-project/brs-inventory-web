@@ -161,7 +161,7 @@ export function TransporterModal({ open, onClose, transporter, onSave }: Transpo
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200">
           <h2 id="transporter-modal-title" className="text-base font-semibold text-zinc-900">
-            {isEditing ? 'Edit Transporter' : 'Add Transporter'}
+            {isEditing ? 'Edit transporter' : 'Add transporter'}
           </h2>
           <button
             type="button"
