@@ -75,6 +75,9 @@
   }
 }
 
+@page slip { size: A5 portrait; margin: 0; }
+.slip-sheet { page: slip; }
+
 @media print {
   body {
     background: #ffffff !important;

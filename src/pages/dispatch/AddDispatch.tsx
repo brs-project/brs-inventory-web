@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
+import { SlipSheet } from '@components/print/SlipSheet'
 import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
 
@@ -347,28 +348,23 @@ export function AddDispatch() {
 
       {saved && (
         <div className="hidden print:block">
-          <div className="mx-auto max-w-sm border border-black p-4 text-sm text-black">
-            <h2 className="mb-3 border-b border-black pb-2 text-center text-base font-bold">DISPATCH SLIP</h2>
-            <dl className="space-y-1">
-              {[
-                ['Bill no.', saved.outward_bill_no],
-                ['Date', saved.dispatch_date],
-                ['Lorry no.', saved.lorry_no],
-                ['Buyer', saved.parties?.name],
-                ['Grade', saved.quality_grades?.name],
-                ['Transporter', saved.transporter?.name || 'Own vehicle'],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4">
-                  <dt>{k}</dt>
-                  <dd className="font-semibold">{v || '—'}</dd>
-                </div>
-              ))}
-              <div className="flex justify-between gap-4 border-t border-black pt-2 text-base font-bold">
-                <dt>Weight (MT)</dt>
-                <dd>{Number(saved.bill_wt_mt).toFixed(3)}</dd>
-              </div>
-            </dl>
-          </div>
+          <SlipSheet
+            title="Dispatch slip"
+            number={saved.outward_bill_no}
+            stamp={saved.dispatch_date}
+            rows={[
+              { label: 'Lorry no.', value: saved.lorry_no, mono: true },
+              { label: 'Buyer', value: saved.parties?.name },
+              { label: 'Grade', value: saved.quality_grades?.name },
+              { label: 'Transporter', value: saved.transporter?.name || 'Own vehicle' },
+            ]}
+            total={{
+              label: 'Weight on bill',
+              value: `${Number(saved.bill_wt_mt).toFixed(3)} MT`,
+              note: `${Math.round(Number(saved.bill_wt_mt) * 1000).toLocaleString('en-IN')} kg`,
+            }}
+            signatures={['Driver', 'Gate', 'Godown']}
+          />
         </div>
       )}
     </div>
