@@ -17,25 +17,33 @@ const config: Config = {
     },
     extend: {
       colors: {
+        // Design tokens: one warm-grey neutral scale and one slate-blue accent.
+        // Legacy class names (slate, gray, zinc, indigo, blue...) map onto them.
+        slate: { 50: '#FAFAF8', 100: '#F3F2EE', 200: '#E7E5E0', 300: '#D6D3CC', 400: '#A8A69F', 500: '#6B6A66', 600: '#55544F', 700: '#3F3E3A', 800: '#2B2B28', 900: '#1C1C1A', 950: '#121211' },
+        gray: { 50: '#FAFAF8', 100: '#F3F2EE', 200: '#E7E5E0', 300: '#D6D3CC', 400: '#A8A69F', 500: '#6B6A66', 600: '#55544F', 700: '#3F3E3A', 800: '#2B2B28', 900: '#1C1C1A', 950: '#121211' },
+        zinc: { 50: '#FAFAF8', 100: '#F3F2EE', 200: '#E7E5E0', 300: '#D6D3CC', 400: '#A8A69F', 500: '#6B6A66', 600: '#55544F', 700: '#3F3E3A', 800: '#2B2B28', 900: '#1C1C1A', 950: '#121211' },
+        neutral: { 50: '#FAFAF8', 100: '#F3F2EE', 200: '#E7E5E0', 300: '#D6D3CC', 400: '#A8A69F', 500: '#6B6A66', 600: '#55544F', 700: '#3F3E3A', 800: '#2B2B28', 900: '#1C1C1A', 950: '#121211' },
+        stone: { 50: '#FAFAF8', 100: '#F3F2EE', 200: '#E7E5E0', 300: '#D6D3CC', 400: '#A8A69F', 500: '#6B6A66', 600: '#55544F', 700: '#3F3E3A', 800: '#2B2B28', 900: '#1C1C1A', 950: '#121211' },
+        indigo: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        blue: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        violet: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        purple: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        sky: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        cyan: { 50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523' },
+        emerald: { 50: '#F1F8F4', 100: '#DDEEE4', 200: '#BBDDC9', 300: '#8FC4A5', 400: '#5FA57E', 500: '#3F8D63', 600: '#2E7D4F', 700: '#25663F', 800: '#1D5133', 900: '#163D27' },
+        green: { 50: '#F1F8F4', 100: '#DDEEE4', 200: '#BBDDC9', 300: '#8FC4A5', 400: '#5FA57E', 500: '#3F8D63', 600: '#2E7D4F', 700: '#25663F', 800: '#1D5133', 900: '#163D27' },
+        amber: { 50: '#FBF6EC', 100: '#F5EAD0', 200: '#EBD5A2', 300: '#DDBB6E', 400: '#CDA044', 500: '#C28D2B', 600: '#B7791F', 700: '#935F18', 800: '#744A14', 900: '#5A3A10' },
+        red: { 50: '#FCF3F2', 100: '#F8E1DF', 200: '#F0C0BC', 300: '#E3978F', 400: '#D26B60', 500: '#C44A3E', 600: '#B42318', 700: '#921C13', 800: '#74170F', 900: '#5A120C' },
+        rose: { 50: '#FCF3F2', 100: '#F8E1DF', 200: '#F0C0BC', 300: '#E3978F', 400: '#D26B60', 500: '#C44A3E', 600: '#B42318', 700: '#921C13', 800: '#74170F', 900: '#5A120C' },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         primary: {
-          DEFAULT: '#2563EB', // blue-600
+          DEFAULT: '#27476E', // accent
           foreground: '#FFFFFF',
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563EB',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-          950: '#172554',
+          50: '#EEF2F7', 100: '#DCE5EF', 200: '#BCCCDF', 300: '#93AAC7', 400: '#5F80A8', 500: '#3E6490', 600: '#27476E', 700: '#1F3A5B', 800: '#182D47', 900: '#112035', 950: '#0A1523',
         },
         success: {
           DEFAULT: '#16A34A', // green-600
@@ -65,8 +73,8 @@ const config: Config = {
           700: '#b45309',
         },
         sidebar: {
-          DEFAULT: '#1E3A5F', // dark navy
-          bg: '#1E3A5F',
+          DEFAULT: '#FFFFFF',
+          bg: '#FFFFFF',
           text: '#FFFFFF',
           foreground: '#FFFFFF',
           hover: '#2A4D7A',
@@ -99,13 +107,35 @@ const config: Config = {
           foreground: 'hsl(var(--card-foreground))',
         },
       },
+      // One radius everywhere. rounded-full stays for status dots only.
       borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        none: '0',
+        sm: '6px',
+        DEFAULT: '6px',
+        md: '6px',
+        lg: '6px',
+        xl: '6px',
+        '2xl': '6px',
+        '3xl': '6px',
+        full: '9999px',
+      },
+      // Borders, not shadows. One soft shadow for dialogs and menus.
+      boxShadow: {
+        '2xs': 'none',
+        xs: 'none',
+        sm: 'none',
+        DEFAULT: 'none',
+        md: 'none',
+        lg: '0 8px 24px rgba(28, 28, 26, 0.12)',
+        xl: '0 8px 24px rgba(28, 28, 26, 0.12)',
+        '2xl': '0 8px 24px rgba(28, 28, 26, 0.12)',
+        none: 'none',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // font-mono now means "figures": Plex Sans with tabular numbers (set on body). Use font-id for real mono.
+        mono: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        id: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
       keyframes: {
         'accordion-down': {

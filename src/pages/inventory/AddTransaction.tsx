@@ -1,17 +1,19 @@
 import { Link } from 'react-router-dom'
-import { format } from 'date-fns'
 import { InwardWeighbridgeWorkflow } from '@components/inventory/inward/InwardWeighbridgeWorkflow'
+import { PageHeader } from '@components/ui/PageHeader'
 
-/** The page title lives in the top bar, so the body starts straight with the form. */
 export function AddTransaction() {
   return (
-    <div className="mx-auto max-w-3xl space-y-4 pb-12">
-      <div className="flex items-center justify-between text-sm print:hidden">
-        <Link to="/inventory/list" className="text-indigo-700 hover:underline">
-          View all inward entries
-        </Link>
-        <span className="text-slate-500">Today, {format(new Date(), 'EEE dd MMM yyyy')}</span>
-      </div>
+    <div className="mx-auto max-w-xl pb-12">
+      <PageHeader
+        className="print:hidden"
+        title="Add inward"
+        actions={
+          <Link to="/inventory/list" className="text-[13px] text-primary hover:underline">
+            All inward entries
+          </Link>
+        }
+      />
       <InwardWeighbridgeWorkflow />
     </div>
   )

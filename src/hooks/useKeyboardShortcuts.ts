@@ -52,6 +52,20 @@ export function useKeyboardShortcuts({
         return
       }
 
+      // N -> new entry, / -> search (only when not typing)
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !isInput) {
+        if (e.key.toLowerCase() === 'n') {
+          e.preventDefault()
+          onNewTransaction?.()
+          return
+        }
+        if (e.key === '/') {
+          e.preventDefault()
+          onOpenSearch?.()
+          return
+        }
+      }
+
       // Shift + ? / ? -> Help (only if not typing in input)
       if (e.key === '?' && !isInput) {
         e.preventDefault()

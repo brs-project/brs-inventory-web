@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { format } from 'date-fns'
+import { PageHeader } from '@components/ui/PageHeader'
 import { InwardOutwardChart } from '@components/dashboard/InwardOutwardChart'
 import { QualityPieChart } from '@components/dashboard/QualityPieChart'
 import { useDashboard } from '@hooks/useDashboard'
@@ -61,7 +61,7 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <p className="text-sm text-slate-500">Today, {format(new Date(), 'EEEE dd MMMM yyyy')}</p>
+      <PageHeader title="Dashboard" className="mb-0" />
 
       <div
         className={cn(

@@ -4,35 +4,26 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-
+    --background: 60 20% 97%;
+    --foreground: 60 3% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-
+    --card-foreground: 60 3% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-
-    --radius: 0.5rem;
+    --popover-foreground: 60 3% 11%;
+    --primary: 212 47% 30%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 50 14% 94%;
+    --secondary-foreground: 60 3% 11%;
+    --muted: 50 14% 94%;
+    --muted-foreground: 50 2% 41%;
+    --accent: 50 14% 94%;
+    --accent-foreground: 60 3% 11%;
+    --destructive: 5 75% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 9% 89%;
+    --input: 40 9% 89%;
+    --ring: 212 47% 30%;
+    --radius: 6px;
   }
 
   .dark {
@@ -72,6 +63,15 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid #27476E;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
 

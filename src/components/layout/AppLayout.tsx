@@ -4,7 +4,6 @@ import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { MobileNav } from './MobileNav'
 import { GlobalSearch } from './GlobalSearch'
-import { NotificationPanel } from './NotificationPanel'
 import { KeyboardShortcutsModal } from '@components/ui/KeyboardShortcutsModal'
 import { useKeyboardShortcuts } from '@hooks/useKeyboardShortcuts'
 
@@ -16,9 +15,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(4)
 
   // Global Keyboard Shortcuts
   useKeyboardShortcuts({
@@ -28,15 +25,14 @@ export function AppLayout({ children }: AppLayoutProps) {
     onOpenHelp: () => setShortcutsOpen(true),
     onEscape: () => {
       setSearchOpen(false)
-      setNotificationsOpen(false)
       setShortcutsOpen(false)
       setMobileMenuOpen(false)
     },
   })
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 font-sans antialiased text-slate-900 overflow-hidden">
-      {/* 1. Desktop Fixed Left Sidebar (256px / w-64) */}
+    <div className="flex h-screen w-full bg-background font-sans antialiased text-slate-900 overflow-hidden">
+      {/* 1. Desktop sidebar */}
       <div className="hidden lg:flex lg:shrink-0">
         <Sidebar />
       </div>
@@ -52,13 +48,11 @@ export function AppLayout({ children }: AppLayoutProps) {
         <Topbar
           onMenuClick={() => setMobileMenuOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
-          onOpenNotifications={() => setNotificationsOpen(true)}
-          unreadNotificationCount={unreadCount}
           onOpenHelp={() => setShortcutsOpen(true)}
         />
 
-        <main className="flex-1 overflow-y-auto bg-slate-50/50 p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto w-full">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="w-full">
             {children || <Outlet />}
           </div>
         </main>
@@ -68,13 +62,6 @@ export function AppLayout({ children }: AppLayoutProps) {
       <GlobalSearch
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-      />
-
-      {/* Notification Slide-In Drawer */}
-      <NotificationPanel
-        open={notificationsOpen}
-        onClose={() => setNotificationsOpen(false)}
-        onUnreadCountChange={setUnreadCount}
       />
 
       {/* Keyboard Shortcuts Guide Modal (?) */}

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import {
   Search,
@@ -61,7 +61,10 @@ export function InventoryHub() {
   const canEnter = canEnterWeights(user?.role)
 
   // Tab State: 1 = Inward, 2 = Dispatch, 3 = Bill & Under-Billing
-  const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab')
+  const activeTab: 1 | 2 | 3 = tabFromUrl === 'dispatch' ? 2 : tabFromUrl === 'bills' ? 3 : 1
+  const setActiveTab = (t: 1 | 2 | 3) => setSearchParams({ tab: t === 2 ? 'dispatch' : t === 3 ? 'bills' : 'inward' }, { replace: true })
 
   // Guard: if Operator somehow hits tab 3, reset to tab 1
   useEffect(() => {

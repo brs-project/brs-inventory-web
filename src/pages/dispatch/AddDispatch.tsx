@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
+import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
 
 interface FormDataState {
@@ -164,12 +165,15 @@ export function AddDispatch() {
 
   return (
     <div className="mx-auto max-w-xl space-y-4 pb-12">
-      <div className="flex items-center justify-between text-sm">
-        <p className="text-slate-500">Today, {new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}</p>
-        <Link to="/dispatch/list" className="text-indigo-600 hover:underline">
-          View all dispatches
-        </Link>
-      </div>
+      <PageHeader
+        className="print:hidden"
+        title="Add dispatch"
+        actions={
+          <Link to="/dispatch/list" className="text-[13px] text-primary hover:underline">
+            All dispatches
+          </Link>
+        }
+      />
 
       {saved && (
         <div className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 print:hidden">
