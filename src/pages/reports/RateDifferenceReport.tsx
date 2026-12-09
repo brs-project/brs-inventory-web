@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -601,7 +601,7 @@ export function RateDifferenceReport() {
                     {partyGroups.map((group) => {
                       const isExpanded = !!expandedParties[group.partyId]
                       return (
-                        <tr key={group.partyId} className="contents">
+                        <Fragment key={group.partyId}>
                           {/* Master Party Row */}
                           <tr
                             onClick={() => togglePartyExpand(group.partyId)}
@@ -755,7 +755,7 @@ export function RateDifferenceReport() {
                               </td>
                             </tr>
                           )}
-                        </tr>
+                        </Fragment>
                       )
                     })}
                   </tbody>
