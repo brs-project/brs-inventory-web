@@ -1,4 +1,5 @@
 import { PageHeader } from '@components/ui/PageHeader'
+import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, Search, X, Download } from 'lucide-react'
@@ -151,24 +152,13 @@ export function ViewDispatches() {
               </button>
             )}
           </div>
-          <label className="flex items-center gap-1.5 text-sm text-slate-600">
-            From
-            <input
-              type="date"
-              value={filters.dateFrom ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value || undefined }))}
-              className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-600">
-            To
-            <input
-              type="date"
-              value={filters.dateTo ?? ''}
-              onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value || undefined }))}
-              className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
+          <DateRangePicker
+            compact
+            label="Dispatch date"
+            value={filters.dateFrom && filters.dateTo ? { from: filters.dateFrom, to: filters.dateTo } : null}
+            onChange={(r) => setFilters((f) => ({ ...f, dateFrom: r.from, dateTo: r.to }))}
+            onClear={() => setFilters((f) => ({ ...f, dateFrom: undefined, dateTo: undefined }))}
+          />
           {(searchQuery || filters.dateFrom || filters.dateTo) && (
             <button
               type="button"
