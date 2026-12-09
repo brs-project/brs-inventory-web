@@ -11,6 +11,7 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
+  LogOut,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
@@ -53,9 +54,12 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: 'Master Hub',
+    items: [{ label: 'Masters', to: '/master', match: '/master', icon: <Layers className={icon} /> }],
+  },
+  {
     title: 'Setup',
     items: [
-      { label: 'Masters', to: '/master', match: '/master', icon: <Layers className={icon} /> },
       { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <TrendingUp className={icon} />, moneyOnly: true },
       { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <UserCog className={icon} />, adminOnly: true },
       { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <Settings className={icon} />, managerOnly: true },
@@ -69,7 +73,7 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ onItemClick, className }: SidebarProps) {
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   const location = useLocation()
   const role = (user?.role || '').toLowerCase()
   const [collapsed, setCollapsed] = useState(false)
@@ -83,19 +87,45 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
     return location.pathname === item.match || location.pathname.startsWith(item.match + '/')
   }
 
+  const name = user?.full_name || 'Account'
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('')
+
   return (
     <aside
       className={cn(
-        'h-screen shrink-0 select-none border-r border-slate-200 bg-white flex flex-col transition-[width] duration-100',
-        collapsed ? 'w-14' : 'w-56',
+        'relative h-screen shrink-0 select-none overflow-hidden bg-gradient-to-b from-[#07271E] to-[#0D3B2E] text-sidebar-text flex flex-col transition-[width] duration-100',
+        collapsed ? 'w-14' : 'w-[232px]',
         className
       )}
     >
-      <div className="flex h-12 items-center border-b border-slate-200 px-4">
-        {!collapsed && <span className="text-[15px] font-semibold text-slate-900">BRS Inventory</span>}
+      {/* Ambient wave along the bottom edge. Sits behind everything and never takes clicks. */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full opacity-25"
+        viewBox="0 0 232 96"
+        preserveAspectRatio="none"
+      >
+        <path d="M0 58 C40 38 70 78 116 58 S190 34 232 54 V96 H0 Z" fill="#10B981" />
+        <path d="M0 72 C50 56 84 90 130 72 S196 56 232 70 V96 H0 Z" fill="#84CC16" opacity="0.6" />
+      </svg>
+
+      <div className="relative flex h-[52px] shrink-0 items-center border-b border-white/10 px-4">
+        {collapsed ? (
+          <span className="text-sm font-semibold text-white">B</span>
+        ) : (
+          <span className="text-[12px] font-semibold leading-tight tracking-wide text-white">
+            BRS INVENTORY
+            <span className="block text-[10px] font-medium tracking-[0.14em] text-[#8FB5A6]">& WEIGHBRIDGE</span>
+          </span>
+        )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+      <nav className="relative flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
         {NAV_GROUPS.map((group, gi) => {
           const items = group.items.filter(
             (i) =>
@@ -106,9 +136,7 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
           if (items.length === 0) return null
           return (
             <div key={gi} className="mb-4">
-              {group.title && !collapsed && (
-                <p className="px-2 pb-1 text-xs text-slate-500">{group.title}</p>
-              )}
+              {group.title && !collapsed && <p className="px-2.5 pb-1 text-xs text-[#8FB5A6]">{group.title}</p>}
               <ul className="space-y-0.5">
                 {items.map((item) => {
                   const active = isActive(item)
@@ -120,12 +148,12 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
                         title={collapsed ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                          'relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-slate-100',
-                          active ? 'font-medium text-slate-900' : 'text-slate-600'
+                          'relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] focus-visible:outline-white',
+                          active ? 'bg-[#135E46] font-semibold text-white' : 'text-[#CFE3DA] hover:bg-white/10 hover:text-white'
                         )}
                       >
-                        {active && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-sm bg-primary" />}
-                        <span className={active ? 'text-primary' : 'text-slate-500'}>{item.icon}</span>
+                        {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r bg-[#84CC16]" />}
+                        <span className={active ? 'text-[#A7F3D0]' : 'text-[#8FB5A6]'}>{item.icon}</span>
                         {!collapsed && <span className="truncate">{item.label}</span>}
                       </Link>
                     </li>
@@ -137,13 +165,38 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
         })}
       </nav>
 
-      <div className="hidden border-t border-slate-200 p-2 lg:block">
+      <div className="relative border-t border-white/10 p-2">
+        <div className={cn('flex items-center gap-2.5 rounded-lg p-1.5', collapsed && 'justify-center')}>
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#135E46] text-[12px] font-semibold text-white"
+          >
+            {initials || '?'}
+          </span>
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-white">{name}</span>
+                <span className="block text-xs capitalize text-[#8FB5A6]">{role || 'user'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => signOut()}
+                aria-label="Sign out"
+                title="Sign out"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#CFE3DA] hover:bg-white/10 hover:text-white"
+              >
+                <LogOut className={icon} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
           title={collapsed ? 'Expand menu' : 'Collapse menu'}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
+          className="mt-1 hidden h-8 w-full cursor-pointer items-center justify-center rounded-lg text-[#8FB5A6] hover:bg-white/10 hover:text-white lg:flex"
         >
           {collapsed ? <PanelLeftOpen className={icon} /> : <PanelLeftClose className={icon} />}
         </button>

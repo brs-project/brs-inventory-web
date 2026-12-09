@@ -61,3 +61,8 @@ Cause: saving a bill as Paid (form, edit, or Mark settled) never wrote `amount_p
 The database view `view_rate_difference_details` computes total as MT x rate difference, 1,000 times too low next to `bill_settlements.rtgs_amount`. Both reports now work the amount out in the app as MT x 1,000 x difference, and rates read in rupees per kg. The view itself is unchanged.
 
 Existing rows that are Paid with nothing recorded need a one-off update, run by the owner (see the chat).
+
+## Deep Forest Emerald theme
+- Tokens centralised in `tailwind.config.ts` and `src/index.css`: canvas #F7FAF9, border #DCE6E2, primary #0F5132, lime #84CC16, cool slate neutrals, radius 8px (controls) / 12px (cards).
+- Sidebar (232px, emerald gradient, wave, user card), top bar (52px, Home breadcrumb, IST date), dashboard KPI cards/charts, status chips, PageHeader wash.
+- Remaining: per-screen visual pass at 1920 and as accountant/admin not yet done.

@@ -28,7 +28,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
         aria-modal="true"
         aria-label="Keyboard shortcuts"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-md border border-slate-200 bg-white p-5 shadow-lg"
+        className="w-full max-w-sm rounded-xl border border-slate-200 bg-white shadow-xs p-5 shadow-lg"
       >
         <h2 className="mb-3 text-base font-semibold text-slate-900">Keyboard shortcuts</h2>
         <dl className="divide-y divide-slate-100 text-[13px]">

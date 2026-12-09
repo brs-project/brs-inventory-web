@@ -36,7 +36,7 @@ export function AddBillEntry() {
         actions={
           <Link
             to="/billing/list"
-            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            className="inline-flex h-[38px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
           >
             All bills
           </Link>

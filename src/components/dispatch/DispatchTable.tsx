@@ -344,7 +344,7 @@ export function DispatchTable({
   // Empty state
   if (data.length === 0) {
     return (
-      <p className="rounded-md border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-600">
+      <p className="rounded-xl border border-slate-200 bg-white shadow-xs px-4 py-6 text-center text-sm text-slate-600">
         No dispatches found. Change the search or dates.
       </p>
     )

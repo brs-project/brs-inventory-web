@@ -157,7 +157,7 @@ export function ViewDispatches() {
               type="date"
               value={filters.dateFrom ?? ''}
               onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value || undefined }))}
-              className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
+              className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
             />
           </label>
           <label className="flex items-center gap-1.5 text-sm text-slate-600">
@@ -166,7 +166,7 @@ export function ViewDispatches() {
               type="date"
               value={filters.dateTo ?? ''}
               onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value || undefined }))}
-              className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
+              className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none"
             />
           </label>
           {(searchQuery || filters.dateFrom || filters.dateTo) && (

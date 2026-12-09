@@ -142,7 +142,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onDelete(entry)
                 }}
-                className="h-9 rounded-md px-3 text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600/40"
+                className="h-[38px] rounded-lg px-3 text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600/40"
               >
                 Delete
               </button>
@@ -156,7 +156,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onEdit(entry)
                 }}
-                className="h-9 rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
+                className="h-[38px] rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
               >
                 Edit rates
               </button>
@@ -168,7 +168,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onMarkAsPaid(entry)
                 }}
-                className="h-9 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
               >
                 Mark settled
               </button>

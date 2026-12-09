@@ -20,7 +20,7 @@ export function ErrorState({ error, onRetry, title = 'Could not load this', clas
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
+          className="inline-flex h-[38px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
         >
           Retry
         </button>

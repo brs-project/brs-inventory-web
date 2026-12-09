@@ -40,7 +40,7 @@ export function Login() {
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-[360px] rounded-md border border-slate-200 bg-white p-6">
+      <div className="w-full max-w-[360px] rounded-xl border border-slate-200 bg-white shadow-xs p-6">
         <h1 className="mb-6 text-xl font-semibold text-slate-900">BRS Inventory</h1>
 
         {sessionExpired && (

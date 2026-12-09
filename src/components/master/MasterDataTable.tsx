@@ -187,7 +187,7 @@ export function MasterDataTable<TData>({
                 value={statusFilter}
                 onChange={(e) => onStatusFilterChange(e.target.value as 'all' | 'active' | 'inactive')}
                 aria-label="Filter by status"
-                className="h-9 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
+                className="h-[38px] rounded-lg border border-zinc-200 bg-white px-2 text-sm text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
               >
                 <option value="all">All{typeof statusCounts?.all === 'number' ? ` (${statusCounts.all})` : ''}</option>
                 <option value="active">Active</option>

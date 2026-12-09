@@ -7,13 +7,12 @@ interface QualityItem {
 interface QualityPieChartProps {
   data: QualityItem[]
   isLoading?: boolean
-  overDispatched?: { name: string; shortBy: number }[]
 }
 
 const fmt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
 /** Stock by grade as sorted horizontal bars with the MT value at the end. */
-export function QualityPieChart({ data, isLoading, overDispatched = [] }: QualityPieChartProps) {
+export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
   const sorted = [...data].sort((a, b) => b.value - a.value)
   const top = sorted.slice(0, 6)
   const rest = sorted.slice(6).reduce((s, g) => s + g.value, 0)
@@ -21,7 +20,7 @@ export function QualityPieChart({ data, isLoading, overDispatched = [] }: Qualit
   const max = Math.max(...rows.map((r) => r.value), 1)
 
   return (
-    <section className="rounded-md border border-slate-200 bg-white p-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
       <h2 className="text-[15px] font-semibold text-slate-900">Stock by grade</h2>
       <p className="mt-0.5 text-[13px] text-slate-500">MT in the yard now.</p>
 
@@ -37,9 +36,9 @@ export function QualityPieChart({ data, isLoading, overDispatched = [] }: Qualit
                 <span className="truncate text-slate-800">{r.name}</span>
                 <span className="shrink-0 tabular-nums text-slate-700">{fmt(r.value)}</span>
               </div>
-              <div className="mt-1 h-2 rounded-sm bg-slate-100">
+              <div className="mt-1 h-2 rounded-full bg-[#F1F6F4]">
                 <div
-                  className={`h-2 rounded-sm ${r.name === 'Other' ? 'bg-slate-400' : 'bg-primary'}`}
+                  className={`h-2 rounded-full ${r.name === 'Other' ? 'bg-slate-400' : 'bg-[#0F5132]'}`}
                   style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }}
                 />
               </div>
@@ -48,10 +47,11 @@ export function QualityPieChart({ data, isLoading, overDispatched = [] }: Qualit
         )}
       </div>
 
-      {overDispatched.length > 0 && (
-        <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
-          Sent out more than received: {overDispatched.map((g) => `${g.name} (${g.shortBy} MT)`).join(', ')}. The Yard stock number already subtracts this.
-        </p>
+      {!isLoading && rows.length > 0 && (
+        <div className="mt-4 flex items-baseline justify-between border-t border-slate-200 pt-3 text-[13px] font-semibold text-slate-900">
+          <span>Total stock</span>
+          <span className="tabular-nums">{fmt(rows.reduce((t, r) => t + r.value, 0))} MT</span>
+        </div>
       )}
     </section>
   )

@@ -208,13 +208,13 @@ export function MyProfile() {
   const inp =
     'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:bg-slate-50 disabled:text-slate-600'
   const btn =
-    'inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-60'
+    'inline-flex h-[38px] items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-60'
 
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="My profile" subtitle={`Signed in as ${email}`} />
 
-      <section aria-labelledby="p-details" className="rounded-md border border-slate-200 bg-white p-5">
+      <section aria-labelledby="p-details" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5">
         <h2 id="p-details" className="text-base font-semibold text-slate-900">Details</h2>
         <form onSubmit={handleSaveInfo} className="mt-4 space-y-4">
           <div>
@@ -237,7 +237,7 @@ export function MyProfile() {
         </form>
       </section>
 
-      <section aria-labelledby="p-role" className="rounded-md border border-slate-200 bg-white p-5">
+      <section aria-labelledby="p-role" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5">
         <h2 id="p-role" className="text-base font-semibold text-slate-900">
           Your role: <span className="capitalize">{role.toLowerCase()}</span>
         </h2>
@@ -249,7 +249,7 @@ export function MyProfile() {
         </ul>
       </section>
 
-      <section aria-labelledby="p-pw" className="rounded-md border border-slate-200 bg-white p-5">
+      <section aria-labelledby="p-pw" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5">
         <h2 id="p-pw" className="text-base font-semibold text-slate-900">Change password</h2>
         <form onSubmit={handleUpdatePassword} className="mt-4 max-w-sm space-y-4" noValidate>
           <div>

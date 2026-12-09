@@ -17,7 +17,7 @@ interface AddGradeRowProps {
 }
 
 const field =
-  'h-9 rounded-md border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
+  'h-[38px] rounded-lg border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
 
 /** One-line "Add grade" form that sits above the grades table. */
 export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
@@ -86,7 +86,7 @@ export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
         <button
           type="submit"
           disabled={busy}
-          className="h-9 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
+          className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
         >
           Add grade
         </button>

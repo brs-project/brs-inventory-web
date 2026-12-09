@@ -163,7 +163,7 @@ export function InwardQuickForm({
         trySave()
       }}
       noValidate
-      className="rounded-md border border-slate-200 bg-white p-5 sm:p-6"
+      className="rounded-xl border border-slate-200 bg-white shadow-xs p-5 sm:p-6"
     >
       <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
         <Field label="Lorry no." error={visible('lorry')}>

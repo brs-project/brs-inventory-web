@@ -140,7 +140,7 @@ export function DateRangePicker({ value, onChange, onClear, label = 'Date range'
         <div
           role="dialog"
           aria-label={label}
-          className="absolute left-0 top-full z-40 mt-1 flex w-[440px] max-w-[92vw] rounded-md border border-slate-200 bg-white shadow-lg"
+          className="absolute left-0 top-full z-40 mt-1 flex w-[440px] max-w-[92vw] rounded-xl border border-slate-200 bg-white shadow-lg"
         >
           <ul className="w-[130px] shrink-0 space-y-0.5 border-r border-slate-200 p-2">
             {onClear && (

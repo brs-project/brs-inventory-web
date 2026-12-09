@@ -396,15 +396,15 @@ export function InventoryHub() {
         title="Operations"
         actions={
           activeTab === 1 && canEnter ? (
-            <Link to="/inventory/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+            <Link to="/inventory/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
               Add inward
             </Link>
           ) : activeTab === 2 && canEnter ? (
-            <Link to="/dispatch/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+            <Link to="/dispatch/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
               Add dispatch
             </Link>
           ) : activeTab === 3 && canEditBilling(user?.role) ? (
-            <Link to="/billing/add" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
+            <Link to="/billing/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
               Add bill entry
             </Link>
           ) : null
@@ -419,7 +419,7 @@ export function InventoryHub() {
           max={todayIST}
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
-          className="h-9 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
+          className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
         />
         <span className="text-[13px] text-slate-500">to</span>
         <input
@@ -428,7 +428,7 @@ export function InventoryHub() {
           max={todayIST}
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
-          className="h-9 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
+          className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
         />
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -443,7 +443,7 @@ export function InventoryHub() {
         <button
           type="button"
           onClick={handleExportActiveTab}
-          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
+          className="h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
         >
           Export CSV
         </button>

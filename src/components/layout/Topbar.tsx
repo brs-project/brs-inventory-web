@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, Search, ChevronRight } from 'lucide-react'
+import { Menu, Search } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { HowItWorksPanel } from '@components/layout/HowItWorksPanel'
 
@@ -10,27 +10,34 @@ export interface TopbarProps {
   onOpenHelp?: () => void
 }
 
-/** Breadcrumb trail, only for pages two levels deep or more. Everything else shows no trail. */
+/** Breadcrumb trail, always starting at Home. */
 function getTrail(pathname: string, search: string): Array<{ label: string; to?: string }> {
   const tab = new URLSearchParams(search).get('tab')
-  if (pathname.startsWith('/inventory/add')) return [{ label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Add inward' }]
-  if (pathname.startsWith('/inventory/edit')) return [{ label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Edit entry' }]
-  if (pathname.startsWith('/inventory/list')) return [{ label: 'Inward', to: '/inventory?tab=inward' }, { label: 'All entries' }]
-  if (pathname.startsWith('/dispatch/add')) return [{ label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Add dispatch' }]
-  if (pathname.startsWith('/dispatch/edit')) return [{ label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Edit dispatch' }]
-  if (pathname.startsWith('/dispatch/list')) return [{ label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'All dispatches' }]
-  if (pathname.startsWith('/billing/add')) return [{ label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Add bill entry' }]
-  if (pathname.startsWith('/billing/edit')) return [{ label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Edit bill entry' }]
-  if (pathname.startsWith('/billing')) return [{ label: 'Billing', to: '/inventory?tab=bills' }, { label: 'All bills' }]
-  if (pathname.startsWith('/reports')) return [{ label: 'Reports' }, { label: pathname.includes('rate-difference') ? 'Rate difference' : 'Agreed rate' }]
-  if (pathname === '/master' && tab) {
-    const name = tab === 'transporters' ? 'Transporters' : tab === 'grades' ? 'Grades' : 'Parties'
-    return [{ label: 'Masters', to: '/master' }, { label: name }]
+  const home = { label: 'Home', to: '/dashboard' }
+  const ops = { label: 'Operations', to: '/inventory?tab=inward' }
+  if (pathname.startsWith('/dashboard')) return [home, { label: 'Dashboard' }]
+  if (pathname.startsWith('/inventory/add')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Add entry' }]
+  if (pathname.startsWith('/inventory/edit')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Edit entry' }]
+  if (pathname.startsWith('/inventory/list')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'All entries' }]
+  if (pathname.startsWith('/dispatch/add')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Add dispatch' }]
+  if (pathname.startsWith('/dispatch/edit')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Edit dispatch' }]
+  if (pathname.startsWith('/dispatch/list')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'All dispatches' }]
+  if (pathname.startsWith('/billing/add')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Add bill' }]
+  if (pathname.startsWith('/billing/edit')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Edit bill' }]
+  if (pathname.startsWith('/billing')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'All bills' }]
+  if (pathname.startsWith('/inventory')) {
+    const name = tab === 'dispatch' ? 'Dispatch' : tab === 'bills' ? 'Billing' : 'Inward'
+    return [home, { label: 'Operations', to: '/inventory?tab=inward' }, { label: name }]
   }
-  if (pathname.startsWith('/settings/users')) return [{ label: 'Setup' }, { label: 'Users' }]
-  if (pathname.startsWith('/settings/app')) return [{ label: 'Setup' }, { label: 'Settings' }]
-  if (pathname.startsWith('/profile')) return [{ label: 'Account' }, { label: 'My profile' }]
-  return []
+  if (pathname.startsWith('/reports')) return [home, { label: 'Reports' }, { label: pathname.includes('rate-difference') ? 'Rate difference' : 'Agreed rate' }]
+  if (pathname === '/master' || pathname.startsWith('/master/')) {
+    const name = tab === 'transporters' ? 'Transporters' : tab === 'grades' ? 'Grades' : 'Parties'
+    return [home, { label: 'Master Hub', to: '/master' }, { label: name }]
+  }
+  if (pathname.startsWith('/settings/users')) return [home, { label: 'Setup' }, { label: 'Users' }]
+  if (pathname.startsWith('/settings/app')) return [home, { label: 'Setup' }, { label: 'Settings' }]
+  if (pathname.startsWith('/profile')) return [home, { label: 'Account' }, { label: 'My profile' }]
+  return [home]
 }
 
 export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
@@ -61,10 +68,12 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
   }, [userMenuOpen])
 
   const trail = getTrail(location.pathname, location.search)
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const istDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
   const itemCls = 'block w-full px-3 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-100'
 
   return (
-    <header className="z-30 flex h-12 shrink-0 select-none items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+    <header className="z-30 flex h-[52px] shrink-0 select-none items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -78,7 +87,7 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px] text-slate-500">
             {trail.map((t, i) => (
               <span key={t.label} className="flex items-center gap-1.5">
-                {i > 0 && <ChevronRight className="h-3 w-3 text-slate-400" />}
+                {i > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
                 {t.to && i < trail.length - 1 ? (
                   <Link to={t.to} className="hover:text-slate-900 hover:underline">
                     {t.label}
@@ -98,12 +107,16 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
           onClick={onOpenSearch}
           aria-label="Search"
           title="Search (Ctrl+K)"
-          className="flex h-8 items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 text-[13px] text-slate-500 hover:bg-slate-50"
+          className="flex h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-500 hover:bg-slate-50"
         >
           <Search className="h-4 w-4" />
           <span className="hidden md:inline">Search</span>
           <kbd className="hidden rounded-sm border border-slate-200 px-1 font-id text-[11px] md:inline">Ctrl K</kbd>
         </button>
+
+        <time className="hidden whitespace-nowrap text-[13px] tabular-nums text-slate-600 md:block" dateTime={todayIst}>
+          {istDate}
+        </time>
 
         <div className="relative" ref={menuRef}>
           <button

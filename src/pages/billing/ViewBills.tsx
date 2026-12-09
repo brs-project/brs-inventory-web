@@ -109,7 +109,7 @@ export function ViewBills() {
             <button
               type="button"
               onClick={handleExportCSV}
-              className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
             >
               Export CSV
             </button>
@@ -118,14 +118,14 @@ export function ViewBills() {
                 <button
                   type="button"
                   onClick={handleExportPendingRTGS}
-                  className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                  className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
                 >
                   Export unpaid for bank
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('/billing/add')}
-                  className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+                  className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
                 >
                   Add bill
                 </button>

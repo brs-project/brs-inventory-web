@@ -235,14 +235,14 @@ export function SaudaRateReport() {
               type="button"
               onClick={loadData}
               disabled={loading}
-              className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             >
               Refresh
             </button>
             <button
               type="button"
               onClick={handleExportCSV}
-              className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+              className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
             >
               Export CSV
             </button>
@@ -276,12 +276,12 @@ export function SaudaRateReport() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…
         </p>
       ) : aggregatedRows.length === 0 ? (
-        <div className="rounded-md border border-slate-200 bg-white py-12 text-center">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs py-12 text-center">
           <p className="text-base font-semibold text-slate-900">No deals in this range</p>
           <p className="mt-1 text-sm text-slate-600">Change the dates or clear the grade and search.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
           <table className="w-full border-collapse text-sm tabular-nums">
             <thead>
               <tr className="border-b border-slate-200 text-left">

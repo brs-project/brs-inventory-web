@@ -204,7 +204,7 @@ export function AddDispatch() {
       )}
 
       {loading ? (
-        <div className="rounded-md border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 print:hidden">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-sm text-slate-500 print:hidden">
           <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-indigo-600" />
           Loading…
         </div>
@@ -213,7 +213,7 @@ export function AddDispatch() {
           ref={formRef}
           onSubmit={handleSubmit}
           onKeyDown={handleKeyDown}
-          className="space-y-4 rounded-md border border-slate-200 bg-white p-5 print:hidden"
+          className="space-y-4 rounded-xl border border-slate-200 bg-white shadow-xs p-5 print:hidden"
         >
           <Field label="Lorry no." error={err('lorryNo')}>
             <input

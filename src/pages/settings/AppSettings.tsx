@@ -131,7 +131,7 @@ export function AppSettings() {
             type="submit"
             form="app-settings-form"
             disabled={isSaving}
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-60"
+            className="inline-flex h-[38px] items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-60"
           >
             {isSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             Save settings
@@ -140,7 +140,7 @@ export function AppSettings() {
       />
 
       <form id="app-settings-form" onSubmit={handleSave} className="mt-5 space-y-6">
-        <section aria-labelledby="s-weigh" className="rounded-md border border-slate-200 bg-white px-5 py-3">
+        <section aria-labelledby="s-weigh" className="rounded-xl border border-slate-200 bg-white shadow-xs px-5 py-3">
           <h2 id="s-weigh" className="py-1 text-base font-semibold text-slate-900">Weighbridge</h2>
           <div className="divide-y divide-slate-100 border-t border-slate-200">
             <Row id="s-tol" label="Scale tolerance (kg)" help="Largest difference between two weighments of the same truck before it is flagged.">
@@ -155,7 +155,7 @@ export function AppSettings() {
           </div>
         </section>
 
-        <section aria-labelledby="s-rate" className="rounded-md border border-slate-200 bg-white px-5 py-3">
+        <section aria-labelledby="s-rate" className="rounded-xl border border-slate-200 bg-white shadow-xs px-5 py-3">
           <h2 id="s-rate" className="py-1 text-base font-semibold text-slate-900">Rates and bills</h2>
           <div className="divide-y divide-slate-100 border-t border-slate-200">
             <Row id="s-diff" label="High rate difference (₹)" help="A bill is marked when the invoice rate is this far from the agreed rate.">
@@ -170,7 +170,7 @@ export function AppSettings() {
           </div>
         </section>
 
-        <section aria-labelledby="s-rep" className="rounded-md border border-slate-200 bg-white px-5 py-3">
+        <section aria-labelledby="s-rep" className="rounded-xl border border-slate-200 bg-white shadow-xs px-5 py-3">
           <h2 id="s-rep" className="py-1 text-base font-semibold text-slate-900">Reports</h2>
           <div className="border-t border-slate-200">
             <Row id="s-range" label="Starting date range" help="The period a report shows when you open it.">

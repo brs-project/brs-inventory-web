@@ -436,7 +436,7 @@ export function BillEntryForm({
       {hasDraft && !initialData && <DraftRestoreBanner onRestore={restoreDraft} onDiscard={discardDraft} />}
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,640px)_360px]">
-        <form id={formId} onSubmit={handleSubmit(onFormSubmit)} className="space-y-5 rounded-md border border-slate-200 bg-white p-5" noValidate>
+        <form id={formId} onSubmit={handleSubmit(onFormSubmit)} className="space-y-5 rounded-xl border border-slate-200 bg-white shadow-xs p-5" noValidate>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Controller
               control={control}
@@ -625,7 +625,7 @@ export function BillEntryForm({
                   type="button"
                   onClick={onCancel}
                   disabled={isSubmitting}
-                  className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  className="h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -633,7 +633,7 @@ export function BillEntryForm({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-5 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
+                className="inline-flex h-[38px] items-center gap-2 rounded-md bg-indigo-600 px-5 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {initialData ? 'Save changes' : 'Save bill'}
@@ -642,7 +642,7 @@ export function BillEntryForm({
           </div>
         </form>
 
-        <aside aria-label="Calculation" className="rounded-md border border-slate-200 bg-white p-5 xl:sticky xl:top-4">
+        <aside aria-label="Calculation" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5 xl:sticky xl:top-4">
           <h3 className="text-sm font-semibold text-slate-900">Calculation</h3>
           {hasNumbers ? (
             <>
@@ -667,14 +667,14 @@ export function BillEntryForm({
 
       {clearDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Clear form">
-          <div className="w-full max-w-[420px] rounded-md border border-slate-200 bg-white p-5 shadow-lg">
+          <div className="w-full max-w-[420px] rounded-xl border border-slate-200 bg-white shadow-xs p-5 shadow-lg">
             <h4 className="text-lg font-semibold text-slate-900">Clear this form?</h4>
             <p className="mt-1 text-sm text-slate-600">Everything you typed will be removed.</p>
             <div className="mt-5 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setClearDialogOpen(false)} className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer">
+              <button type="button" onClick={() => setClearDialogOpen(false)} className="h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer">
                 Cancel
               </button>
-              <button type="button" onClick={handleResetForm} className="h-9 rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 cursor-pointer">
+              <button type="button" onClick={handleResetForm} className="h-[38px] rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 cursor-pointer">
                 Clear form
               </button>
             </div>

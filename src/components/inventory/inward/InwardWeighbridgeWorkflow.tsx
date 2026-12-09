@@ -284,7 +284,7 @@ export function InwardWeighbridgeWorkflow() {
       {savedRecord && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-2.5 print:hidden"
+          className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow-xs px-4 py-2.5 print:hidden"
         >
           <p className="flex items-center gap-2 text-[13px] text-slate-800">
             <span className="h-1.5 w-1.5 rounded-full bg-success-600" />

@@ -4,26 +4,26 @@
 
 @layer base {
   :root {
-    --background: 60 20% 97%;
-    --foreground: 60 3% 11%;
+    --background: 150 20% 97%;
+    --foreground: 215 28% 17%;
     --card: 0 0% 100%;
-    --card-foreground: 60 3% 11%;
+    --card-foreground: 215 28% 17%;
     --popover: 0 0% 100%;
-    --popover-foreground: 60 3% 11%;
-    --primary: 212 47% 30%;
+    --popover-foreground: 215 28% 17%;
+    --primary: 152 69% 19%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 50 14% 94%;
-    --secondary-foreground: 60 3% 11%;
-    --muted: 50 14% 94%;
-    --muted-foreground: 50 2% 41%;
-    --accent: 50 14% 94%;
-    --accent-foreground: 60 3% 11%;
+    --secondary: 156 20% 95%;
+    --secondary-foreground: 215 28% 17%;
+    --muted: 156 20% 95%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 156 20% 95%;
+    --accent-foreground: 215 28% 17%;
     --destructive: 5 75% 40%;
     --destructive-foreground: 0 0% 100%;
-    --border: 40 9% 89%;
-    --input: 40 9% 89%;
-    --ring: 212 47% 30%;
-    --radius: 6px;
+    --border: 158 17% 88%;
+    --input: 158 17% 88%;
+    --ring: 152 69% 19%;
+    --radius: 8px;
   }
 
   .dark {
@@ -67,7 +67,7 @@
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
-    outline: 2px solid #27476E;
+    outline: 2px solid #0F5132;
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {

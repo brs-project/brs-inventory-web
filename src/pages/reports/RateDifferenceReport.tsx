@@ -484,13 +484,13 @@ export function RateDifferenceReport() {
           subtitle="What is owed to each supplier, and what has been paid."
           actions={
             <>
-              <button type="button" onClick={loadData} disabled={loading} className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60">
+              <button type="button" onClick={loadData} disabled={loading} className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60">
                 Refresh
               </button>
-              <button type="button" onClick={handlePrint} className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <button type="button" onClick={handlePrint} className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 Print
               </button>
-              <button type="button" onClick={handleExportCSV} className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">
+              <button type="button" onClick={handleExportCSV} className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">
                 Export CSV
               </button>
             </>
@@ -582,7 +582,7 @@ export function RateDifferenceReport() {
               TAB 1: PARTY-WISE DRILL-DOWN (Default)
           =================================================================== */}
           {activeTab === 'party' && (
-            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
@@ -673,7 +673,7 @@ export function RateDifferenceReport() {
                           {isExpanded && (
                             <tr className="bg-slate-50/70">
                               <td colSpan={8} className="p-3 pl-12 pr-4">
-                                <div className="rounded-md border border-slate-200 overflow-hidden bg-white">
+                                <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
                                   <table className="w-full text-left text-[11px]">
                                     <thead>
                                       <tr className="bg-slate-100/70 text-slate-500 font-semibold border-b border-slate-200">
@@ -788,7 +788,7 @@ export function RateDifferenceReport() {
               TAB 2: ITEM-WISE SUMMARY
           =================================================================== */}
           {activeTab === 'item' && (
-            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
@@ -870,7 +870,7 @@ export function RateDifferenceReport() {
               TAB 3: PARTY × ITEM MATRIX (Pivot View)
           =================================================================== */}
           {activeTab === 'matrix' && (
-            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
@@ -963,7 +963,7 @@ export function RateDifferenceReport() {
               TAB 4: DETAILED SHEET VIEW (Excel Table)
           =================================================================== */}
           {activeTab === 'sheet' && (
-            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
@@ -1152,7 +1152,7 @@ export function RateDifferenceReport() {
       ========================================================================= */}
       {paymentModalRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-md border border-slate-200 max-w-md w-full overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs max-w-md w-full overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
               <h3 className="text-lg font-semibold text-slate-900">Record payment</h3>
               <button type="button" onClick={() => setPaymentModalRow(null)} aria-label="Close" className="rounded-md p-1 text-slate-600 hover:bg-slate-100 cursor-pointer">
