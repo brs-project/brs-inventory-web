@@ -478,6 +478,14 @@ export function RateDifferenceReport() {
         }
       `}</style>
 
+      <div className="hidden print:block">
+        <p className="text-[13pt] font-semibold">BRS Metals Enterprise</p>
+        <h1 className="text-[16pt] font-semibold">Rate difference report</h1>
+        <p className="text-[10pt] tabular-nums">
+          {dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
+        </p>
+      </div>
+
       <div className="no-print">
         <PageHeader
           title="Rate difference report"

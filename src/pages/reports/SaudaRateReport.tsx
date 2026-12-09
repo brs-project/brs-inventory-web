@@ -226,7 +226,15 @@ export function SaudaRateReport() {
 
   return (
     <div className="space-y-4">
+      <div className="hidden print:block">
+        <p className="text-[13pt] font-semibold">BRS Metals Enterprise</p>
+        <p className="text-[16pt] font-semibold">Agreed rate report</p>
+        <p className="text-[10pt] tabular-nums">
+          {dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
+        </p>
+      </div>
       <PageHeader
+        className="print:hidden"
         title="Agreed rate report"
         subtitle="What each grade was bought for, by grade."
         actions={
@@ -250,7 +258,7 @@ export function SaudaRateReport() {
         }
       />
 
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-end gap-4 print:hidden">
         <DateRangePicker value={{ from: dateFrom, to: dateTo }} onChange={(r) => { setDateFrom(r.from); setDateTo(r.to) }} />
         <div className="w-56">
           <label htmlFor="r-grade" className={lab}>Grade</label>
