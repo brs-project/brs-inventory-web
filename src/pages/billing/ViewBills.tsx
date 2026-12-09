@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Download } from 'lucide-react'
+import { PageHeader } from '@components/ui/PageHeader'
 import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
@@ -101,48 +101,45 @@ export function ViewBills() {
 
   return (
     <div className="space-y-4 pb-12">
-      <BillFilters filters={filters} onFiltersChange={setFilters} />
+      <PageHeader
+        title="Bills"
+        subtitle="What to pay or recover on each load."
+        actions={
+          <div className="print:hidden flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            >
+              Export CSV
+            </button>
+            {canEditBilling(user?.role) && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportPendingRTGS}
+                  className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  Export unpaid for bank
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/billing/add')}
+                  className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+                >
+                  Add bill
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
 
-      <div className="flex items-center justify-end gap-2 print:hidden">
-        <button
-          type="button"
-          onClick={handleExportCSV}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-        >
-          <Download className="h-4 w-4 text-slate-500" />
-          Export CSV
-        </button>
-        {canEditBilling(user?.role) && (
-          <>
-            <button
-              type="button"
-              onClick={handleExportPendingRTGS}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              Export unpaid for bank
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/billing/add')}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" />
-              Add bill
-            </button>
-          </>
-        )}
-      </div>
+      <BillFilters filters={filters} onFiltersChange={setFilters} />
 
       {/* SECTION 4: GROUPED LEDGER TABLE & DARK FOOTER */}
       {isLoading ? (
-        <div className="bg-white rounded-2xl border border-[#ECECEE] p-6 space-y-3">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-10 rounded-lg bg-gradient-to-r from-gray-100 via-gray-200 to-gray-100 animate-pulse"
-            />
-          ))}
-        </div>
+        <p role="status" className="py-10 text-sm text-slate-600">Loading…</p>
       ) : (
         <BillTable
           data={filteredData}

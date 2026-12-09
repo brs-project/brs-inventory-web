@@ -20,9 +20,14 @@ export interface DateRange {
 }
 
 interface DateRangePickerProps {
-  value: DateRange
+  /** null means no dates chosen (show everything). Needs onClear. */
+  value: DateRange | null
   onChange: (range: DateRange) => void
+  /** Adds an "All dates" choice that calls this. */
+  onClear?: () => void
   label?: string
+  /** A single 36px row with no label above it, for filter bars. */
+  compact?: boolean
   className?: string
 }
 
@@ -42,10 +47,10 @@ function show(iso: string) {
  * Pick a from and to date in one popover. Two clicks choose the range.
  * Future dates are disabled. Esc or a click outside closes it.
  */
-export function DateRangePicker({ value, onChange, label = 'Date range', className }: DateRangePickerProps) {
+export function DateRangePicker({ value, onChange, onClear, label = 'Date range', compact, className }: DateRangePickerProps) {
   const today = todayIST()
   const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState(() => startOfMonth(parseISO(value.to || today)))
+  const [month, setMonth] = useState(() => startOfMonth(parseISO(value?.to || today)))
   const [anchor, setAnchor] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -110,22 +115,23 @@ export function DateRangePicker({ value, onChange, label = 'Date range', classNa
   ]
 
   // While the first click is made, preview the range up to the hovered day.
-  const lo = anchor ? (hover && hover < anchor ? hover : anchor) : value.from
-  const hi = anchor ? (hover && hover > anchor ? hover : anchor) : value.to
-  const summary = value.from === value.to ? show(value.from) : `${show(value.from)} – ${show(value.to)}`
+  const lo = anchor ? (hover && hover < anchor ? hover : anchor) : value?.from ?? ''
+  const hi = anchor ? (hover && hover > anchor ? hover : anchor) : value?.to ?? ''
+  const summary = !value ? 'All dates' : value.from === value.to ? show(value.from) : `${show(value.from)} – ${show(value.to)}`
 
   return (
     <div ref={ref} className={cn('relative', className)}>
-      <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
+      {!compact && <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>}
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          setMonth(startOfMonth(parseISO(value.to || today)))
+          setMonth(startOfMonth(parseISO(value?.to || today)))
           setOpen((o) => !o)
         }}
-        className="h-10 w-full min-w-[220px] cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-left text-sm tabular-nums text-slate-900 hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30"
+        className={cn(compact ? 'h-9' : 'h-10', 'w-full min-w-[200px] cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-left text-sm tabular-nums text-slate-900 hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30')}
+        aria-label={label}
       >
         {summary}
       </button>
@@ -137,6 +143,23 @@ export function DateRangePicker({ value, onChange, label = 'Date range', classNa
           className="absolute left-0 top-full z-40 mt-1 flex w-[440px] max-w-[92vw] rounded-md border border-slate-200 bg-white shadow-lg"
         >
           <ul className="w-[130px] shrink-0 space-y-0.5 border-r border-slate-200 p-2">
+            {onClear && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClear()
+                    close()
+                  }}
+                  className={cn(
+                    'w-full cursor-pointer rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100',
+                    !value ? 'font-semibold text-indigo-700' : 'text-slate-800'
+                  )}
+                >
+                  All dates
+                </button>
+              </li>
+            )}
             {presets.map((p) => (
               <li key={p.label}>
                 <button
@@ -144,7 +167,7 @@ export function DateRangePicker({ value, onChange, label = 'Date range', classNa
                   onClick={() => preset(p.from, p.to)}
                   className={cn(
                     'w-full cursor-pointer rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100',
-                    value.from === p.from && value.to === p.to ? 'font-semibold text-indigo-700' : 'text-slate-800'
+                    value && value.from === p.from && value.to === p.to ? 'font-semibold text-indigo-700' : 'text-slate-800'
                   )}
                 >
                   {p.label}
