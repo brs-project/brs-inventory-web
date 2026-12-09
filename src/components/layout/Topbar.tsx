@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, Search } from 'lucide-react'
+import { CalendarDays, ChevronDown, Menu, Search } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { HowItWorksPanel } from '@components/layout/HowItWorksPanel'
 
@@ -114,7 +114,8 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
           <kbd className="hidden rounded-sm border border-slate-200 px-1 font-id text-[11px] md:inline">Ctrl K</kbd>
         </button>
 
-        <time className="hidden whitespace-nowrap text-[13px] tabular-nums text-slate-600 md:block" dateTime={todayIst}>
+        <time className="hidden h-[38px] items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-[13px] tabular-nums text-slate-700 md:flex" dateTime={todayIst}>
+          <CalendarDays aria-hidden="true" className="h-4 w-4 text-slate-500" />
           {istDate}
         </time>
 
@@ -127,7 +128,11 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
             aria-expanded={userMenuOpen}
             className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-slate-800 hover:bg-slate-100"
           >
+            <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-[#135E46] text-[11px] font-semibold text-white">
+              {(user?.full_name || 'A').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('')}
+            </span>
             <span className="font-medium">{user?.full_name || 'Account'}</span>
+            <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-500" />
           </button>
 
           {userMenuOpen && (

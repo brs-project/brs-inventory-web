@@ -11,6 +11,7 @@ interface QualityPieChartProps {
   isLoading?: boolean
 }
 
+const BARS = ['from-[#0F766E] to-[#10B981]', 'from-[#65A30D] to-[#A3E635]', 'from-[#0F5132] to-[#0F766E]', 'from-[#D97706] to-[#FBBF24]', 'from-[#7C3AED] to-[#A78BFA]', 'from-[#0369A1] to-[#38BDF8]']
 const fmt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
 /** Stock by grade as sorted horizontal bars with the MT value at the end. */
@@ -32,7 +33,7 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
         ) : rows.length === 0 ? (
           <p className="py-8 text-center text-[13px] text-slate-500">No stock in the yard.</p>
         ) : (
-          rows.map((r) => (
+          rows.map((r, i) => (
             <div key={r.name}>
               <div className="flex items-baseline justify-between gap-3 text-[13px]">
                 <span className="truncate text-slate-800">{r.name}</span>
@@ -40,7 +41,7 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
               </div>
               <div className="mt-1 h-2 rounded-full bg-[#F1F6F4]">
                 <div
-                  className={`h-2 rounded-full ${r.name === 'Other' ? 'bg-slate-400' : 'bg-[#0F5132]'}`}
+                  className={`h-2 rounded-full bg-gradient-to-r ${r.name === 'Other' ? 'from-slate-400 to-slate-300' : BARS[i % BARS.length]}`}
                   style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }}
                 />
               </div>
@@ -50,7 +51,7 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
       </div>
 
       {!isLoading && rows.length > 0 && (
-        <div className="mt-4 flex items-baseline justify-between border-t border-slate-200 pt-3 text-[13px] font-semibold text-slate-900">
+        <div className="mt-4 flex items-center justify-between rounded-lg bg-[#E6F6F0] px-3 py-2.5 text-[13px] font-semibold text-slate-900">
           <span className="inline-flex items-center gap-2">
             <Layers aria-hidden="true" className="h-4 w-4 text-[#0F5132]" />
             Total Stock

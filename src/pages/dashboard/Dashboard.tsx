@@ -17,15 +17,23 @@ function dayChange(today: number, yesterday: number): string | undefined {
   return `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% from yesterday`
 }
 
+type Tone = 'green' | 'blue' | 'purple' | 'amber'
+const TONES: Record<Tone, { card: string; bar: string; chip: string; scene: string }> = {
+  green: { card: 'from-[#ECFDF5]', bar: 'border-b-[#16A34A]', chip: 'bg-[#D1FAE5] text-[#047857]', scene: 'text-[#10B981]' },
+  blue: { card: 'from-[#EFF6FF]', bar: 'border-b-[#3B82F6]', chip: 'bg-[#DBEAFE] text-[#1D4ED8]', scene: 'text-[#3B82F6]' },
+  purple: { card: 'from-[#F5F3FF]', bar: 'border-b-[#8B5CF6]', chip: 'bg-[#EDE9FE] text-[#6D28D9]', scene: 'text-[#8B5CF6]' },
+  amber: { card: 'from-[#FFF7ED]', bar: 'border-b-[#F59E0B]', chip: 'bg-[#FEF3C7] text-[#B45309]', scene: 'text-[#F59E0B]' },
+}
+
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
 /** Soft line drawings in the card corner. Decoration only, kept faint and out of the text's way. */
-function Scene({ kind }: { kind: 'in' | 'out' | 'yard' | 'bill' }) {
+function Scene({ kind, tone }: { kind: 'in' | 'out' | 'yard' | 'bill'; tone: Tone }) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 120 70"
-      className="pointer-events-none absolute -right-1 -top-1 h-[70px] w-[120px] text-[#10B981] opacity-[0.18]"
+      className={`pointer-events-none absolute -right-1 top-0 h-[66px] w-[112px] opacity-[0.22] ${TONES[tone].scene}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -72,6 +80,7 @@ function Kpi({
   to,
   icon,
   scene,
+  tone,
   loading,
 }: {
   label: string
@@ -81,13 +90,14 @@ function Kpi({
   to?: string
   icon: ReactNode
   scene: 'in' | 'out' | 'yard' | 'bill'
+  tone: Tone
   loading: boolean
 }) {
   const body = (
-    <div className="relative h-full overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <Scene kind={scene} />
+    <div className={`relative h-full overflow-hidden rounded-xl border border-b-[3px] border-slate-200 bg-gradient-to-br ${TONES[tone].card} to-white p-5 shadow-xs ${TONES[tone].bar}`}>
+      <Scene kind={scene} tone={tone} />
       <div className="relative flex items-center gap-2 text-[13px] text-slate-500">
-        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ECF6F1] text-[#0F5132]">
+        <span aria-hidden="true" className={`flex h-7 w-7 items-center justify-center rounded-lg ${TONES[tone].chip}`}>
           {icon}
         </span>
         {label}
@@ -148,7 +158,7 @@ export function Dashboard() {
             <button
               type="button"
               onClick={handleExport}
-              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-[#0F5132] hover:border-[#0F5132] hover:bg-[#ECF6F1]"
+              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-lg bg-[#0F5132] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0B3D26]"
             >
               <Download aria-hidden="true" className="h-4 w-4" />
               Export Report
@@ -164,6 +174,7 @@ export function Dashboard() {
           unit="MT"
           icon={<PackageOpen className="h-4 w-4" />}
           scene="in"
+          tone="green"
           note={`${plural(k.inwardTripsToday, 'vehicle')} weighed in${dayChange(k.totalInwardToday, k.totalInwardYesterday) ? ` · ${dayChange(k.totalInwardToday, k.totalInwardYesterday)}` : ''}`}
           loading={isLoading}
         />
@@ -173,6 +184,7 @@ export function Dashboard() {
           unit="MT"
           icon={<Truck className="h-4 w-4" />}
           scene="out"
+          tone="blue"
           note={`${plural(k.outwardTripsToday, 'vehicle')} dispatched${dayChange(k.totalOutwardToday, k.totalOutwardYesterday) ? ` · ${dayChange(k.totalOutwardToday, k.totalOutwardYesterday)}` : ''}`}
           loading={isLoading}
         />
@@ -182,6 +194,7 @@ export function Dashboard() {
           unit="MT"
           icon={<Warehouse className="h-4 w-4" />}
           scene="yard"
+          tone="purple"
           note="Total inward minus total dispatch"
           loading={isLoading}
         />
@@ -192,6 +205,7 @@ export function Dashboard() {
             unit="pending"
             icon={<FileText className="h-4 w-4" />}
             scene="bill"
+            tone="amber"
             note="Waiting for a rate or payment"
             to="/inventory?tab=bills"
             loading={isLoading}
@@ -202,6 +216,7 @@ export function Dashboard() {
             value={String(k.activeLorriesToday)}
             icon={<Truck className="h-4 w-4" />}
             scene="bill"
+            tone="amber"
             note="Inward and dispatch"
             loading={isLoading}
           />

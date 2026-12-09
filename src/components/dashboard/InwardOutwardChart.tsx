@@ -44,6 +44,16 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }} barGap={2}>
+              <defs>
+                <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0F766E" />
+                  <stop offset="100%" stopColor="#0F5132" />
+                </linearGradient>
+                <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#A3E635" />
+                  <stop offset="100%" stopColor="#65A30D" />
+                </linearGradient>
+              </defs>
               <CartesianGrid vertical={false} stroke="#DCE6E2" strokeDasharray="4 4" />
               <XAxis dataKey="date" tickFormatter={label} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
               <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} width={44} />
@@ -53,8 +63,8 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
                 formatter={(v, name) => [`${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT`, String(name)]}
                 contentStyle={{ borderRadius: 8, border: '1px solid #DCE6E2', boxShadow: 'none', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
               />
-              <Bar dataKey="total_inward" name="Inward" fill="#0F5132" radius={[2, 2, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="total_outward" name="Dispatch" fill="#84CC16" radius={[2, 2, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_inward" name="Inward" fill="url(#gIn)" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_outward" name="Dispatch" fill="url(#gOut)" radius={[4, 4, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
         )}

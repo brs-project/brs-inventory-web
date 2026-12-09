@@ -163,7 +163,7 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
                         aria-current={active ? 'page' : undefined}
                         className={cn(
                           'relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] focus-visible:outline-white',
-                          active ? 'bg-[#135E46] font-semibold text-white' : 'text-[#CFE3DA] hover:bg-white/10 hover:text-white'
+                          active ? 'bg-gradient-to-r from-[#135E46] to-[#0F7A5A] font-semibold text-white ring-1 ring-white/15' : 'text-[#CFE3DA] hover:bg-white/10 hover:text-white'
                         )}
                       >
                         {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r bg-[#84CC16]" />}
