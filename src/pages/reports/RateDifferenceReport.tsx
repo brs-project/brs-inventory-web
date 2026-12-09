@@ -1,10 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
-  TrendingUp,
-  Share2,
   ChevronDown,
   ChevronRight,
-  CheckCircle2,
   Loader2,
   ArrowUpDown,
   X,
@@ -19,6 +16,7 @@ import {
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
+import { StatusText } from '@components/ui/StatusDot'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 
@@ -568,15 +566,14 @@ export function RateDifferenceReport() {
       ========================================================================= */}
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center text-slate-400">
-          <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-3" />
-          <p className="text-[13px] font-semibold">Loading statement records from Supabase...</p>
+          <Loader2 className="h-5 w-5 animate-spin text-slate-600 mb-2" aria-hidden="true" />
+          <p className="text-[13px] font-semibold">Loading…</p>
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="py-16 text-center rounded-md bg-white border border-slate-200">
-          <TrendingUp className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-slate-800">No Records Found</h3>
+          <h3 className="text-base font-semibold text-slate-900">No deals in this range</h3>
           <p className="text-[13px] text-slate-500 mt-1">
-            No transactions match the selected filters or date period.
+            Change the dates or clear the filters.
           </p>
         </div>
       ) : (
@@ -616,7 +613,7 @@ export function RateDifferenceReport() {
                                 className="p-1 rounded text-slate-400 hover:text-slate-700"
                               >
                                 {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4 text-indigo-600" />
+                                  <ChevronDown className="h-4 w-4 text-slate-600" />
                                 ) : (
                                   <ChevronRight className="h-4 w-4" />
                                 )}
@@ -638,10 +635,10 @@ export function RateDifferenceReport() {
                             <td className="py-3.5 px-3 text-right font-mono font-semibold text-slate-900">
                               {group.totalQty.toFixed(3)}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono font-semibold text-indigo-600">
+                            <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
                               ₹{group.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono text-green-600 font-semibold">
+                            <td className="py-3.5 px-4 text-right font-mono text-slate-900 font-semibold">
                               ₹{group.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-semibold">
@@ -663,11 +660,10 @@ export function RateDifferenceReport() {
                                 <button
                                   type="button"
                                   onClick={() => copyWhatsAppStatement(group)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-green-50 text-green-700 hover:bg-green-100 transition cursor-pointer"
+                                  className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                                   title="Copy clean WhatsApp summary"
                                 >
-                                  <Share2 className="h-3 w-3" />
-                                  <span>WhatsApp</span>
+                                  <span>Copy for WhatsApp</span>
                                 </button>
                               </div>
                             </td>
@@ -729,39 +725,26 @@ export function RateDifferenceReport() {
                                               )}
                                             >
                                               {row.difference >= 0 ? '+' : ''}₹{row.difference.toFixed(2)}
-                                              {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' ⚠️'}
+                                              {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' (high)'}
                                             </span>
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono font-semibold text-indigo-600">
+                                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
                                             ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                           </td>
                                           <td className="py-2 px-3 text-center">
-                                            <span
-                                              className={cn(
-                                                'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border',
-                                                row.payment_status === 'paid'
-                                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200'
-                                                  : row.payment_status === 'partial'
-                                                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200'
-                                                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200'
-                                              )}
-                                            >
-                                              {row.payment_status}
-                                            </span>
+                                            <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
                                           </td>
                                           <td className="py-2 px-3 text-center no-print">
                                             {row.payment_status !== 'paid' ? (
                                               <button
                                                 type="button"
                                                 onClick={() => openPayModal(row)}
-                                                className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] transition cursor-pointer"
+                                                className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                                               >
-                                                Pay / Settle
+                                                Record payment
                                               </button>
                                             ) : (
-                                              <span className="text-green-600 font-semibold text-[10px] flex items-center justify-center gap-1">
-                                                <CheckCircle2 className="h-3 w-3" /> Settled
-                                              </span>
+                                              <span className="text-[13px] text-slate-600">Paid</span>
                                             )}
                                           </td>
                                         </tr>
@@ -784,10 +767,10 @@ export function RateDifferenceReport() {
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{filteredItems.length}</td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
-                      <td className="py-3 px-4 text-right font-mono text-indigo-600">
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-green-600">
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-red-600">
@@ -856,7 +839,7 @@ export function RateDifferenceReport() {
                             ₹{item.weightedAvgDiff.toFixed(2)}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-600">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
                           ₹{item.totalDiffAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
                       </tr>
@@ -873,7 +856,7 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-4 text-right font-mono">
                         ₹{kpis.weightedAvgDiff.toFixed(2)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-indigo-600">
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -900,7 +883,7 @@ export function RateDifferenceReport() {
                           {item}
                         </th>
                       ))}
-                      <th className="py-3 px-4 text-right font-semibold bg-indigo-50/50 text-indigo-700 border-l border-slate-200 min-w-[140px]">
+                      <th className="py-3 px-4 text-right font-semibold bg-slate-50 text-slate-900 border-l border-slate-200 min-w-[140px]">
                         Row Total Payable (₹)
                       </th>
                     </tr>
@@ -933,10 +916,10 @@ export function RateDifferenceReport() {
                             </td>
                           )
                         })}
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-600 bg-indigo-50/30 border-l border-slate-200">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                           <div>
                             <span>₹{pRow.rowTotalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                            <div className="text-[10px] text-indigo-500 font-semibold">
+                            <div className="text-xs text-slate-600">
                               {pRow.rowTotalQty.toFixed(3)} MT
                             </div>
                           </div>
@@ -961,10 +944,10 @@ export function RateDifferenceReport() {
                           </td>
                         )
                       })}
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-700 bg-indigo-100/50 border-l border-slate-200">
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                         <div>
                           <span>₹{matrixData.grandPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                          <div className="text-[10px] text-indigo-600 font-semibold">
+                          <div className="text-xs text-slate-600">
                             {matrixData.grandQty.toFixed(3)} MT
                           </div>
                         </div>
@@ -1104,54 +1087,34 @@ export function RateDifferenceReport() {
                           ₹{row.sauda_rate.toFixed(2)}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.5 rounded text-[10px] font-bold',
-                              row.is_high_diff || Math.abs(row.difference) >= 1000
-                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 border border-rose-200'
-                                : row.difference < 0
-                                  ? 'bg-blue-50 text-blue-700'
-                                  : 'text-zinc-900 dark:text-zinc-100'
-                            )}
-                          >
-                            {row.difference >= 0 ? '+' : ''}₹{row.difference.toFixed(2)}
-                            {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' ⚠️ High Diff'}
+                          <span className={row.is_high_diff || Math.abs(row.difference) >= 1000 ? 'text-red-700' : 'text-slate-900'}>
+                            {row.difference >= 0 ? '+' : '−'}₹{Math.abs(row.difference).toFixed(2)}
+                            {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' (high)'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-indigo-600">
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
                           ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-green-600 font-semibold">
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-900 font-semibold">
                           ₹{row.paid_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold text-red-600">
                           ₹{row.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span
-                            className={cn(
-                              'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border',
-                              row.payment_status === 'paid'
-                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200'
-                                : row.payment_status === 'partial'
-                                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200'
-                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200'
-                            )}
-                          >
-                            {row.payment_status}
-                          </span>
+                          <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
                         </td>
                         <td className="py-2.5 px-3 text-center no-print">
                           {row.payment_status !== 'paid' ? (
                             <button
                               type="button"
                               onClick={() => openPayModal(row)}
-                              className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] transition cursor-pointer"
+                              className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                             >
-                              Pay
+                              Record payment
                             </button>
                           ) : (
-                            <span className="text-green-600 text-[10px] font-semibold">Paid</span>
+                            <span className="text-[13px] text-slate-600">Paid</span>
                           )}
                         </td>
                       </tr>
@@ -1165,10 +1128,10 @@ export function RateDifferenceReport() {
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td colSpan={3}></td>
-                      <td className="py-3 px-3 text-right font-mono text-indigo-600">
+                      <td className="py-3 px-3 text-right font-mono text-slate-900">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-green-600">
+                      <td className="py-3 px-3 text-right font-mono text-slate-900">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-red-600">
@@ -1215,7 +1178,7 @@ export function RateDifferenceReport() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500 font-medium">To pay</span>
-                  <span className="font-mono font-semibold text-indigo-600">
+                  <span className="font-mono font-semibold text-slate-900">
                     ₹{paymentModalRow.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </span>
                 </div>
