@@ -98,6 +98,22 @@
     display: none !important;
   }
 
+  /* A slip prints alone: hide the page and the dialog around it. */
+  body:has(.slip-sheet) * {
+    visibility: hidden !important;
+  }
+  body:has(.slip-sheet) .slip-sheet,
+  body:has(.slip-sheet) .slip-sheet * {
+    visibility: visible !important;
+  }
+  .slip-sheet {
+    position: fixed !important;
+    left: 0;
+    top: 0;
+    max-width: none !important;
+    width: 148mm !important;
+  }
+
   /* Full width container */
   .main-content, main {
     width: 100% !important;
@@ -118,7 +134,7 @@
   }
 
   th {
-    background: #1E3A5F !important;
+    background: #0F5132 !important;
     color: #ffffff !important;
     font-weight: bold !important;
     border: 1px solid #cbd5e1 !important;
@@ -131,7 +147,7 @@
   }
 
   tr:nth-child(even) {
-    background: #F0F7FF !important;
+    background: #F1F6F4 !important;
   }
 
   /* Dispatch print specific overrides */
@@ -149,7 +165,7 @@
     font-size: 8pt;
   }
   .dispatch-table th {
-    background: #1E3A5F !important;
+    background: #0F5132 !important;
     color: white !important;
     border: 1px solid #ccc;
     padding: 4px 6px;
@@ -161,12 +177,12 @@
     padding: 3px 6px;
   }
   .dispatch-table tr:nth-child(even) td {
-    background: #F0F7FF !important;
+    background: #F1F6F4 !important;
   }
   .dispatch-table tfoot td {
     font-weight: bold;
-    background: #E0EEFF !important;
-    border-top: 2px solid #1E3A5F;
+    background: #DCE6E2 !important;
+    border-top: 2px solid #0F5132;
   }
 
   /* Bill & Under Billing print specific overrides */
@@ -184,7 +200,7 @@
     font-size: 8pt;
   }
   .bill-table th {
-    background: #1E3A5F !important;
+    background: #0F5132 !important;
     color: white !important;
     border: 1px solid #ccc;
     padding: 4px 6px;
@@ -196,12 +212,12 @@
     padding: 3px 6px;
   }
   .bill-table tr:nth-child(even) td {
-    background: #F0F7FF !important;
+    background: #F1F6F4 !important;
   }
   .bill-table tfoot td {
     font-weight: bold;
-    background: #E0EEFF !important;
-    border-top: 2px solid #1E3A5F;
+    background: #DCE6E2 !important;
+    border-top: 2px solid #0F5132;
   }
 }
 
