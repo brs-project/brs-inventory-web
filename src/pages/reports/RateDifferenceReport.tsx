@@ -1,27 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   TrendingUp,
-  Download,
-  Search,
-  Building2,
-  Layers,
-  Calendar,
   Share2,
   ChevronDown,
   ChevronRight,
   CheckCircle2,
   Loader2,
-  List,
-  FolderTree,
-  TableProperties,
   ArrowUpDown,
-  Printer,
-  CreditCard,
   X,
-  AlertTriangle,
-  RotateCw,
 } from 'lucide-react'
-import { format, subDays, startOfWeek, startOfMonth } from 'date-fns'
+import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import {
@@ -31,6 +19,8 @@ import {
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
+import { PageHeader } from '@components/ui/PageHeader'
+import { DateRangePicker } from '@components/ui/DateRangePicker'
 
 // Tab definitions
 type ReportTab = 'party' | 'item' | 'matrix' | 'sheet'
@@ -95,25 +85,6 @@ export function RateDifferenceReport() {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  // Quick Date Presets
-  const applyDatePreset = (preset: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
-    const today = new Date()
-    if (preset === 'today') {
-      setDateFrom(todayIST)
-      setDateTo(todayIST)
-    } else if (preset === 'yesterday') {
-      const y = format(subDays(today, 1), 'yyyy-MM-dd')
-      setDateFrom(y)
-      setDateTo(y)
-    } else if (preset === 'this_week') {
-      setDateFrom(format(startOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd'))
-      setDateTo(todayIST)
-    } else if (preset === 'this_month') {
-      setDateFrom(startOfMonthIST)
-      setDateTo(todayIST)
-    }
-  }
 
   // Filtered dataset
   const filteredItems = useMemo(() => {
@@ -492,8 +463,12 @@ export function RateDifferenceReport() {
     exportToCSV(exportData, `Rate_Difference_Statement_${dateFrom}_to_${dateTo}`)
   }
 
+  const lab = 'mb-1 block text-sm font-medium text-slate-700'
+  const inp =
+    'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30'
+
   return (
-    <div className="space-y-6 max-w-full print:p-0">
+    <div className="space-y-4 max-w-full print:p-0">
       {/* Print Specific CSS */}
       <style>{`
         @media print {
@@ -505,360 +480,102 @@ export function RateDifferenceReport() {
         }
       `}</style>
 
-      {/* =========================================================================
-          PAGE HEADER & ACTIONS BAR (hidden in print)
-      ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5 no-print">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-semibold text-slate-900">
-                Vendor Payable & Rate Difference Report
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Rate differences, vendor payable ledgers, and settlement tracking
-              </p>
-            </div>
-          </div>
+      <div className="no-print">
+        <PageHeader
+          title="Rate difference report"
+          subtitle="What is owed to each supplier, and what has been paid."
+          actions={
+            <>
+              <button type="button" onClick={loadData} disabled={loading} className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60">
+                Refresh
+              </button>
+              <button type="button" onClick={handlePrint} className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
+                Print
+              </button>
+              <button type="button" onClick={handleExportCSV} className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">
+                Export CSV
+              </button>
+            </>
+          }
+        />
+      </div>
+
+      <p className="text-sm tabular-nums text-slate-700">
+        {kpis.totalQty.toFixed(3)} MT across {filteredItems.length} deals · to pay ₹{kpis.totalPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · paid ₹{kpis.totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · <strong className={kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900'}>balance ₹{kpis.netBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+        {kpis.highDiffCount > 0 && <> · <span className="text-red-700">{kpis.highDiffCount} with a difference of ₹1,000 or more</span></>}
+      </p>
+
+      <div className="no-print flex flex-wrap items-end gap-4">
+        <DateRangePicker value={{ from: dateFrom, to: dateTo }} onChange={(r) => { setDateFrom(r.from); setDateTo(r.to) }} />
+        <div className="w-52">
+          <label htmlFor="rd-party" className={lab}>Supplier</label>
+          <select id="rd-party" value={selectedParty} onChange={(e) => setSelectedParty(e.target.value)} className={inp}>
+            <option value="all">All suppliers</option>
+            {partiesList.map((p) => (
+              <option key={p.id} value={p.id}>{p.name} {p.code ? `(${p.code})` : ''}</option>
+            ))}
+          </select>
         </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 transition shadow-2xs cursor-pointer disabled:opacity-50"
-            title="Refresh database records"
-          >
-            <RotateCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-            <span>Refresh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 transition shadow-2xs cursor-pointer"
-          >
-            <Printer className="h-3.5 w-3.5 text-zinc-500" />
-            <span>Print Statement</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-2xs transition cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </button>
+        <div className="w-44">
+          <label htmlFor="rd-item" className={lab}>Grade</label>
+          <select id="rd-item" value={selectedItem} onChange={(e) => setSelectedItem(e.target.value)} className={inp}>
+            <option value="all">All grades</option>
+            {itemsList.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </div>
+        <div className="w-40">
+          <label htmlFor="rd-status" className={lab}>Payment</label>
+          <select id="rd-status" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} className={inp}>
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="partial">Part paid</option>
+            <option value="paid">Paid</option>
+          </select>
+        </div>
+        <div className="w-56">
+          <label htmlFor="rd-search" className={lab}>Search</label>
+          <input id="rd-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Supplier, grade or lorry" className={inp} />
         </div>
       </div>
 
-      {/* =========================================================================
-          ROW 1: 4 TOP KPI SUMMARY CARDS
-      ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Total Quantity */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total Quantity
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tight">
-              {kpis.totalQty.toFixed(3)}
-            </span>
-            <span className="text-xs font-bold text-zinc-500">MT</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Across {filteredItems.length} settled dispatch deals
-          </p>
-        </div>
-
-        {/* KPI 2: Amount to pay */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Amount to pay
-          </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
-              ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Sum of (Quantity × Rate Difference)
-          </p>
-        </div>
-
-        {/* KPI 3: Paid vs Net Balance */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Paid vs. Net Balance
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-              ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-            </span>
-            <span className="text-xs text-zinc-400">Paid</span>
-          </div>
-          <div className="mt-1 flex items-center justify-between text-xs pt-1 border-t border-zinc-100 dark:border-zinc-800">
-            <span className="text-zinc-500 font-medium">Remaining Balance:</span>
-            <span
-              className={cn(
-                'font-bold font-mono',
-                kpis.netBalance > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-zinc-700 dark:text-zinc-300'
-              )}
-            >
-              ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 4: Weighted Avg Difference / Unit */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Weighted Avg Variance
-          </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tight">
-              ₹{kpis.weightedAvgDiff.toFixed(2)}
-            </span>
-            <span className="text-xs font-bold text-zinc-500">/unit</span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[11px]">
-            {kpis.highDiffCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-rose-600 font-bold bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded">
-                <AlertTriangle className="h-3 w-3" />
-                {kpis.highDiffCount} High Diff (&gt;= ₹1,000)
-              </span>
-            ) : (
-              <span className="text-emerald-600 font-medium">All differences within normal range</span>
+      <div role="tablist" aria-label="Report view" className="no-print flex gap-1 border-b border-slate-200">
+        {([
+          ['party', 'By supplier'],
+          ['item', 'By grade'],
+          ['matrix', 'Supplier × grade'],
+          ['sheet', 'All deals'],
+        ] as const).map(([key, text]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              '-mb-px h-9 cursor-pointer border-b-2 px-3 text-sm',
+              activeTab === key ? 'border-indigo-600 font-semibold text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'
             )}
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 2: FILTER TOOLBAR (Restricted to max={todayIST})
-      ========================================================================= */}
-      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs space-y-3 no-print">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 items-end">
-          {/* Party Dropdown */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Building2 className="h-3.5 w-3.5 text-zinc-400" />
-              <span>Party / Vendor</span>
-            </label>
-            <select
-              value={selectedParty}
-              onChange={(e) => setSelectedParty(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all">All Parties ({partiesList.length})</option>
-              {partiesList.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.code ? `(${p.code})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Item Dropdown */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Layers className="h-3.5 w-3.5 text-zinc-400" />
-              <span>Item / Grade</span>
-            </label>
-            <select
-              value={selectedItem}
-              onChange={(e) => setSelectedItem(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all">All Items ({itemsList.length})</option>
-              {itemsList.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Payment Status Dropdown */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <CreditCard className="h-3.5 w-3.5 text-zinc-400" />
-              <span>Payment Status</span>
-            </label>
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending Only</option>
-              <option value="partial">Partial Payment</option>
-              <option value="paid">Paid & Settled</option>
-            </select>
-          </div>
-
-          {/* Date From */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-              <span>From Date</span>
-            </label>
-            <input
-              type="date"
-              max={todayIST}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-mono"
-            />
-          </div>
-
-          {/* Date To */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-              <span>To Date (Max Today IST)</span>
-            </label>
-            <input
-              type="date"
-              max={todayIST}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-mono"
-            />
-          </div>
-        </div>
-
-        {/* Quick Date Presets & Search Input */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs text-zinc-400 font-bold uppercase tracking-wider mr-1">
-              Quick Dates:
-            </span>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('today')}
-              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition"
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('yesterday')}
-              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition"
-            >
-              Yesterday
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('this_week')}
-              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition"
-            >
-              This Week
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('this_month')}
-              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition"
-            >
-              This Month
-            </button>
-          </div>
-
-          <div className="relative w-full sm:w-72">
-            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search party, item, lorry..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 3: 4 SEGMENTED VIEW TABS
-      ========================================================================= */}
-      <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-800/60 rounded-xl w-fit border border-zinc-200/80 dark:border-zinc-700/60 no-print">
-        <button
-          type="button"
-          onClick={() => setActiveTab('party')}
-          className={cn(
-            'flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer',
-            activeTab === 'party'
-              ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-2xs'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-          )}
-        >
-          <FolderTree className="h-3.5 w-3.5" />
-          <span>Party Drill-Down</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('item')}
-          className={cn(
-            'flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer',
-            activeTab === 'item'
-              ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-2xs'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-          )}
-        >
-          <Layers className="h-3.5 w-3.5" />
-          <span>Item-Wise Summary</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('matrix')}
-          className={cn(
-            'flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer',
-            activeTab === 'matrix'
-              ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-2xs'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-          )}
-        >
-          <TableProperties className="h-3.5 w-3.5" />
-          <span>Party × Item Matrix</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('sheet')}
-          className={cn(
-            'flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer',
-            activeTab === 'sheet'
-              ? 'bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-2xs'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-          )}
-        >
-          <List className="h-3.5 w-3.5" />
-          <span>Detailed Sheet View</span>
-        </button>
+          >
+            {text}
+          </button>
+        ))}
       </div>
 
       {/* =========================================================================
           TAB CONTENT AREA
       ========================================================================= */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center text-zinc-400">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-          <p className="text-xs font-semibold">Loading statement records from Supabase...</p>
+        <div className="py-20 flex flex-col items-center justify-center text-slate-400">
+          <Loader2 className="h-8 w-8 animate-spin text-indigo-600 mb-3" />
+          <p className="text-[13px] font-semibold">Loading statement records from Supabase...</p>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <TrendingUp className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Records Found</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+        <div className="py-16 text-center rounded-md bg-white border border-slate-200">
+          <TrendingUp className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+          <h3 className="text-sm font-semibold text-slate-800">No Records Found</h3>
+          <p className="text-[13px] text-slate-500 mt-1">
             No transactions match the selected filters or date period.
           </p>
         </div>
@@ -868,11 +585,11 @@ export function RateDifferenceReport() {
               TAB 1: PARTY-WISE DRILL-DOWN (Default)
           =================================================================== */}
           {activeTab === 'party' && (
-            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
+                    <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold">
                       <th className="py-3 px-3 w-10 text-center">#</th>
                       <th className="py-3 px-4">Party Name</th>
                       <th className="py-3 px-3 text-right">Deals</th>
@@ -883,7 +600,7 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-4 text-center no-print">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <tbody className="divide-y divide-slate-100">
                     {partyGroups.map((group) => {
                       const isExpanded = !!expandedParties[group.partyId]
                       return (
@@ -891,43 +608,43 @@ export function RateDifferenceReport() {
                           {/* Master Party Row */}
                           <tr
                             onClick={() => togglePartyExpand(group.partyId)}
-                            className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 cursor-pointer transition-colors font-medium"
+                            className="hover:bg-slate-50 cursor-pointer transition-colors font-medium"
                           >
                             <td className="py-3.5 px-3 text-center">
                               <button
                                 type="button"
-                                className="p-1 rounded text-zinc-400 hover:text-zinc-700"
+                                className="p-1 rounded text-slate-400 hover:text-slate-700"
                               >
                                 {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4 text-blue-600" />
+                                  <ChevronDown className="h-4 w-4 text-indigo-600" />
                                 ) : (
                                   <ChevronRight className="h-4 w-4" />
                                 )}
                               </button>
                             </td>
-                            <td className="py-3.5 px-4 font-bold text-zinc-900 dark:text-zinc-100">
+                            <td className="py-3.5 px-4 font-semibold text-slate-900">
                               <div className="flex items-center gap-2">
                                 <span>{group.partyName}</span>
                                 {group.partyCode && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">
                                     {group.partyCode}
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="py-3.5 px-3 text-right font-mono text-zinc-600 dark:text-zinc-400">
+                            <td className="py-3.5 px-3 text-right font-mono text-slate-600">
                               {group.totalDeals}
                             </td>
-                            <td className="py-3.5 px-3 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                            <td className="py-3.5 px-3 text-right font-mono font-semibold text-slate-900">
                               {group.totalQty.toFixed(3)}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                            <td className="py-3.5 px-4 text-right font-mono font-semibold text-indigo-600">
                               ₹{group.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                            <td className="py-3.5 px-4 text-right font-mono text-green-600 font-semibold">
                               ₹{group.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono font-black">
+                            <td className="py-3.5 px-4 text-right font-mono font-semibold">
                               <span
                                 className={cn(
                                   group.netBalance > 0
@@ -946,7 +663,7 @@ export function RateDifferenceReport() {
                                 <button
                                   type="button"
                                   onClick={() => copyWhatsAppStatement(group)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 transition cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-green-50 text-green-700 hover:bg-green-100 transition cursor-pointer"
                                   title="Copy clean WhatsApp summary"
                                 >
                                   <Share2 className="h-3 w-3" />
@@ -958,12 +675,12 @@ export function RateDifferenceReport() {
 
                           {/* Inline Sub-Table Accordion */}
                           {isExpanded && (
-                            <tr className="bg-zinc-50/70 dark:bg-zinc-800/30">
+                            <tr className="bg-slate-50/70">
                               <td colSpan={8} className="p-3 pl-12 pr-4">
-                                <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-900 shadow-2xs">
+                                <div className="rounded-md border border-slate-200 overflow-hidden bg-white">
                                   <table className="w-full text-left text-[11px]">
                                     <thead>
-                                      <tr className="bg-zinc-100/70 dark:bg-zinc-800 text-zinc-500 font-bold uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-700">
+                                      <tr className="bg-slate-100/70 text-slate-500 font-semibold border-b border-slate-200">
                                         <th className="py-2 px-3">Date</th>
                                         <th className="py-2 px-3">Item / Scrap Grade</th>
                                         <th className="py-2 px-3">Lorry no.</th>
@@ -976,31 +693,31 @@ export function RateDifferenceReport() {
                                         <th className="py-2 px-3 text-center no-print">Action</th>
                                       </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                                    <tbody className="divide-y divide-slate-100">
                                       {group.rows.map((row) => (
                                         <tr
                                           key={row.bill_id}
-                                          className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition-colors"
+                                          className="hover:bg-slate-50/50 transition-colors"
                                         >
-                                          <td className="py-2 px-3 font-mono text-zinc-600 dark:text-zinc-400">
+                                          <td className="py-2 px-3 font-mono text-slate-600">
                                             {row.bill_date}
                                           </td>
-                                          <td className="py-2 px-3 font-semibold text-zinc-900 dark:text-zinc-100">
+                                          <td className="py-2 px-3 font-semibold text-slate-900">
                                             {row.item_name}
                                           </td>
-                                          <td className="py-2 px-3 font-mono text-zinc-500">
+                                          <td className="py-2 px-3 font-mono text-slate-500">
                                             {row.lorry_no || '-'}
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold">
+                                          <td className="py-2 px-3 text-right font-mono font-semibold">
                                             {row.qty.toFixed(3)}
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono text-zinc-600">
+                                          <td className="py-2 px-3 text-right font-mono text-slate-600">
                                             ₹{row.bill_rate.toFixed(2)}
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
                                             ₹{row.sauda_rate.toFixed(2)}
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold">
+                                          <td className="py-2 px-3 text-right font-mono font-semibold">
                                             <span
                                               className={cn(
                                                 'px-1.5 py-0.5 rounded text-[10px]',
@@ -1015,7 +732,7 @@ export function RateDifferenceReport() {
                                               {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' ⚠️'}
                                             </span>
                                           </td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                                          <td className="py-2 px-3 text-right font-mono font-semibold text-indigo-600">
                                             ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                           </td>
                                           <td className="py-2 px-3 text-center">
@@ -1037,12 +754,12 @@ export function RateDifferenceReport() {
                                               <button
                                                 type="button"
                                                 onClick={() => openPayModal(row)}
-                                                className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] transition cursor-pointer shadow-2xs"
+                                                className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] transition cursor-pointer"
                                               >
                                                 Pay / Settle
                                               </button>
                                             ) : (
-                                              <span className="text-emerald-600 font-bold text-[10px] flex items-center justify-center gap-1">
+                                              <span className="text-green-600 font-semibold text-[10px] flex items-center justify-center gap-1">
                                                 <CheckCircle2 className="h-3 w-3" /> Settled
                                               </span>
                                             )}
@@ -1061,19 +778,19 @@ export function RateDifferenceReport() {
                   </tbody>
                   {/* Sticky Grand Totals Row */}
                   <tfoot>
-                    <tr className="bg-zinc-100 dark:bg-zinc-800/80 font-black border-t-2 border-zinc-300 dark:border-zinc-700">
-                      <td colSpan={2} className="py-3 px-4 uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                    <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+                      <td colSpan={2} className="py-3 px-4 text-slate-900">
                         Grand Totals ({partyGroups.length} Parties)
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{filteredItems.length}</td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
-                      <td className="py-3 px-4 text-right font-mono text-blue-600 dark:text-blue-400">
+                      <td className="py-3 px-4 text-right font-mono text-indigo-600">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                      <td className="py-3 px-4 text-right font-mono text-green-600">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-rose-600 dark:text-rose-400">
+                      <td className="py-3 px-4 text-right font-mono text-red-600">
                         ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="no-print"></td>
@@ -1088,11 +805,11 @@ export function RateDifferenceReport() {
               TAB 2: ITEM-WISE SUMMARY
           =================================================================== */}
           {activeTab === 'item' && (
-            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
+                    <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold">
                       <th className="py-3 px-4">Item Name / Scrap Grade</th>
                       <th className="py-3 px-3 text-center">HSN Code</th>
                       <th className="py-3 px-3 text-right">Deals</th>
@@ -1103,31 +820,31 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-4 text-right">Total Diff Amount (₹)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <tbody className="divide-y divide-slate-100">
                     {itemSummaries.map((item) => (
                       <tr
                         key={item.itemName}
-                        className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
+                        className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-3 px-4 font-bold text-zinc-900 dark:text-zinc-100">
+                        <td className="py-3 px-4 font-semibold text-slate-900">
                           {item.itemName}
                         </td>
-                        <td className="py-3 px-3 text-center font-mono text-zinc-500">
+                        <td className="py-3 px-3 text-center font-mono text-slate-500">
                           {item.hsnCode}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono text-zinc-600 dark:text-zinc-400">
+                        <td className="py-3 px-3 text-right font-mono text-slate-600">
                           {item.totalDeals}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
                           {item.totalQty.toFixed(3)}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-zinc-600">
+                        <td className="py-3 px-4 text-right font-mono text-slate-600">
                           ₹{item.avgBillRate.toFixed(2)}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
                           ₹{item.weightedAvgSaudaRate.toFixed(2)}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold">
+                        <td className="py-3 px-4 text-right font-mono font-semibold">
                           <span
                             className={cn(
                               'px-2 py-0.5 rounded text-[11px]',
@@ -1139,15 +856,15 @@ export function RateDifferenceReport() {
                             ₹{item.weightedAvgDiff.toFixed(2)}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-black text-blue-600 dark:text-blue-400">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-600">
                           ₹{item.totalDiffAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-zinc-100 dark:bg-zinc-800/80 font-black border-t-2 border-zinc-300 dark:border-zinc-700">
-                      <td colSpan={2} className="py-3 px-4 uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                    <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+                      <td colSpan={2} className="py-3 px-4 text-slate-900">
                         Total Across All Items
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{filteredItems.length}</td>
@@ -1156,7 +873,7 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-4 text-right font-mono">
                         ₹{kpis.weightedAvgDiff.toFixed(2)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-blue-600 dark:text-blue-400">
+                      <td className="py-3 px-4 text-right font-mono text-indigo-600">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -1170,12 +887,12 @@ export function RateDifferenceReport() {
               TAB 3: PARTY × ITEM MATRIX (Pivot View)
           =================================================================== */}
           {activeTab === 'matrix' && (
-            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
-                      <th className="py-3 px-4 sticky left-0 bg-zinc-50 dark:bg-zinc-800 z-10 border-r border-zinc-200 dark:border-zinc-700">
+                    <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold">
+                      <th className="py-3 px-4 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
                         Party Name
                       </th>
                       {matrixData.distinctItems.map((item) => (
@@ -1183,18 +900,18 @@ export function RateDifferenceReport() {
                           {item}
                         </th>
                       ))}
-                      <th className="py-3 px-4 text-right font-black bg-blue-50/50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-300 border-l border-zinc-200 dark:border-zinc-700 min-w-[140px]">
+                      <th className="py-3 px-4 text-right font-semibold bg-indigo-50/50 text-indigo-700 border-l border-slate-200 min-w-[140px]">
                         Row Total Payable (₹)
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <tbody className="divide-y divide-slate-100">
                     {matrixData.rows.map((pRow) => (
                       <tr
                         key={pRow.partyName}
-                        className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
+                        className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-3 px-4 font-bold text-zinc-900 dark:text-zinc-100 sticky left-0 bg-white dark:bg-zinc-900 z-10 border-r border-zinc-200 dark:border-zinc-700">
+                        <td className="py-3 px-4 font-semibold text-slate-900 sticky left-0 bg-white z-10 border-r border-slate-200">
                           {pRow.partyName}
                         </td>
                         {matrixData.distinctItems.map((item) => {
@@ -1203,23 +920,23 @@ export function RateDifferenceReport() {
                             <td key={item} className="py-3 px-4 text-right font-mono">
                               {cell ? (
                                 <div>
-                                  <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                                  <span className="font-semibold text-slate-900">
                                     ₹{cell.payable.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                                   </span>
-                                  <div className="text-[10px] text-zinc-400 font-medium">
+                                  <div className="text-[10px] text-slate-400 font-medium">
                                     {cell.qty.toFixed(3)} MT
                                   </div>
                                 </div>
                               ) : (
-                                <span className="text-zinc-300 dark:text-zinc-700">-</span>
+                                <span className="text-slate-300">-</span>
                               )}
                             </td>
                           )
                         })}
-                        <td className="py-3 px-4 text-right font-mono font-black text-blue-600 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-950/10 border-l border-zinc-200 dark:border-zinc-700">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-600 bg-indigo-50/30 border-l border-slate-200">
                           <div>
                             <span>₹{pRow.rowTotalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                            <div className="text-[10px] text-blue-500 font-semibold">
+                            <div className="text-[10px] text-indigo-500 font-semibold">
                               {pRow.rowTotalQty.toFixed(3)} MT
                             </div>
                           </div>
@@ -1229,8 +946,8 @@ export function RateDifferenceReport() {
                   </tbody>
                   {/* Matrix Grand Column Totals Footer */}
                   <tfoot>
-                    <tr className="bg-zinc-100 dark:bg-zinc-800/80 font-black border-t-2 border-zinc-300 dark:border-zinc-700">
-                      <td className="py-3 px-4 uppercase tracking-wider text-zinc-900 dark:text-zinc-100 sticky left-0 bg-zinc-100 dark:bg-zinc-800 z-10 border-r border-zinc-200 dark:border-zinc-700">
+                    <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+                      <td className="py-3 px-4 text-slate-900 sticky left-0 bg-slate-100 z-10 border-r border-slate-200">
                         Column Totals
                       </td>
                       {matrixData.distinctItems.map((item) => {
@@ -1239,15 +956,15 @@ export function RateDifferenceReport() {
                           <td key={item} className="py-3 px-4 text-right font-mono">
                             <div>
                               <span>₹{col.payable.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                              <div className="text-[10px] text-zinc-500">{col.qty.toFixed(3)} MT</div>
+                              <div className="text-[10px] text-slate-500">{col.qty.toFixed(3)} MT</div>
                             </div>
                           </td>
                         )
                       })}
-                      <td className="py-3 px-4 text-right font-mono font-black text-blue-700 dark:text-blue-300 bg-blue-100/50 dark:bg-blue-950/40 border-l border-zinc-200 dark:border-zinc-700">
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-indigo-700 bg-indigo-100/50 border-l border-slate-200">
                         <div>
                           <span>₹{matrixData.grandPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                          <div className="text-[10px] text-blue-600 font-bold">
+                          <div className="text-[10px] text-indigo-600 font-semibold">
                             {matrixData.grandQty.toFixed(3)} MT
                           </div>
                         </div>
@@ -1263,14 +980,14 @@ export function RateDifferenceReport() {
               TAB 4: DETAILED SHEET VIEW (Excel Table)
           =================================================================== */}
           {activeTab === 'sheet' && (
-            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-md border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
+                    <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold">
                       <th
                         onClick={() => handleSort('bill_date')}
-                        className="py-3 px-3 cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center gap-1">
                           <span>Date</span>
@@ -1279,7 +996,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('party_name')}
-                        className="py-3 px-3 cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center gap-1">
                           <span>Party Name</span>
@@ -1288,7 +1005,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('item_name')}
-                        className="py-3 px-3 cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center gap-1">
                           <span>Item</span>
@@ -1297,7 +1014,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('qty')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Qty</span>
@@ -1306,7 +1023,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('bill_rate')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Invoice rate</span>
@@ -1315,7 +1032,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('sauda_rate')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Agreed rate</span>
@@ -1324,7 +1041,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('difference')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Difference</span>
@@ -1333,7 +1050,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('total_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Total Amount</span>
@@ -1342,7 +1059,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('paid_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Paid</span>
@@ -1351,7 +1068,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('balance_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-zinc-900"
+                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Balance</span>
@@ -1362,28 +1079,28 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-3 text-center no-print">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-medium">
+                  <tbody className="divide-y divide-slate-100 font-medium">
                     {sortedSheetRows.map((row) => (
                       <tr
                         key={row.bill_id}
-                        className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
+                        className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-2.5 px-3 font-mono text-zinc-500 whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
                           {row.bill_date}
                         </td>
-                        <td className="py-2.5 px-3 font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
                           {row.party_name}
                         </td>
-                        <td className="py-2.5 px-3 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                           {row.item_name}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold">
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold">
                           {row.qty.toFixed(3)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-zinc-600">
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-600">
                           ₹{row.bill_rate.toFixed(2)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
                           ₹{row.sauda_rate.toFixed(2)}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">
@@ -1401,13 +1118,13 @@ export function RateDifferenceReport() {
                             {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' ⚠️ High Diff'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-indigo-600">
                           ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-emerald-600 font-bold">
+                        <td className="py-2.5 px-3 text-right font-mono text-green-600 font-semibold">
                           ₹{row.paid_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-black text-rose-600 dark:text-rose-400">
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-red-600">
                           ₹{row.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1429,12 +1146,12 @@ export function RateDifferenceReport() {
                             <button
                               type="button"
                               onClick={() => openPayModal(row)}
-                              className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] transition cursor-pointer"
+                              className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px] transition cursor-pointer"
                             >
                               Pay
                             </button>
                           ) : (
-                            <span className="text-emerald-600 text-[10px] font-bold">Paid</span>
+                            <span className="text-green-600 text-[10px] font-semibold">Paid</span>
                           )}
                         </td>
                       </tr>
@@ -1442,19 +1159,19 @@ export function RateDifferenceReport() {
                   </tbody>
                   {/* Sticky Footer Totals */}
                   <tfoot>
-                    <tr className="bg-zinc-100 dark:bg-zinc-800/80 font-black border-t-2 border-zinc-300 dark:border-zinc-700">
-                      <td colSpan={3} className="py-3 px-3 uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                    <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+                      <td colSpan={3} className="py-3 px-3 text-slate-900">
                         Total ({sortedSheetRows.length} Deals)
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td colSpan={3}></td>
-                      <td className="py-3 px-3 text-right font-mono text-blue-600 dark:text-blue-400">
+                      <td className="py-3 px-3 text-right font-mono text-indigo-600">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                      <td className="py-3 px-3 text-right font-mono text-green-600">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-rose-600 dark:text-rose-400">
+                      <td className="py-3 px-3 text-right font-mono text-red-600">
                         ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td colSpan={2} className="no-print"></td>
@@ -1471,57 +1188,40 @@ export function RateDifferenceReport() {
           INLINE "RECORD PAYMENT / SETTLE" MODAL
       ========================================================================= */}
       {paymentModalRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="px-6 py-4.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-800/30">
-              <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                  <CreditCard className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                    Record Payment Settlement
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    Update settlement status in Supabase
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPaymentModalRow(null)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <X className="h-4 w-4" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white rounded-md border border-slate-200 max-w-md w-full overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+              <h3 className="text-lg font-semibold text-slate-900">Record payment</h3>
+              <button type="button" onClick={() => setPaymentModalRow(null)} aria-label="Close" className="rounded-md p-1 text-slate-600 hover:bg-slate-100 cursor-pointer">
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleConfirmPayment} className="p-6 space-y-4">
+            <form onSubmit={handleConfirmPayment} className="space-y-4 p-5">
               {/* Summary Banner */}
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-700/60 space-y-2 text-xs">
+              <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200/80 space-y-2 text-[13px]">
                 <div className="flex justify-between">
-                  <span className="text-zinc-500 font-medium">Party:</span>
-                  <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                  <span className="text-slate-500 font-medium">Supplier</span>
+                  <span className="font-semibold text-slate-900">
                     {paymentModalRow.party_name}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-500 font-medium">Item / Grade:</span>
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                  <span className="text-slate-500 font-medium">Grade</span>
+                  <span className="font-semibold text-slate-700">
                     {paymentModalRow.item_name} ({paymentModalRow.qty.toFixed(3)} MT)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-500 font-medium">Total Payable:</span>
-                  <span className="font-mono font-bold text-blue-600">
+                  <span className="text-slate-500 font-medium">To pay</span>
+                  <span className="font-mono font-semibold text-indigo-600">
                     ₹{paymentModalRow.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 border-t border-zinc-200 dark:border-zinc-700">
-                  <span className="text-zinc-500 font-bold">Outstanding Balance:</span>
-                  <span className="font-mono font-black text-rose-600">
+                <div className="flex justify-between pt-1 border-t border-slate-200">
+                  <span className="text-slate-500 font-semibold">Balance</span>
+                  <span className="font-mono font-semibold text-red-600">
                     ₹{paymentModalRow.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -1529,11 +1229,11 @@ export function RateDifferenceReport() {
 
               {/* Amount Paying Now */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
-                  Amount Paying Now (₹) <span className="text-rose-500">*</span>
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                  Amount paying now (₹)
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-zinc-400">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-slate-400">
                     ₹
                   </span>
                   <input
@@ -1543,20 +1243,20 @@ export function RateDifferenceReport() {
                     required
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full pl-8 pr-3.5 py-2.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-8 pr-3.5 py-2.5 text-sm rounded-md border border-slate-200 bg-white text-slate-900 font-semibold focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
                   />
                 </div>
               </div>
 
               {/* Payment Mode */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
-                  Payment Mode <span className="text-rose-500">*</span>
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                  Payment mode
                 </label>
                 <select
                   value={payMode}
                   onChange={(e) => setPayMode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-md border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
                 >
                   <option value="Bank Transfer / RTGS">Bank Transfer / RTGS</option>
                   <option value="Cheque">Cheque</option>
@@ -1566,32 +1266,32 @@ export function RateDifferenceReport() {
 
               {/* Reference / UTR No */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
-                  Reference / UTR / Cheque No.
+                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                  UTR or cheque no.
                 </label>
                 <input
                   type="text"
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
                   placeholder="e.g. UTR123456789 or Cheque #004521"
-                  className="w-full px-3.5 py-2 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2 text-[13px] rounded-md border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
                 />
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setPaymentModalRow(null)}
                   disabled={isSubmittingPay}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
+                  className="px-4 py-2 text-[13px] font-semibold rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingPay}
-                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 text-[13px] font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingPay ? (
                     <>
@@ -1599,7 +1299,7 @@ export function RateDifferenceReport() {
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Confirm Settlement</span>
+                    <span>Record payment</span>
                   )}
                 </button>
               </div>

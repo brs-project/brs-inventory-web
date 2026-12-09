@@ -1,19 +1,11 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import {
-  TrendingUp,
-  Download,
-  Search,
-  Layers,
-  Calendar,
-  RotateCw,
-  Loader2,
-  FileSpreadsheet,
-} from 'lucide-react'
-import { format, subDays, startOfWeek, startOfMonth } from 'date-fns'
+import { Loader2 } from 'lucide-react'
+import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import { exportToCSV } from '@lib/exportCSV'
-import { cn } from '@lib/utils'
+import { PageHeader } from '@components/ui/PageHeader'
+import { DateRangePicker } from '@components/ui/DateRangePicker'
 
 export interface SaudaReportItem {
   qualityGradeId: string | null
@@ -83,8 +75,8 @@ export function SaudaRateReport() {
       if (gradesRes.data) setGradesList(gradesRes.data)
     } catch (err: any) {
       console.error('Error fetching Sauda report data:', err)
-      toast.error('Could not load the agreed rate report', {
-        description: err.message || 'Check database connectivity',
+      toast.error('Could not load the report', {
+        description: err.message || 'Check your connection and try again.',
       })
     } finally {
       setLoading(false)
@@ -94,25 +86,6 @@ export function SaudaRateReport() {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  // Quick Date Range Presets
-  const applyDatePreset = (preset: 'today' | 'yesterday' | 'this_week' | 'this_month') => {
-    const today = new Date()
-    if (preset === 'today') {
-      setDateFrom(todayIST)
-      setDateTo(todayIST)
-    } else if (preset === 'yesterday') {
-      const y = format(subDays(today, 1), 'yyyy-MM-dd')
-      setDateFrom(y)
-      setDateTo(y)
-    } else if (preset === 'this_week') {
-      setDateFrom(format(startOfWeek(today, { weekStartsOn: 1 }), 'yyyy-MM-dd'))
-      setDateTo(todayIST)
-    } else if (preset === 'this_month') {
-      setDateFrom(startOfMonthIST)
-      setDateTo(todayIST)
-    }
-  }
 
   // Filtered individual deals
   const filteredDeals = useMemo(() => {
@@ -227,7 +200,7 @@ export function SaudaRateReport() {
   // Export to CSV
   const handleExportCSV = () => {
     if (aggregatedRows.length === 0) {
-      toast.warning('No data available to export')
+      toast.warning('Nothing to export for this range')
       return
     }
 
@@ -245,312 +218,108 @@ export function SaudaRateReport() {
     exportToCSV(exportData, `Sauda_Rate_Report_${dateFrom}_to_${dateTo}`)
   }
 
+  const lab = 'mb-1 block text-sm font-medium text-slate-700'
+  const inp =
+    'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30'
+  const money = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const th = 'px-3 py-2 text-sm font-medium text-slate-700'
+
   return (
-    <div className="space-y-6 max-w-full">
-      {/* =========================================================================
-          PAGE HEADER & ACTIONS
-      ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-semibold text-slate-900">
-                Agreed Rate Report
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Scrap grade turnover, weighted average deal rates, and commercial rate analytics
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 transition shadow-2xs cursor-pointer disabled:opacity-50"
-            title="Refresh database records"
-          >
-            <RotateCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-            <span>Refresh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-2xs transition cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </button>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 1: 4 TOP KPI SUMMARY CARDS
-      ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Total Deals */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total deals
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tight">
-              {kpis.totalDeals}
-            </span>
-            <span className="text-xs font-semibold text-zinc-400">Deals</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Executed sauda agreements
-          </p>
-        </div>
-
-        {/* KPI 2: Total Volume (MT) */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total Volume (MT)
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-zinc-900 dark:text-zinc-50 font-mono tracking-tight">
-              {kpis.totalVolume.toFixed(3)}
-            </span>
-            <span className="text-xs font-bold text-zinc-500">MT</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Total committed scrap tonnage
-          </p>
-        </div>
-
-        {/* KPI 3: Weighted Average Sauda Rate */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Average agreed rate
-          </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
-              ₹{kpis.weightedAvgSaudaRate.toFixed(2)}
-            </span>
-            <span className="text-xs font-bold text-zinc-500">/MT</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Turnover-weighted commercial rate
-          </p>
-        </div>
-
-        {/* KPI 4: Total agreed value Value */}
-        <div className="p-4.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-            Total Turnover Value
-          </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
-              ₹{kpis.totalTurnover.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
-            Total commercial sauda value
-          </p>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          ROW 2: FILTER TOOLBAR
-      ========================================================================= */}
-      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
-          {/* Scrap Grade Dropdown */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Layers className="h-3.5 w-3.5 text-zinc-400" />
-              <span>Scrap Grade</span>
-            </label>
-            <select
-              value={selectedGrade}
-              onChange={(e) => setSelectedGrade(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+    <div className="space-y-4">
+      <PageHeader
+        title="Agreed rate report"
+        subtitle="What each grade was bought for, by grade."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             >
-              <option value="all">All Scrap Grades ({gradesList.length})</option>
-              {gradesList.map((g) => (
-                <option key={g.id} value={g.name}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="h-9 cursor-pointer rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              Export CSV
+            </button>
+          </>
+        }
+      />
 
-          {/* Date From (max={todayIST}) */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-              <span>From Date</span>
-            </label>
-            <input
-              type="date"
-              max={todayIST}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-mono"
-            />
-          </div>
-
-          {/* Date To (max={todayIST}) */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-              <span>To Date (Max Today IST)</span>
-            </label>
-            <input
-              type="date"
-              max={todayIST}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-mono"
-            />
-          </div>
-
-          {/* Search Input */}
-          <div className="relative">
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1 flex items-center gap-1">
-              <Search className="h-3.5 w-3.5 text-zinc-400" />
-              <span>Search</span>
-            </label>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search grade or HSN..."
-              className="w-full px-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+      <div className="flex flex-wrap items-end gap-4">
+        <DateRangePicker value={{ from: dateFrom, to: dateTo }} onChange={(r) => { setDateFrom(r.from); setDateTo(r.to) }} />
+        <div className="w-56">
+          <label htmlFor="r-grade" className={lab}>Grade</label>
+          <select id="r-grade" value={selectedGrade} onChange={(e) => setSelectedGrade(e.target.value)} className={inp}>
+            <option value="all">All grades</option>
+            {gradesList.map((g) => (
+              <option key={g.id} value={g.name}>{g.name}</option>
+            ))}
+          </select>
         </div>
-
-        {/* Quick Date Presets */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-zinc-100 dark:border-zinc-800">
-          <span className="text-xs text-zinc-400 font-bold uppercase tracking-wider mr-1">
-            Quick Dates:
-          </span>
-          <button
-            type="button"
-            onClick={() => applyDatePreset('today')}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            onClick={() => applyDatePreset('yesterday')}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
-          >
-            Yesterday
-          </button>
-          <button
-            type="button"
-            onClick={() => applyDatePreset('this_week')}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
-          >
-            This Week
-          </button>
-          <button
-            type="button"
-            onClick={() => applyDatePreset('this_month')}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition cursor-pointer"
-          >
-            This Month
-          </button>
+        <div className="w-56">
+          <label htmlFor="r-search" className={lab}>Search</label>
+          <input id="r-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Grade or HSN" className={inp} />
         </div>
       </div>
 
-      {/* =========================================================================
-          ROW 3: DATA TABLE
-      ========================================================================= */}
+      <p className="text-sm tabular-nums text-slate-700">
+        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {money(kpis.weightedAvgSaudaRate)}/MT · total {money(kpis.totalTurnover)}
+      </p>
+
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center text-zinc-400">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-          <p className="text-xs font-semibold">Loading agreed rates...</p>
-        </div>
+        <p role="status" className="flex items-center gap-2 py-10 text-sm text-slate-600">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…
+        </p>
       ) : aggregatedRows.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <FileSpreadsheet className="h-10 w-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No deals found</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            No transactions match the selected filters or date range.
-          </p>
+        <div className="rounded-md border border-slate-200 bg-white py-12 text-center">
+          <p className="text-base font-semibold text-slate-900">No deals in this range</p>
+          <p className="mt-1 text-sm text-slate-600">Change the dates or clear the grade and search.</p>
         </div>
       ) : (
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
-                  <th className="py-3 px-4">Item / Scrap Grade Name</th>
-                  <th className="py-3 px-3 text-center">HSN Code</th>
-                  <th className="py-3 px-3 text-right">Total Deals</th>
-                  <th className="py-3 px-4 text-right">Total Volume (MT)</th>
-                  <th className="py-3 px-4 text-right">Lowest agreed rate (₹)</th>
-                  <th className="py-3 px-4 text-right">Highest agreed rate (₹)</th>
-                  <th className="py-3 px-4 text-right">Weighted Avg Rate (₹)</th>
-                  <th className="py-3 px-4 text-right">Total Turnover Value (₹)</th>
+        <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
+          <table className="w-full border-collapse text-sm tabular-nums">
+            <thead>
+              <tr className="border-b border-slate-200 text-left">
+                <th className={th}>Grade</th>
+                <th className={th}>HSN</th>
+                <th className={`${th} text-right`}>Deals</th>
+                <th className={`${th} text-right`}>Weight (MT)</th>
+                <th className={`${th} text-right`}>Lowest (₹/MT)</th>
+                <th className={`${th} text-right`}>Highest (₹/MT)</th>
+                <th className={`${th} text-right`}>Average (₹/MT)</th>
+                <th className={`${th} text-right`}>Value (₹)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {aggregatedRows.map((row) => (
+                <tr key={row.scrapGradeName} className="hover:bg-slate-50">
+                  <td className="px-3 py-2 text-slate-900">{row.scrapGradeName}</td>
+                  <td className="px-3 py-2 font-id text-slate-700">{row.hsnCode}</td>
+                  <td className="px-3 py-2 text-right">{row.totalDeals}</td>
+                  <td className="px-3 py-2 text-right">{row.totalVolumeMt.toFixed(3)}</td>
+                  <td className="px-3 py-2 text-right">{row.minSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td className="px-3 py-2 text-right">{row.maxSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td className="px-3 py-2 text-right">{row.weightedAvgSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td className="px-3 py-2 text-right">{row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {aggregatedRows.map((row) => (
-                  <tr
-                    key={row.scrapGradeName}
-                    className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
-                  >
-                    <td className="py-3.5 px-4 font-bold text-zinc-900 dark:text-zinc-100">
-                      {row.scrapGradeName}
-                    </td>
-                    <td className="py-3.5 px-3 text-center font-mono text-zinc-500">
-                      {row.hsnCode}
-                    </td>
-                    <td className="py-3.5 px-3 text-right font-mono text-zinc-600 dark:text-zinc-400">
-                      {row.totalDeals}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-zinc-900 dark:text-zinc-100">
-                      {row.totalVolumeMt.toFixed(3)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-zinc-600">
-                      ₹{row.minSaudaRate.toFixed(2)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-zinc-600">
-                      ₹{row.maxSaudaRate.toFixed(2)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
-                      ₹{row.weightedAvgSaudaRate.toFixed(2)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
-                      ₹{row.totalTurnoverValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {/* Sticky Grand Totals Footer Row */}
-              <tfoot>
-                <tr className="bg-zinc-100 dark:bg-zinc-800/80 font-black border-t-2 border-zinc-300 dark:border-zinc-700">
-                  <td colSpan={2} className="py-3.5 px-4 uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
-                    Grand Totals ({aggregatedRows.length} Grades)
-                  </td>
-                  <td className="py-3.5 px-3 text-right font-mono">{kpis.totalDeals}</td>
-                  <td className="py-3.5 px-4 text-right font-mono text-zinc-900 dark:text-zinc-100">
-                    {kpis.totalVolume.toFixed(3)}
-                  </td>
-                  <td colSpan={2}></td>
-                  <td className="py-3.5 px-4 text-right font-mono text-blue-600 dark:text-blue-400">
-                    ₹{kpis.weightedAvgSaudaRate.toFixed(2)}
-                  </td>
-                  <td className="py-3.5 px-4 text-right font-mono text-emerald-600 dark:text-emerald-400">
-                    ₹{kpis.totalTurnover.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
+                <td colSpan={2} className="px-3 py-2">Total ({aggregatedRows.length} grades)</td>
+                <td className="px-3 py-2 text-right">{kpis.totalDeals}</td>
+                <td className="px-3 py-2 text-right">{kpis.totalVolume.toFixed(3)}</td>
+                <td colSpan={2}></td>
+                <td className="px-3 py-2 text-right">{kpis.weightedAvgSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                <td className="px-3 py-2 text-right">{kpis.totalTurnover.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       )}
     </div>

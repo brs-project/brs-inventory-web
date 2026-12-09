@@ -43,3 +43,13 @@ Role used for the final sweep: operator (403 screens confirmed for Billing, Repo
 12. The old slip printed a company address, GSTIN and scale ID that looked like placeholders. I removed them. What should the letterhead say?
 13. Reports and Settings are kept as small Setup links, though the spec lists four sidebar items. Keep?
 14. Merge View Transactions into the Operations hub? Both exist today.
+
+## Update: remaining screens and your answers
+
+Done: Forgot password, My profile, Settings, Agreed rate report, Rate difference report, and a shared date-range picker (`src/components/ui/DateRangePicker.tsx`, India time, no future dates) used by both reports.
+
+Decisions applied: slip header "BRS Metals Enterprise, Jalna, Maharashtra"; new party codes read `C-n` (existing codes unchanged; the next number is the highest existing number plus 1); the inward Agreed rate field is typed in ₹/kg and stored as before (₹/MT).
+
+Not checked in the browser yet: Settings, both reports, and the date-range picker (all need an admin or accountant sign-in).
+
+Open: the Agreed rate report still shows ₹/MT because the data view is not confirmed to be per kg. The "High rate difference" setting is saved but nothing in the app reads it yet.
