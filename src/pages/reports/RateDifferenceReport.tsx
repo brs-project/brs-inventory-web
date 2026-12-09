@@ -773,7 +773,7 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-red-600">
+                      <td className={cn('py-3 px-4 text-right font-mono', kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900')}>
                         ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="no-print"></td>
@@ -1006,7 +1006,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('bill_rate')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Invoice rate</span>
@@ -1015,7 +1015,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('sauda_rate')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Agreed rate</span>
@@ -1024,7 +1024,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('difference')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Difference</span>
@@ -1033,7 +1033,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('total_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Total Amount</span>
@@ -1042,7 +1042,7 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('paid_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Paid</span>
@@ -1051,15 +1051,15 @@ export function RateDifferenceReport() {
                       </th>
                       <th
                         onClick={() => handleSort('balance_amount')}
-                        className="py-3 px-3 text-right cursor-pointer select-none hover:text-slate-900"
+                        className="py-3 px-2 text-right cursor-pointer select-none hover:text-slate-900"
                       >
                         <div className="flex items-center justify-end gap-1">
                           <span>Balance</span>
                           <ArrowUpDown className="h-3 w-3" />
                         </div>
                       </th>
-                      <th className="py-3 px-3 text-center">Status</th>
-                      <th className="py-3 px-3 text-center no-print">Action</th>
+                      <th className="py-3 px-2 text-center">Status</th>
+                      <th className="py-3 px-2 text-center no-print">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
@@ -1068,43 +1068,43 @@ export function RateDifferenceReport() {
                         key={row.bill_id}
                         className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
+                        <td className="py-2.5 px-2 font-mono text-slate-500 whitespace-nowrap">
                           {row.bill_date}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                        <td className="py-2.5 px-2 font-semibold text-slate-900 whitespace-nowrap">
                           {row.party_name}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
+                        <td className="py-2.5 px-2 text-slate-700 whitespace-nowrap">
                           {row.item_name}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold">
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold">
                           {row.qty.toFixed(3)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-600">
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-600">
                           ₹{row.bill_rate.toFixed(2)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-900">
                           ₹{row.sauda_rate.toFixed(2)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">
+                        <td className="py-2.5 px-2 text-right font-mono">
                           <span className={row.is_high_diff || Math.abs(row.difference) >= 1000 ? 'text-red-700' : 'text-slate-900'}>
                             {row.difference >= 0 ? '+' : '−'}₹{Math.abs(row.difference).toFixed(2)}
                             {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' (high)'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-900">
                           ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-900 font-semibold">
+                        <td className="py-2.5 px-2 text-right font-mono text-slate-900 font-semibold">
                           ₹{row.paid_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-red-600">
+                        <td className={cn('py-2.5 px-2 text-right font-mono font-semibold', row.balance_amount > 0 ? 'text-red-700' : 'text-slate-900')}>
                           ₹{row.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className="py-2.5 px-3 text-center">
+                        <td className="py-2.5 px-2 text-center">
                           <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
                         </td>
-                        <td className="py-2.5 px-3 text-center no-print">
+                        <td className="py-2.5 px-2 text-center no-print">
                           {row.payment_status !== 'paid' ? (
                             <button
                               type="button"
@@ -1123,18 +1123,18 @@ export function RateDifferenceReport() {
                   {/* Sticky Footer Totals */}
                   <tfoot>
                     <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
-                      <td colSpan={3} className="py-3 px-3 text-slate-900">
+                      <td colSpan={3} className="py-3 px-2 text-slate-900">
                         Total ({sortedSheetRows.length} Deals)
                       </td>
-                      <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
+                      <td className="py-3 px-2 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td colSpan={3}></td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-900">
+                      <td className="py-3 px-2 text-right font-mono text-slate-900">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-900">
+                      <td className="py-3 px-2 text-right font-mono text-slate-900">
                         ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-red-600">
+                      <td className={cn('py-3 px-2 text-right font-mono', kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900')}>
                         ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td colSpan={2} className="no-print"></td>
