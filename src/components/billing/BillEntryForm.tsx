@@ -25,22 +25,22 @@ const billFormSchema = z.object({
     message: 'Future dates are not allowed. Please select today or a past date.',
   }),
   bill_number: z.string().optional(),
-  party_code: z.string().min(1, 'Party code is required'),
-  party_id: z.string().min(1, 'Please select a valid party'),
-  quality_id: z.string().min(1, 'Quality is required'),
-  lorry_number: z.string().min(1, 'Lorry number is required'),
+  party_code: z.string().min(1, 'Choose a supplier'),
+  party_id: z.string().min(1, 'Choose a supplier'),
+  quality_id: z.string().min(1, 'Choose a grade'),
+  lorry_number: z.string().min(1, 'Enter the lorry no.'),
   quantity_mt: z
-    .number()
-    .positive('Quantity must be greater than 0')
-    .max(100, 'Quantity cannot exceed 100 MT'),
+    .number({ error: 'Enter the weight in MT' })
+    .positive('Weight must be more than 0')
+    .max(100, 'Weight cannot be more than 100 MT'),
   bill_rate: z
-    .number()
-    .nonnegative('Bill rate cannot be negative')
-    .max(1000, 'Invalid rate amount'),
+    .number({ error: 'Enter the invoice rate' })
+    .nonnegative('Rate cannot be negative')
+    .max(1000, 'Rate looks too high. Check it is per kg.'),
   actual_rate: z
-    .number()
-    .nonnegative('Actual rate cannot be negative')
-    .max(1000, 'Invalid rate amount'),
+    .number({ error: 'Enter the agreed rate' })
+    .nonnegative('Rate cannot be negative')
+    .max(1000, 'Rate looks too high. Check it is per kg.'),
   payment_status: z.enum(['pending', 'paid', 'partial', 'na']),
   rtgs_reference: z.string().optional(),
   remarks: z.string().max(300, 'Remarks cannot exceed 300 characters').optional(),
@@ -298,6 +298,8 @@ export function BillEntryForm({
 
   // Automatically update payment status when exact billing is detected
   useEffect(() => {
+    const entered = numQty > 0 && numBillRate > 0 && numActualRate > 0
+    if (!entered) return
     if (calculation.billing_type === 'exact' && watchedPaymentStatus !== 'na') {
       setValue('payment_status', 'na', { shouldDirty: true })
     } else if (
@@ -306,7 +308,7 @@ export function BillEntryForm({
     ) {
       setValue('payment_status', 'pending', { shouldDirty: true })
     }
-  }, [calculation.billing_type, watchedPaymentStatus, setValue])
+  }, [calculation.billing_type, watchedPaymentStatus, setValue, numQty, numBillRate, numActualRate])
 
   // Quality & Vehicle Options
   const qualityOptions = useMemo<SearchableSelectOption[]>(
@@ -466,7 +468,6 @@ export function BillEntryForm({
               )}
             />
             {matchedParty?.gstin && <p className="mt-1 text-sm text-slate-600">GSTIN <span className="font-id">{matchedParty.gstin}</span></p>}
-            {err(errors.party_code?.message)}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -577,10 +578,10 @@ export function BillEntryForm({
               <select
                 id={`${formId}-status`}
                 {...register('payment_status')}
-                disabled={calculation.billing_type === 'exact'}
+                disabled={hasNumbers && calculation.billing_type === 'exact'}
                 className={cn(inp(), 'cursor-pointer')}
               >
-                {calculation.billing_type === 'exact' ? (
+                {hasNumbers && calculation.billing_type === 'exact' ? (
                   <option value="na">Nothing to pay</option>
                 ) : (
                   <>
@@ -646,7 +647,7 @@ export function BillEntryForm({
           {hasNumbers ? (
             <>
               <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
-                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{IN2(numQty).replace(/\.(\d)\d$/, '.$1')} MT × 1,000 = {IN2(calculation.quantity_kg).replace('.00', '')} kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(calculation.quantity_kg).replace('.00', '')} kg</dd></div>
                 <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Agreed rate</dt><dd>₹{IN2(numActualRate)}/kg</dd></div>
                 <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
                 <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Difference</dt><dd>{calculation.billing_type === 'over' ? '−' : ''}₹{IN2(diff)}/kg</dd></div>

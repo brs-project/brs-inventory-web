@@ -15,7 +15,7 @@ Role used for the final sweep: operator (403 screens confirmed for Billing, Repo
 | Add dispatch | /dispatch/add | operator, manager, admin | done |
 | Dispatch entries | /dispatch/list | all | done |
 | Bills list + drawer | /billing/list | accountant, admin | done |
-| Add / edit bill entry (full page form) | /billing/add, /billing/edit/:id | accountant, admin | NOT restyled; still the old form |
+| Add / edit bill entry | /billing/add, /billing/edit/:id | accountant, admin | done (add checked; edit page not opened) |
 | Mark settled dialog | in Bills | accountant, admin | done |
 | Users | /settings/users | admin | done |
 | Profile | /profile | all | H1 visible; body not restyled |

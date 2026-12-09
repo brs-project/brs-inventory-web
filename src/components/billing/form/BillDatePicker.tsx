@@ -12,7 +12,6 @@ import {
   isToday,
 } from 'date-fns'
 import {
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   X,
@@ -31,7 +30,7 @@ export interface BillDatePickerProps {
 }
 
 export function BillDatePicker({
-  label = 'DATE',
+  label = 'Date',
   required = true,
   value,
   onChange,
@@ -101,11 +100,11 @@ export function BillDatePicker({
   }
 
   return (
-    <div ref={ref} className={cn('space-y-1.5 relative select-none', className)}>
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+    <div ref={ref} className={cn('relative select-none', className)}>
+      <div className="mb-1 flex items-center justify-between">
+        <label className="text-sm font-medium text-slate-700">
           {label}
-          {required && <span className="text-red-500 ml-0.5">*</span>}
+          {required && <span className="text-red-600 ml-0.5">*</span>}
         </label>
         {helperText && (
           <span className="text-xs text-slate-400 italic">{helperText}</span>
@@ -123,24 +122,20 @@ export function BillDatePicker({
             setOpen(!open)
           }}
           className={cn(
-            'w-full h-10 px-3 border rounded-lg flex items-center justify-between transition-colors bg-white cursor-pointer focus:outline-none text-sm',
+            'w-full h-10 px-3 border rounded-md flex items-center justify-between bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 text-sm',
             error
-              ? 'border-red-300 ring-2 ring-red-500/10'
+              ? 'border-red-600'
               : open
-              ? 'border-amber-400 ring-2 ring-amber-500/20'
-              : 'border-slate-300 hover:border-amber-300'
+              ? 'border-indigo-600'
+              : 'border-slate-300'
           )}
         >
           <div className="flex items-center gap-2.5 truncate">
-            <CalendarDays className="h-4 w-4 text-slate-400 shrink-0" />
-            <span className="font-semibold text-slate-900 truncate">
+            
+            <span className="text-slate-900 truncate">
               {formattedDisplay}
             </span>
           </div>
-
-          <span className="text-xs text-slate-400 font-mono">
-            {format(dateValue, 'dd/MM/yyyy')}
-          </span>
         </button>
 
         {/* Quick Date Chips below */}
@@ -151,8 +146,8 @@ export function BillDatePicker({
             className={cn(
               'text-xs font-medium px-2 py-0.5 rounded cursor-pointer transition-colors',
               isSameDay(dateValue, new Date())
-                ? 'bg-amber-100 text-amber-800 font-semibold'
-                : 'text-amber-600 hover:underline'
+                ? 'text-indigo-700 font-semibold'
+                : 'text-slate-600 hover:underline'
             )}
           >
             Today
@@ -164,8 +159,8 @@ export function BillDatePicker({
             className={cn(
               'text-xs font-medium px-2 py-0.5 rounded cursor-pointer transition-colors',
               isSameDay(dateValue, subDays(new Date(), 1))
-                ? 'bg-amber-100 text-amber-800 font-semibold'
-                : 'text-amber-600 hover:underline'
+                ? 'text-indigo-700 font-semibold'
+                : 'text-slate-600 hover:underline'
             )}
           >
             Yesterday
@@ -174,7 +169,7 @@ export function BillDatePicker({
 
         {/* Popover Calendar */}
         {open && (
-          <div className="absolute left-0 top-full mt-1.5 z-50 bg-white rounded-xl shadow-xl border border-slate-200 p-3 w-68 animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute left-0 top-full mt-1.5 z-50 bg-white rounded-md shadow-lg border border-slate-200 p-3 w-68 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-800">
                 {format(currentMonth, 'MMMM yyyy')}
@@ -236,9 +231,9 @@ export function BillDatePicker({
                         : !isCurrMonth
                         ? 'text-slate-300 hover:bg-slate-100 cursor-pointer'
                         : isSelected
-                        ? 'bg-amber-600 text-white font-bold shadow-2xs cursor-pointer'
+                        ? 'bg-indigo-600 text-white font-bold shadow-2xs cursor-pointer'
                         : isCurrentDay
-                        ? 'bg-amber-50 text-amber-700 font-bold border border-amber-200 cursor-pointer'
+                        ? 'bg-amber-50 text-indigo-700 font-bold border border-indigo-700 cursor-pointer'
                         : 'text-slate-700 hover:bg-slate-100 cursor-pointer'
                     )}
                   >
@@ -252,7 +247,7 @@ export function BillDatePicker({
               <button
                 type="button"
                 onClick={() => handleSelectDate(new Date())}
-                className="text-xs font-semibold text-amber-600 hover:underline cursor-pointer"
+                className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
               >
                 Today
               </button>
