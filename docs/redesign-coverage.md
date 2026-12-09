@@ -53,3 +53,11 @@ Decisions applied: slip header "BRS Metals Enterprise, Jalna, Maharashtra"; new 
 Not checked in the browser yet: Settings, both reports, and the date-range picker (all need an admin or accountant sign-in).
 
 Open: the Agreed rate report still shows ₹/MT because the data view is not confirmed to be per kg. The "High rate difference" setting is saved but nothing in the app reads it yet.
+
+## Update: Paid status and report totals
+
+Cause: saving a bill as Paid (form, edit, or Mark settled) never wrote `amount_paid`, so reports showed Paid with 0 paid. Fixed in `billingService.ts`: Paid now records the full amount (MT x 1,000 x rate difference) and the settle time.
+
+The database view `view_rate_difference_details` computes total as MT x rate difference, 1,000 times too low next to `bill_settlements.rtgs_amount`. Both reports now work the amount out in the app as MT x 1,000 x difference, and rates read in rupees per kg. The view itself is unchanged.
+
+Existing rows that are Paid with nothing recorded need a one-off update, run by the owner (see the chat).

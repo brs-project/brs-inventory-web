@@ -134,7 +134,7 @@ export function RateDifferenceReport() {
     })
 
     const netBalance = totalPayable - totalPaid
-    const weightedAvgDiff = totalQty > 0 ? totalPayable / totalQty : 0
+    const weightedAvgDiff = totalQty > 0 ? totalPayable / (totalQty * 1000) : 0
 
     return {
       totalQty,
@@ -233,7 +233,7 @@ export function RateDifferenceReport() {
         ...entry,
         avgBillRate: entry.totalQty > 0 ? entry.sumBillAmount / entry.totalQty : 0,
         weightedAvgSaudaRate: entry.totalQty > 0 ? entry.sumSaudaAmount / entry.totalQty : 0,
-        weightedAvgDiff: entry.totalQty > 0 ? entry.totalDiffAmount / entry.totalQty : 0,
+        weightedAvgDiff: entry.totalQty > 0 ? entry.totalDiffAmount / (entry.totalQty * 1000) : 0,
       }))
       .sort((a, b) => b.totalDiffAmount - a.totalDiffAmount)
   }, [filteredItems])
@@ -799,7 +799,7 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-4 text-right">Total Qty (MT)</th>
                       <th className="py-3 px-4 text-right">Avg Invoice rate (₹)</th>
                       <th className="py-3 px-4 text-right">Wtd Avg Agreed rate (₹)</th>
-                      <th className="py-3 px-4 text-right">Wtd Avg Diff (₹/MT)</th>
+                      <th className="py-3 px-4 text-right">Wtd Avg Diff (₹/kg)</th>
                       <th className="py-3 px-4 text-right">Total Diff Amount (₹)</th>
                     </tr>
                   </thead>

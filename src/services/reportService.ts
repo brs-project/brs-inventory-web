@@ -84,12 +84,14 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
     bill_rate: Number(row.bill_rate || 0),
     sauda_rate: Number(row.sauda_rate || 0),
     difference: Number(row.difference ?? (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0))),
-    total_amount: Number(row.total_amount ?? (Number(row.qty || 0) * (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)))),
+    // Rates are rupees per kg and weight is in MT, so the amount is MT x 1,000 x difference.
+    // The database view leaves out the x 1,000, so work it out here from the same inputs.
+    total_amount: Math.round(Number(row.qty || 0) * 1000 * (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) * 100) / 100,
     paid_amount: Number(row.paid_amount || 0),
-    balance_amount: Number(
-      row.balance_amount ??
-        (Number(row.total_amount || 0) - Number(row.paid_amount || 0))
-    ),
+    balance_amount:
+      Math.round(
+        (Number(row.qty || 0) * 1000 * (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) - Number(row.paid_amount || 0)) * 100
+      ) / 100,
     is_high_diff:
       row.is_high_diff ??
       Math.abs(Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) >= 1000,

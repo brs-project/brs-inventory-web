@@ -67,7 +67,7 @@ export function SaudaRateReport() {
           hsnCode: row.hsn_code || '7204',
           qty,
           saudaRate,
-          turnoverValue: qty * saudaRate,
+          turnoverValue: qty * 1000 * saudaRate,
         }
       })
 
@@ -158,7 +158,7 @@ export function SaudaRateReport() {
         const minSaudaRate = item.rates.length > 0 ? Math.min(...item.rates) : 0
         const maxSaudaRate = item.rates.length > 0 ? Math.max(...item.rates) : 0
         const weightedAvgSaudaRate =
-          item.totalVolumeMt > 0 ? item.totalTurnoverValue / item.totalVolumeMt : 0
+          item.totalVolumeMt > 0 ? item.totalTurnoverValue / (item.totalVolumeMt * 1000) : 0
 
         return {
           qualityGradeId: item.qualityGradeId,
@@ -187,7 +187,7 @@ export function SaudaRateReport() {
       totalTurnover += r.totalTurnoverValue
     })
 
-    const weightedAvgSaudaRate = totalVolume > 0 ? totalTurnover / totalVolume : 0
+    const weightedAvgSaudaRate = totalVolume > 0 ? totalTurnover / (totalVolume * 1000) : 0
 
     return {
       totalDeals,
@@ -209,9 +209,9 @@ export function SaudaRateReport() {
       'HSN Code': r.hsnCode,
       'Total Deals': r.totalDeals,
       'Total Volume (MT)': r.totalVolumeMt.toFixed(3),
-      'Lowest agreed rate (INR/MT)': r.minSaudaRate.toFixed(2),
-      'Highest agreed rate (INR/MT)': r.maxSaudaRate.toFixed(2),
-      'Average agreed rate (INR/MT)': r.weightedAvgSaudaRate.toFixed(2),
+      'Lowest agreed rate (INR/kg)': r.minSaudaRate.toFixed(2),
+      'Highest agreed rate (INR/kg)': r.maxSaudaRate.toFixed(2),
+      'Average agreed rate (INR/kg)': r.weightedAvgSaudaRate.toFixed(2),
       'Total Turnover Value (INR)': r.totalTurnoverValue.toFixed(2),
     }))
 
@@ -268,7 +268,7 @@ export function SaudaRateReport() {
       </div>
 
       <p className="text-sm tabular-nums text-slate-700">
-        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {money(kpis.weightedAvgSaudaRate)}/MT · total {money(kpis.totalTurnover)}
+        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {money(kpis.weightedAvgSaudaRate)}/kg · total {money(kpis.totalTurnover)}
       </p>
 
       {loading ? (
@@ -289,9 +289,9 @@ export function SaudaRateReport() {
                 <th className={th}>HSN</th>
                 <th className={`${th} text-right`}>Deals</th>
                 <th className={`${th} text-right`}>Weight (MT)</th>
-                <th className={`${th} text-right`}>Lowest (₹/MT)</th>
-                <th className={`${th} text-right`}>Highest (₹/MT)</th>
-                <th className={`${th} text-right`}>Average (₹/MT)</th>
+                <th className={`${th} text-right`}>Lowest (₹/kg)</th>
+                <th className={`${th} text-right`}>Highest (₹/kg)</th>
+                <th className={`${th} text-right`}>Average (₹/kg)</th>
                 <th className={`${th} text-right`}>Value (₹)</th>
               </tr>
             </thead>

@@ -140,6 +140,15 @@ export async function fetchBillSettlements(): Promise<BillEntry[]> {
   return ((data as unknown as BillSettlementRow[]) || []).map(mapRowToBillEntry);
 }
 
+/**
+ * What a bill that is marked paid has paid: the whole amount, quantity (MT) x 1,000 x the rate
+ * difference. Before this, "paid" was saved with no amount, so reports showed Paid with 0 paid.
+ */
+function paidInFull(quantityMt: number, actualRate: number, billRate: number) {
+  const amount = Math.abs(Math.round(quantityMt * 1000 * (actualRate - billRate) * 100) / 100);
+  return { amount_paid: amount, settled_at: new Date().toISOString() };
+}
+
 /** Insert a live bill settlement into Supabase */
 export async function createBillSettlement(formData: CreateBillSettlementInput): Promise<BillEntry> {
   let party_id = (formData.partyId || formData.party_id || '').trim();
@@ -207,6 +216,7 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
   if (bank_utr) insertPayload.bank_utr = bank_utr;
   if (payment_mode) insertPayload.payment_mode = payment_mode;
   if (notes) insertPayload.notes = notes;
+  if (payment_status === 'paid') Object.assign(insertPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
   let resultData: any = null;
 
@@ -255,6 +265,7 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
       };
       if (bank_utr) fallbackPayload.bank_utr = bank_utr;
       if (payment_mode) fallbackPayload.payment_mode = payment_mode;
+      if (payment_status === 'paid') Object.assign(fallbackPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
       const { data: fbData, error: fbErr } = await supabase
         .from('bill_settlements')
@@ -316,6 +327,24 @@ export async function updateBillSettlement(
     updateData.notes = formData.notes ?? formData.remarks;
   }
 
+  if (updateData.payment_status === 'paid') {
+    // Use the saved numbers for anything the form did not send.
+    const { data: current } = await supabase
+      .from('bill_settlements')
+      .select('quantity_mt, actual_rate, bill_rate, amount_paid')
+      .eq('id', id)
+      .single();
+    const c = (current ?? {}) as { quantity_mt?: number; actual_rate?: number; bill_rate?: number };
+    Object.assign(
+      updateData,
+      paidInFull(
+        Number(updateData.quantity_mt ?? c.quantity_mt ?? 0),
+        Number(updateData.actual_rate ?? c.actual_rate ?? 0),
+        Number(updateData.bill_rate ?? c.bill_rate ?? 0)
+      )
+    );
+  }
+
   const { data, error } = await supabase
     .from('bill_settlements')
     .update(updateData as any)
@@ -331,14 +360,24 @@ export async function updateBillSettlement(
   return mapRowToBillEntry(data as unknown as BillSettlementRow);
 }
 
-/** Settle a bill with bank UTR and set status to paid */
+/** Settle a bill with bank UTR: marks it paid and records the full amount as paid */
 export async function settleBillPayment(id: string, utrNumber: string): Promise<BillEntry> {
+  const { data: current, error: readErr } = await supabase
+    .from('bill_settlements')
+    .select('quantity_mt, actual_rate, bill_rate')
+    .eq('id', id)
+    .single();
+  if (readErr) {
+    console.error('Error reading bill before settling:', readErr);
+    throw readErr;
+  }
+
   const { data, error } = await supabase
     .from('bill_settlements')
     .update({
       payment_status: 'paid',
-      settled_at: new Date().toISOString(),
       bank_utr: utrNumber || null,
+      ...paidInFull(Number(current.quantity_mt), Number(current.actual_rate), Number(current.bill_rate)),
     })
     .eq('id', id)
     .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
