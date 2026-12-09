@@ -1,4 +1,5 @@
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
+import { StatusText } from '@components/ui/StatusDot'
 import { useState, useMemo } from 'react'
 import {
   Eye,
@@ -180,13 +181,11 @@ export function BillTable({
     if (billingType === 'exact') return <span className="text-sm text-gray-400">—</span>
     const settled = status === 'paid'
     const partial = status === 'partial'
-    const dot = settled ? 'bg-emerald-500' : partial ? 'bg-violet-500' : 'bg-amber-500'
-    const word = settled ? 'Settled' : partial ? 'Partial' : 'Pending'
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-700">
-        <span className={`h-2 w-2 rounded-full ${dot}`} />
-        {word}
-      </span>
+      <StatusText
+        label={settled ? 'Settled' : partial ? 'Partial' : 'Pending'}
+        tone={settled ? 'success' : 'warning'}
+      />
     )
   }
 

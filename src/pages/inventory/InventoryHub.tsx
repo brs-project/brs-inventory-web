@@ -11,6 +11,7 @@ import { supabase } from '@/services/supabaseClient'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
 import { PageHeader } from '@components/ui/PageHeader'
+import { StatusText } from '@components/ui/StatusDot'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
@@ -44,13 +45,8 @@ function formatDDMMM(dateStr: string | null | undefined): string {
 
 /** Status as a coloured dot plus one plain word. */
 function StatusDot({ tone, word }: { tone: 'green' | 'amber' | 'blue' | 'grey'; word: string }) {
-  const dot = { green: 'bg-emerald-500', amber: 'bg-amber-500', blue: 'bg-sky-500', grey: 'bg-slate-400' }[tone]
-  return (
-    <span className="inline-flex items-center gap-1.5 text-sm text-slate-700">
-      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
-      {word}
-    </span>
-  )
+  const map = { green: 'success', amber: 'warning', blue: 'neutral', grey: 'neutral' } as const
+  return <StatusText label={word} tone={map[tone]} />
 }
 
 export function InventoryHub() {
@@ -812,7 +808,7 @@ export function InventoryHub() {
                           {isPending ? (
                             <StatusDot tone="amber" word="Pending" />
                           ) : item.payment_status === 'partial' ? (
-                            <StatusDot tone="blue" word="Partial" />
+                            <StatusDot tone="amber" word="Partial" />
                           ) : item.payment_status === 'paid' ? (
                             <StatusDot tone="green" word="Settled" />
                           ) : (

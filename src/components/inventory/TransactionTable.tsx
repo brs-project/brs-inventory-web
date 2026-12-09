@@ -1,4 +1,5 @@
 import { formatISTDate } from '@lib/dateUtils'
+import { StatusText } from '@components/ui/StatusDot'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -368,14 +369,12 @@ export function TransactionTable({
         header: 'Status',
         cell: ({ row }) => {
           const status = row.original.status
-          const dot = status === 'completed' ? 'bg-emerald-500' : status === 'draft' ? 'bg-amber-500' : 'bg-slate-400'
           const word = status === 'completed' ? 'Received' : status === 'draft' ? 'Draft' : 'Cancelled'
           return (
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-slate-700">
-              <span className={`h-2 w-2 rounded-full ${dot}`} />
-              {word}
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              <StatusText label={word} tone={status === 'completed' ? 'success' : status === 'draft' ? 'warning' : 'neutral'} />
               {dupIds.has(row.original.id) && (
-                <span className="ml-2 text-[#B7791F]" title="Same date, supplier, grade, lorry and weight as another row">
+                <span className="text-[#B45309]" title="Same date, supplier, grade, lorry and weight as another row">
                   Possible duplicate
                 </span>
               )}
