@@ -96,7 +96,12 @@ export function useDashboard() {
         pendingBills = count || 0
       }
 
+      const inwardTripsToday = (invTxns || []).filter((t) => t.transaction_date === todayStr).length
+      const outwardTripsToday = (dispatches || []).filter((d) => d.dispatch_date === todayStr).length
+
       const kpis = {
+        inwardTripsToday,
+        outwardTripsToday,
         pendingBills,
         totalInwardToday: Number(totalInwardToday.toFixed(3)),
         totalOutwardToday: Number(totalOutwardToday.toFixed(3)),
@@ -225,6 +230,8 @@ export function useDashboard() {
 
   const defaultData = {
     kpis: {
+      inwardTripsToday: 0,
+      outwardTripsToday: 0,
       totalInwardToday: 0,
       totalOutwardToday: 0,
       pendingBills: 0,

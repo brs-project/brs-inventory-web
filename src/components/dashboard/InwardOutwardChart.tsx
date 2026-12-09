@@ -22,7 +22,7 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h2 className="text-[15px] font-semibold text-slate-900">7-day movement</h2>
+      <h2 className="text-[15px] font-semibold text-slate-900">Inward & Dispatch Movement (Last 7 Days)</h2>
       <p className="mt-0.5 text-[13px] text-slate-500">Inward and dispatch, MT per day.</p>
 
       <div className="mt-3 flex items-center gap-4 text-xs text-slate-600">
@@ -44,17 +44,17 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }} barGap={2}>
-              <CartesianGrid vertical={false} stroke="#DCE6E2" />
+              <CartesianGrid vertical={false} stroke="#DCE6E2" strokeDasharray="4 4" />
               <XAxis dataKey="date" tickFormatter={label} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
               <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} width={44} />
               <Tooltip
                 cursor={{ fill: '#F1F6F4' }}
                 labelFormatter={(d) => label(String(d))}
-                formatter={(v, name) => [`${Number(v).toFixed(3)} MT`, name === 'total_inward' ? 'Inward' : 'Dispatch']}
-                contentStyle={{ borderRadius: 8, border: '1px solid #DCE6E2', boxShadow: 'none', fontSize: 12 }}
+                formatter={(v, name) => [`${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT`, String(name)]}
+                contentStyle={{ borderRadius: 8, border: '1px solid #DCE6E2', boxShadow: 'none', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
               />
-              <Bar dataKey="total_inward" fill="#0F5132" radius={[2, 2, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="total_outward" fill="#84CC16" radius={[2, 2, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_inward" name="Inward" fill="#0F5132" radius={[2, 2, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_outward" name="Dispatch" fill="#84CC16" radius={[2, 2, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
         )}

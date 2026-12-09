@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Receipt,
+  Gauge,
+  PackageOpen,
+  Truck,
+  ReceiptText,
+  Factory,
+  Route,
   Layers,
-  TrendingUp,
-  UserCog,
-  Settings,
+  BarChart3,
+  ShieldCheck,
+  SlidersHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
@@ -25,6 +27,8 @@ interface NavItem {
   match: string
   /** Operations tab this item opens. */
   tab?: 'inward' | 'dispatch' | 'bills'
+  /** Masters tab this item opens. */
+  masterTab?: 'parties' | 'transporters' | 'grades'
   icon: ReactNode
   /** Hidden from operators and viewers. */
   moneyOnly?: boolean
@@ -41,28 +45,30 @@ const icon = 'h-4 w-4'
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    items: [
-      { label: 'Dashboard', to: '/dashboard', match: '/dashboard', icon: <LayoutDashboard className={icon} /> },
-    ],
+    items: [{ label: 'Dashboard', to: '/dashboard', match: '/dashboard', icon: <Gauge className={icon} /> }],
   },
   {
     title: 'Operations',
     items: [
-      { label: 'Inward', to: '/inventory?tab=inward', match: '/inventory', tab: 'inward', icon: <ArrowDownToLine className={icon} /> },
-      { label: 'Dispatch', to: '/inventory?tab=dispatch', match: '/inventory', tab: 'dispatch', icon: <ArrowUpFromLine className={icon} /> },
-      { label: 'Billing', to: '/inventory?tab=bills', match: '/inventory', tab: 'bills', icon: <Receipt className={icon} />, moneyOnly: true },
+      { label: 'Inward', to: '/inventory?tab=inward', match: '/inventory', tab: 'inward', icon: <PackageOpen className={icon} /> },
+      { label: 'Dispatch', to: '/inventory?tab=dispatch', match: '/inventory', tab: 'dispatch', icon: <Truck className={icon} /> },
+      { label: 'Billing', to: '/inventory?tab=bills', match: '/inventory', tab: 'bills', icon: <ReceiptText className={icon} />, moneyOnly: true },
     ],
   },
   {
     title: 'Master Hub',
-    items: [{ label: 'Masters', to: '/master', match: '/master', icon: <Layers className={icon} /> }],
+    items: [
+      { label: 'Parties', to: '/master?tab=parties', match: '/master', masterTab: 'parties', icon: <Factory className={icon} /> },
+      { label: 'Transporters', to: '/master?tab=transporters', match: '/master', masterTab: 'transporters', icon: <Route className={icon} /> },
+      { label: 'Quality Grades', to: '/master?tab=grades', match: '/master', masterTab: 'grades', icon: <Layers className={icon} /> },
+    ],
   },
   {
     title: 'Setup',
     items: [
-      { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <TrendingUp className={icon} />, moneyOnly: true },
-      { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <UserCog className={icon} />, adminOnly: true },
-      { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <Settings className={icon} />, managerOnly: true },
+      { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <BarChart3 className={icon} />, moneyOnly: true },
+      { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <ShieldCheck className={icon} />, adminOnly: true },
+      { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <SlidersHorizontal className={icon} />, managerOnly: true },
     ],
   },
 ]
@@ -83,6 +89,10 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
     if (item.tab) {
       const onOps = ['/inventory', '/inventory/hub', '/inventory/transactions'].includes(location.pathname)
       return onOps && tabParam === item.tab
+    }
+    if (item.masterTab) {
+      const t = new URLSearchParams(location.search).get('tab') || 'parties'
+      return location.pathname.startsWith('/master') && t === item.masterTab
     }
     return location.pathname === item.match || location.pathname.startsWith(item.match + '/')
   }
@@ -115,10 +125,14 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
       </svg>
 
       <div className="relative flex h-[52px] shrink-0 items-center border-b border-white/10 px-4">
-        {collapsed ? (
-          <span className="text-sm font-semibold text-white">B</span>
-        ) : (
-          <span className="text-[12px] font-semibold leading-tight tracking-wide text-white">
+        <svg aria-hidden="true" viewBox="0 0 32 32" className="h-7 w-7 shrink-0" fill="none">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="#0D3B2E" stroke="#10B981" strokeOpacity="0.5" />
+          <path d="M8 21h16" stroke="#84CC16" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M16 21v-9M10.5 14.5 16 12l5.5 2.5" stroke="#10B981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="16" cy="10" r="1.6" fill="#84CC16" />
+        </svg>
+        {!collapsed && (
+          <span className="ml-2.5 text-[12px] font-semibold leading-tight tracking-wide text-white">
             BRS INVENTORY
             <span className="block text-[10px] font-medium tracking-[0.14em] text-[#8FB5A6]">& WEIGHBRIDGE</span>
           </span>

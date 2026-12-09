@@ -1,3 +1,5 @@
+import { Layers } from 'lucide-react'
+
 interface QualityItem {
   name: string
   value: number
@@ -21,7 +23,7 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h2 className="text-[15px] font-semibold text-slate-900">Stock by grade</h2>
+      <h2 className="text-[15px] font-semibold text-slate-900">Stock by Grade</h2>
       <p className="mt-0.5 text-[13px] text-slate-500">MT in the yard now.</p>
 
       <div className="mt-4 space-y-3">
@@ -49,7 +51,10 @@ export function QualityPieChart({ data, isLoading }: QualityPieChartProps) {
 
       {!isLoading && rows.length > 0 && (
         <div className="mt-4 flex items-baseline justify-between border-t border-slate-200 pt-3 text-[13px] font-semibold text-slate-900">
-          <span>Total stock</span>
+          <span className="inline-flex items-center gap-2">
+            <Layers aria-hidden="true" className="h-4 w-4 text-[#0F5132]" />
+            Total Stock
+          </span>
           <span className="tabular-nums">{fmt(rows.reduce((t, r) => t + r.value, 0))} MT</span>
         </div>
       )}
