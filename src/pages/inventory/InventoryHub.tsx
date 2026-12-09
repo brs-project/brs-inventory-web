@@ -11,6 +11,7 @@ import { supabase } from '@/services/supabaseClient'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
 import { PageHeader } from '@components/ui/PageHeader'
+import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { getISTTodayDateString } from '@lib/dateUtils'
@@ -413,22 +414,18 @@ export function InventoryHub() {
 
       {/* One toolbar row: date range, search, Export CSV */}
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          aria-label="From date"
-          max={todayIST}
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
-        />
-        <span className="text-[13px] text-slate-500">to</span>
-        <input
-          type="date"
-          aria-label="To date"
-          max={todayIST}
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-800 focus:border-primary focus:outline-none"
+        <DateRangePicker
+          compact
+          label="Date range"
+          value={dateFrom && dateTo ? { from: dateFrom, to: dateTo } : null}
+          onChange={(r) => {
+            setDateFrom(r.from)
+            setDateTo(r.to)
+          }}
+          onClear={() => {
+            setDateFrom('')
+            setDateTo('')
+          }}
         />
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

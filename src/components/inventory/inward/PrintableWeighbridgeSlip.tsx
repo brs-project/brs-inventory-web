@@ -22,7 +22,7 @@ export function PrintableWeighbridgeSlip({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/40">
-      <div className="bg-white rounded-md shadow-lg border border-zinc-200 max-w-[560px] w-full max-h-[90vh] overflow-y-auto flex flex-col">
+      <div className="bg-white rounded-xl shadow-lg border border-slate-200 max-w-[560px] w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Modal Top Bar (Hidden in Print) */}
         <div className="flex items-center justify-between p-4 border-b border-zinc-200 bg-zinc-50 print:hidden">
           <div className="flex items-center gap-2">
@@ -44,6 +44,7 @@ export function PrintableWeighbridgeSlip({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close preview"
               className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -51,10 +52,12 @@ export function PrintableWeighbridgeSlip({
           </div>
         </div>
 
-        <WeighbridgeSlipDocument record={record} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <WeighbridgeSlipDocument record={record} />
+        </div>
 
         {/* Modal Bottom Action (Hidden in Print) */}
-        <div className="p-4 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between print:hidden">
+        <div className="p-4 border-t border-zinc-200 bg-zinc-50 flex items-center justify-start print:hidden">
           <button
             type="button"
             onClick={onClose}
@@ -63,14 +66,6 @@ export function PrintableWeighbridgeSlip({
             Close
           </button>
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print slip</span>
-          </button>
         </div>
       </div>
     </div>
