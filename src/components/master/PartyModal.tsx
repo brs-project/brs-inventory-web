@@ -81,7 +81,7 @@ export function PartyModal({
   onClose,
   party,
   onSave,
-  nextCode = 'P001',
+  nextCode = 'C-1',
 }: PartyModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(party)
@@ -222,7 +222,7 @@ export function PartyModal({
                 type="text"
                 {...register('party_code')}
                 onChange={(e) => setValue('party_code', e.target.value.toUpperCase())}
-                placeholder="e.g. P001"
+                placeholder="e.g. C-248"
                 className={cn(
                   'w-full px-3 py-2 text-xs sm:text-sm font-mono font-bold uppercase rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
                   errors.party_code ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'

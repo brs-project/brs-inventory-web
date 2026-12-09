@@ -70,14 +70,14 @@ export function useParties() {
   const getNextPartyCode = useCallback((): string => {
     let maxNum = 0
     parties.forEach((p) => {
-      const match = (p.party_code || p.code || '').match(/^P(\d+)$/i)
+      const match = (p.party_code || p.code || '').match(/^[PC]-?(\d+)$/i)
       if (match) {
         const num = parseInt(match[1], 10)
         if (num > maxNum) maxNum = num
       }
     })
     const nextNum = maxNum + 1
-    return `P${String(nextNum).padStart(3, '0')}`
+    return `C-${nextNum}`
   }, [parties])
 
   const createParty = async (data: FrontendPartyInput | Omit<Party, 'id' | 'created_at'>): Promise<PartyModel> => {

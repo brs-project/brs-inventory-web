@@ -279,15 +279,18 @@ export function InwardQuickForm({
         </Field>
 
         {showRate && (
-          <Field label="Agreed rate (₹/MT)" help="The price agreed with the supplier. Leave empty if not known yet.">
+          <Field label="Agreed rate (₹/kg)" help="The price agreed with the supplier. Leave empty if not known yet.">
             <input
               data-seq={8}
               type="number"
               inputMode="decimal"
               step="any"
               min="0"
-              value={values.saudaRatePerMt ?? ''}
-              onChange={(e) => onChange('saudaRatePerMt', num(e.target.value))}
+              value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
+              onChange={(e) => {
+                const kg = num(e.target.value)
+                onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
+              }}
               placeholder="0"
               className={cn(inputClass(false), 'text-right font-mono')}
             />

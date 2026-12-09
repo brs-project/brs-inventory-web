@@ -1,19 +1,9 @@
 import { useState, useEffect } from 'react'
-import {
-  User,
-  Mail,
-  Phone,
-  Lock,
-  Shield,
-  KeyRound,
-  Save,
-  Loader2,
-  CheckCircle2,
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@hooks/useAuth'
 import { useAuthStore } from '@store/authStore'
-import { RoleBadge } from '@components/ui/RoleBadge'
+import { PageHeader } from '@components/ui/PageHeader'
 import { supabase } from '@/services/supabaseClient'
 import {
   fetchUserProfile,
@@ -97,6 +87,7 @@ export function MyProfile() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false)
+  const [pwError, setPwError] = useState<string | null>(null)
 
   // Load fresh profile from database
   useEffect(() => {
@@ -137,7 +128,7 @@ export function MyProfile() {
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!fullName.trim()) {
-      toast.error('Full Name is required')
+      toast.error('Enter your name')
       return
     }
 
@@ -161,7 +152,7 @@ export function MyProfile() {
         })
       }
 
-      toast.success('Personal details updated successfully')
+      toast.success('Details saved')
     } catch (err: any) {
       console.error('Error saving profile:', err)
       toast.error('Failed to update personal details', {
@@ -175,16 +166,17 @@ export function MyProfile() {
   // Update Password
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault()
+    setPwError(null)
     if (!newPassword) {
-      toast.error('Please enter a new password')
+      setPwError('Enter a new password.')
       return
     }
     if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters')
+      setPwError('Use at least 6 characters.')
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error('New Password and Confirm Password do not match')
+      setPwError('The two passwords do not match.')
       return
     }
 
@@ -193,7 +185,7 @@ export function MyProfile() {
       const { error } = await supabase.auth.updateUser({ password: newPassword })
       if (error) throw error
 
-      toast.success('Password updated successfully')
+      toast.success('Password changed')
       setNewPassword('')
       setConfirmPassword('')
     } catch (err: any) {
@@ -209,259 +201,73 @@ export function MyProfile() {
   const rolePrivileges = PRIVILEGES_BY_ROLE[role] || PRIVILEGES_BY_ROLE.ADMIN
 
   if (loading) {
-    return (
-      <div className="py-24 flex flex-col items-center justify-center text-zinc-400">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-3" />
-        <p className="text-xs font-semibold">Loading profile details...</p>
-      </div>
-    )
+    return <p className="py-16 text-center text-sm text-slate-600">Loading your details…</p>
   }
 
+  const lab = 'mb-1 block text-sm font-medium text-slate-700'
+  const inp =
+    'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:bg-slate-50 disabled:text-slate-600'
+  const btn =
+    'inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-60'
+
   return (
-    <div className="space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="border-b border-zinc-200 dark:border-zinc-800 pb-5">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-400">
-            <User className="h-5 w-5" />
+    <div className="max-w-2xl space-y-6">
+      <PageHeader title="My profile" subtitle={`Signed in as ${email}`} />
+
+      <section aria-labelledby="p-details" className="rounded-md border border-slate-200 bg-white p-5">
+        <h2 id="p-details" className="text-base font-semibold text-slate-900">Details</h2>
+        <form onSubmit={handleSaveInfo} className="mt-4 space-y-4">
+          <div>
+            <label htmlFor="p-name" className={lab}>Name</label>
+            <input id="p-name" type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inp} />
           </div>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">
-              My Account & Profile
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Personal account credentials and security settings
-            </p>
+            <label htmlFor="p-email" className={lab}>Email</label>
+            <input id="p-email" type="email" value={email} readOnly disabled className={`${inp} font-id`} />
+            <p className="mt-1 text-sm text-slate-600">Your email is your sign-in. An admin can change it.</p>
           </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* =====================================================================
-            CARD 1: PERSONAL DETAILS
-        ===================================================================== */}
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden flex flex-col justify-between">
           <div>
-            <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-2.5 bg-zinc-50/50 dark:bg-zinc-800/20">
-              <User className="h-4 w-4 text-blue-600" />
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                Personal Details
-              </h2>
-            </div>
-
-            <form onSubmit={handleSaveInfo} id="personal-info-form" className="p-5 space-y-4">
-              {/* Full Name */}
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                  Full Name <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <User className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. John Doe"
-                    className="w-full pl-9 pr-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Email Address (Read-Only) */}
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                  Email Address (Primary Identity)
-                </label>
-                <div className="relative">
-                  <Mail className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="email"
-                    readOnly
-                    disabled
-                    value={email}
-                    className="w-full pl-9 pr-8 py-2 text-xs font-mono font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 cursor-not-allowed select-all"
-                  />
-                  <Lock className="h-3.5 w-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                </div>
-                <p className="text-[11px] text-zinc-400 mt-1">
-                  Email is locked to your organization account identifier.
-                </p>
-              </div>
-
-              {/* Phone Number */}
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                  Phone Number
-                </label>
-                <div className="relative">
-                  <Phone className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +91 98200 12345"
-                    className="w-full pl-9 pr-3.5 py-2 text-xs font-mono font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-            </form>
+            <label htmlFor="p-phone" className={lab}>Phone</label>
+            <input id="p-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98200 12345" className={inp} />
           </div>
-
-          <div className="p-5 pt-0">
-            <button
-              type="submit"
-              form="personal-info-form"
-              disabled={isSavingInfo}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-            >
-              {isSavingInfo ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="h-3.5 w-3.5" />
-                  <span>Save Personal Info</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* =====================================================================
-            CARD 2: ROLE & ACCESS SCOPE
-        ===================================================================== */}
-        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden flex flex-col justify-between">
-          <div>
-            <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-zinc-50/50 dark:bg-zinc-800/20">
-              <div className="flex items-center gap-2.5">
-                <Shield className="h-4 w-4 text-purple-600" />
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                  Role & Access Scope
-                </h2>
-              </div>
-              <RoleBadge role={role.toLowerCase() as any} />
-            </div>
-
-            <div className="p-5 space-y-3.5">
-              <div>
-                <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider block mb-1">
-                  Assigned Security Clearance
-                </span>
-                <p className="text-sm font-extrabold text-zinc-900 dark:text-zinc-100">
-                  {rolePrivileges.title}
-                </p>
-              </div>
-
-              <div>
-                <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider block mb-2">
-                  System Permissions Granted:
-                </span>
-                <ul className="space-y-2">
-                  {rolePrivileges.items.map((privilege, idx) => (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                      <span>{privilege}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-5 pt-0">
-            <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/80 dark:border-zinc-700/60 text-[11px] text-zinc-500">
-              Role permissions are managed centrally by System Administrators under{' '}
-              <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                User Management
-              </span>
-              .
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          CARD 3: SECURITY & AUTHENTICATION (PASSWORD UPDATE)
-      ========================================================================= */}
-      <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-2xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-2.5 bg-zinc-50/50 dark:bg-zinc-800/20">
-          <KeyRound className="h-4 w-4 text-emerald-600" />
-          <div>
-            <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              Security & Authentication
-            </h2>
-            <p className="text-[11px] text-zinc-400">
-              Update your account password across computerized devices
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleUpdatePassword} className="p-5 space-y-4 max-w-lg">
-          {/* New Password */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-              New Password <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Enter at least 6 characters"
-                className="w-full pl-9 pr-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Confirm Password */}
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-              Confirm New Password <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <Lock className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                className="w-full pl-9 pr-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={isUpdatingPassword}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-            >
-              {isUpdatingPassword ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Updating Password...</span>
-                </>
-              ) : (
-                <>
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Update Password</span>
-                </>
-              )}
-            </button>
-          </div>
+          <button type="submit" disabled={isSavingInfo} className={btn}>
+            {isSavingInfo && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Save details
+          </button>
         </form>
-      </div>
+      </section>
+
+      <section aria-labelledby="p-role" className="rounded-md border border-slate-200 bg-white p-5">
+        <h2 id="p-role" className="text-base font-semibold text-slate-900">
+          Your role: <span className="capitalize">{role.toLowerCase()}</span>
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">{rolePrivileges.title}. An admin sets your role under Users.</p>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          {rolePrivileges.items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="p-pw" className="rounded-md border border-slate-200 bg-white p-5">
+        <h2 id="p-pw" className="text-base font-semibold text-slate-900">Change password</h2>
+        <form onSubmit={handleUpdatePassword} className="mt-4 max-w-sm space-y-4" noValidate>
+          <div>
+            <label htmlFor="p-new" className={lab}>New password</label>
+            <input id="p-new" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={inp} />
+            <p className="mt-1 text-sm text-slate-600">At least 6 characters.</p>
+          </div>
+          <div>
+            <label htmlFor="p-confirm" className={lab}>Confirm new password</label>
+            <input id="p-confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={inp} />
+          </div>
+          {pwError && <p role="alert" className="text-sm text-red-600">{pwError}</p>}
+          <button type="submit" disabled={isUpdatingPassword} className={btn}>
+            {isUpdatingPassword && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Change password
+          </button>
+        </form>
+      </section>
     </div>
   )
 }

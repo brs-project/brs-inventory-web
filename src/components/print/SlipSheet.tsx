@@ -23,6 +23,10 @@ interface SlipSheetProps {
 export function SlipSheet({ title, number, stamp, rows, total, signatures, id }: SlipSheetProps) {
   return (
     <div id={id} className="slip-sheet mx-auto w-full max-w-[148mm] bg-white p-[8mm] text-[11pt] leading-snug text-black">
+      <div className="mb-2 text-center">
+        <p className="text-[13pt] font-semibold">BRS Metals Enterprise</p>
+        <p className="text-[10pt]">Jalna, Maharashtra</p>
+      </div>
       <div className="flex items-baseline justify-between border-b-2 border-black pb-2">
         <h2 className="text-[14pt] font-semibold">{title}</h2>
         {number && <span className="font-id text-[12pt] font-semibold">{number}</span>}
