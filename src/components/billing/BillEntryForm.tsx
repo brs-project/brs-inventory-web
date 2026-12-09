@@ -4,29 +4,14 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
-import {
-  RotateCcw,
-  Loader2,
-  FileText,
-  Receipt,
-  Scale,
-  Lock,
-  X,
-  Building2,
-  CheckCircle,
-  AlertCircle,
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useVehicles } from '@hooks/useMasterData'
 import supabase from '@/services/supabaseClient'
-import { calculateBillEntry, formatKG } from '@lib/billCalculations'
+import { calculateBillEntry, formatCurrency } from '@lib/billCalculations'
 import { SearchableSelect, type SearchableSelectOption } from '@components/inventory/SearchableSelect'
 import { BillDatePicker } from './form/BillDatePicker'
-import { RateInputField } from './form/RateInputField'
 import { DraftRestoreBanner } from './form/DraftRestoreBanner'
-import { PaymentStatusSelect, type PaymentStatusType } from './form/PaymentStatusSelect'
-import { BillCalculationPanel } from './calculation/BillCalculationPanel'
-import { MobileCalcCollapsible } from './MobileCalcCollapsible'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -258,11 +243,8 @@ export function BillEntryForm({
   }
 
   // Watched fields for live calculations and party synchronization
-  const watchedDate = watch('bill_date')
   const watchedPartyId = watch('party_id')
   const watchedPartyCode = watch('party_code')
-  const watchedQualityId = watch('quality_id')
-  const watchedLorry = watch('lorry_number')
   const watchedQty = watch('quantity_mt')
   const watchedBillRate = watch('bill_rate')
   const watchedActualRate = watch('actual_rate')
@@ -283,17 +265,6 @@ export function BillEntryForm({
     }
     return undefined
   }, [watchedPartyId, watchedPartyCode, parties])
-
-  // Sync party_id when party_code is typed
-  const handlePartyCodeChange = (code: string) => {
-    const clean = code.trim().toUpperCase()
-    setValue('party_code', clean, { shouldValidate: true, shouldDirty: true })
-
-    const found = parties.find((p) => (p.code || '').toUpperCase() === clean)
-    if (found) {
-      setValue('party_id', found.id, { shouldValidate: true, shouldDirty: true })
-    }
-  }
 
   // Sync party_code when party is selected from SearchableSelect
   const handlePartySelect = (id: string) => {
@@ -336,30 +307,6 @@ export function BillEntryForm({
       setValue('payment_status', 'pending', { shouldDirty: true })
     }
   }, [calculation.billing_type, watchedPaymentStatus, setValue])
-
-  // Form completion counter
-  const filledFieldsCount = useMemo(() => {
-    let count = 0
-    if (watchedDate) count++
-    if (watchedPartyId || watchedPartyCode) count++
-    if (watchedQualityId) count++
-    if (watchedLorry) count++
-    if (typeof watchedQty === 'number' && watchedQty > 0) count++
-    if (typeof watchedBillRate === 'number' && watchedBillRate > 0) count++
-    if (typeof watchedActualRate === 'number' && watchedActualRate > 0) count++
-    if (watchedPaymentStatus) count++
-    return count
-  }, [
-    watchedDate,
-    watchedPartyId,
-    watchedPartyCode,
-    watchedQualityId,
-    watchedLorry,
-    watchedQty,
-    watchedBillRate,
-    watchedActualRate,
-    watchedPaymentStatus,
-  ])
 
   // Quality & Vehicle Options
   const qualityOptions = useMemo<SearchableSelectOption[]>(
@@ -470,549 +417,264 @@ export function BillEntryForm({
   const isRtgsRefEnabled =
     watchedPaymentStatus === 'paid' || watchedPaymentStatus === 'partial'
 
+  const lab = 'mb-1 block text-sm font-medium text-slate-700'
+  const inp = (bad?: boolean) =>
+    cn(
+      'h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600',
+      bad ? 'border-red-600' : 'border-slate-300'
+    )
+  const err = (m?: string) => (m ? <p className="mt-1 text-sm text-red-600">{m}</p> : null)
+  const IN2 = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const diff = Math.abs(calculation.rate_difference)
+  const amount = Math.abs(calculation.rtgs_amount)
+  const hasNumbers = numQty > 0 && numBillRate > 0 && numActualRate > 0
+
   return (
-    <div className="space-y-5 select-none">
-      {/* ─── DRAFT RESTORE BANNER ─── */}
-      {hasDraft && !initialData && (
-        <DraftRestoreBanner
-          onRestore={restoreDraft}
-          onDiscard={discardDraft}
-        />
-      )}
+    <div className="space-y-4 select-none">
+      {hasDraft && !initialData && <DraftRestoreBanner onRestore={restoreDraft} onDiscard={discardDraft} />}
 
-      {/* ─── MOBILE COLLAPSIBLE CALCULATION BAR (< 1280px) ─── */}
-      <MobileCalcCollapsible
-        quantityMt={typeof watchedQty === 'number' ? watchedQty : ''}
-        billRate={typeof watchedBillRate === 'number' ? watchedBillRate : ''}
-        actualRate={typeof watchedActualRate === 'number' ? watchedActualRate : ''}
-        calculation={calculation}
-        filledFieldsCount={filledFieldsCount}
-      />
-
-      {/* ─────────────────────────────────────────────────────────────
-          TWO-COLUMN LAYOUT: Form Card (Left) + Calculation Panel (Right)
-          ───────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-5 items-start">
-        {/* ─────────────────────────────────────────────────────────────
-            LEFT COLUMN: MAIN FORM CARD
-            ───────────────────────────────────────────────────────────── */}
-        <form
-          id={formId}
-          onSubmit={handleSubmit(onFormSubmit)}
-          className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
-          noValidate
-        >
-          {/* Card Top Strip */}
-          <div className="bg-amber-600 px-5 py-3 flex items-center justify-between text-white">
-            <div className="flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-white/80" />
-              <h3 className="text-sm font-semibold tracking-wide">
-                {initialData ? 'Edit Bill Entry' : 'Bill Entry Form'}
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs text-amber-100 font-mono font-medium">
-                {filledFieldsCount}/8 fields
-              </span>
-              <div className="w-16 sm:w-20 h-1.5 bg-amber-900/60 rounded-full overflow-hidden">
-                <div
-                  className="bg-white/80 h-full rounded-full transition-all duration-300"
-                  style={{ width: `${(filledFieldsCount / 8) * 100}%` }}
-                />
-              </div>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,640px)_360px]">
+        <form id={formId} onSubmit={handleSubmit(onFormSubmit)} className="space-y-5 rounded-md border border-slate-200 bg-white p-5" noValidate>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Controller
+              control={control}
+              name="bill_date"
+              render={({ field }) => (
+                <BillDatePicker label="Date" required value={field.value} onChange={field.onChange} error={errors.bill_date?.message} />
+              )}
+            />
+            <div>
+              <label className={lab} htmlFor={`${formId}-billno`}>Bill no.</label>
+              <input id={`${formId}-billno`} type="text" placeholder="e.g. INV-2451" {...register('bill_number')} className={cn(inp(), 'font-id')} />
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100">
-            {/* ─── GROUP A: BASIC DETAILS ─── */}
-            <div className="p-5 space-y-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                📅 Basic Details
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Date Popover Picker */}
-                <Controller
-                  control={control}
-                  name="bill_date"
-                  render={({ field }) => (
-                    <BillDatePicker
-                      label="DATE"
-                      required
-                      value={field.value}
-                      onChange={field.onChange}
-                      error={errors.bill_date?.message}
-                    />
-                  )}
+          <div>
+            <label className={lab}>Supplier</label>
+            <Controller
+              control={control}
+              name="party_id"
+              render={({ field }) => (
+                <SearchableSelect
+                  options={partyOptions}
+                  value={field.value}
+                  onChange={(val) => handlePartySelect(val)}
+                  placeholder={isLoadingMasterData ? 'Loading…' : 'Search by code or name'}
+                  searchPlaceholder="Search supplier"
+                  error={errors.party_id?.message}
                 />
+              )}
+            />
+            {matchedParty?.gstin && <p className="mt-1 text-sm text-slate-600">GSTIN <span className="font-id">{matchedParty.gstin}</span></p>}
+            {err(errors.party_code?.message)}
+          </div>
 
-                {/* Bill Number / Invoice No */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      BILL NUMBER / INVOICE NO
-                    </label>
-                    <span className="text-xs text-slate-400 italic">Optional</span>
-                  </div>
-
-                  <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white focus-within:ring-2 focus-within:ring-amber-500/20 focus-within:border-amber-400 transition-all">
-                    <div className="pl-3 text-slate-400 shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="e.g. INV-2451"
-                      {...register('bill_number')}
-                      className="w-full h-10 px-2.5 text-sm font-mono text-slate-800 border-none outline-none bg-transparent placeholder:text-slate-400 placeholder:font-sans"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* ─── GROUP B: PARTY & MATERIAL ─── */}
-            <div className="p-5 space-y-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                👥 Party &amp; Material
-              </span>
-
-              {/* Smart Unified Party Lookup */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                    FROM PARTY <span className="text-red-500">*</span>
-                  </label>
-                  {matchedParty && (
-                    <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-                      <CheckCircle className="w-3.5 h-3.5" /> Matched Party
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-2">
-                  {/* Short Code Input */}
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="Code (e.g. P001)"
-                      value={watchedPartyCode}
-                      onChange={(e) => handlePartyCodeChange(e.target.value)}
-                      className={cn(
-                        'w-full h-10 px-3 bg-white border rounded-lg text-sm font-mono font-bold uppercase tracking-wide transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400',
-                        errors.party_code
-                          ? 'border-red-300 ring-2 ring-red-500/10'
-                          : 'border-slate-300'
-                      )}
-                    />
-                  </div>
-
-                  {/* Party SearchableSelect */}
-                  <div>
-                    <Controller
-                      control={control}
-                      name="party_id"
-                      render={({ field }) => (
-                        <SearchableSelect
-                          options={partyOptions}
-                          value={field.value}
-                          onChange={(val) => handlePartySelect(val)}
-                          placeholder={isLoadingMasterData ? "Loading parties..." : "Search by party code or name..."}
-                          searchPlaceholder="Search party name or code..."
-                          error={errors.party_id?.message}
-                        />
-                      )}
-                    />
-                  </div>
-                </div>
-
-                {/* Selected Party Confirmation Chip */}
-                {matchedParty ? (
-                  <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between mt-1">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <Building2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span className="font-bold font-mono">{matchedParty.code}</span>
-                      <span className="text-slate-400">&bull;</span>
-                      <span className="font-semibold truncate">{matchedParty.name}</span>
-                      {matchedParty.gstin && (
-                        <span className="text-amber-700 font-normal">({matchedParty.gstin})</span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setValue('party_id', '', { shouldDirty: true })
-                        setValue('party_code', '', { shouldDirty: true })
-                      }}
-                      className="text-amber-700 hover:text-amber-900 text-[11px] font-semibold underline ml-2 shrink-0 cursor-pointer"
-                    >
-                      Change
-                    </button>
-                  </div>
-                ) : watchedPartyCode ? (
-                  <div className="px-3 py-1.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-xs text-amber-700 flex items-center gap-1.5 mt-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                    <span>No registered party matching code "{watchedPartyCode}"</span>
-                  </div>
-                ) : null}
-
-                {errors.party_code && (
-                  <p className="text-xs text-red-500 flex items-center gap-1 mt-0.5">
-                    <AlertCircle className="w-3.5 h-3.5" /> {errors.party_code.message}
-                  </p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className={lab}>Grade</label>
+              <Controller
+                control={control}
+                name="quality_id"
+                render={({ field }) => (
+                  <SearchableSelect
+                    options={qualityOptions}
+                    value={field.value}
+                    onChange={(val) => {
+                      field.onChange(val)
+                      handleQualitySelect(val)
+                    }}
+                    placeholder={isLoadingMasterData ? 'Loading…' : 'Select grade'}
+                    searchPlaceholder="Search grade"
+                    error={errors.quality_id?.message}
+                  />
                 )}
-              </div>
-
-              {/* Quality & Vehicle 2-col */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                {/* Quality */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      QUALITY <span className="text-red-500">*</span>
-                    </label>
-                  </div>
-                  <Controller
-                    control={control}
-                    name="quality_id"
-                    render={({ field }) => (
-                      <SearchableSelect
-                        options={qualityOptions}
-                        value={field.value}
-                        onChange={(val) => {
-                          field.onChange(val)
-                          handleQualitySelect(val)
-                        }}
-                        placeholder={isLoadingMasterData ? "Loading qualities..." : "Select material quality..."}
-                        searchPlaceholder="Search qualities..."
-                        error={errors.quality_id?.message}
-                      />
-                    )}
+              />
+            </div>
+            <div>
+              <label className={lab}>Lorry no.</label>
+              <Controller
+                control={control}
+                name="lorry_number"
+                render={({ field }) => (
+                  <SearchableSelect
+                    options={vehicleOptions}
+                    value={field.value}
+                    onChange={(val) => field.onChange(val.toUpperCase())}
+                    placeholder="MH12AB1234"
+                    searchPlaceholder="Search or type lorry no."
+                    allowCustom
+                    error={errors.lorry_number?.message}
                   />
-                </div>
-
-                {/* Lorry no. */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      LORRY NO <span className="text-red-500">*</span>
-                    </label>
-                    <span className="text-xs text-slate-400">Free text or master</span>
-                  </div>
-                  <Controller
-                    control={control}
-                    name="lorry_number"
-                    render={({ field }) => (
-                      <SearchableSelect
-                        options={vehicleOptions}
-                        value={field.value}
-                        onChange={(val) => field.onChange(val.toUpperCase())}
-                        placeholder="Vehicle registration (e.g. MH15AG5911)"
-                        searchPlaceholder="Search / enter vehicle plate..."
-                        allowCustom
-                        error={errors.lorry_number?.message}
-                      />
-                    )}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* ─── GROUP C: QUANTITY & RATES ─── */}
-            <div className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">
-                  ⚖ Quantity &amp; Rates
-                </span>
-                <span className="text-xs text-slate-400 italic hidden sm:inline">
-                  (Changes update calculation instantly)
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* QTY (MT) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      QTY (MT) <span className="text-red-500">*</span>
-                    </label>
-                    <span className="text-xs text-slate-400">3 decimals</span>
-                  </div>
-
-                  <div
-                    className={cn(
-                      'flex items-center border rounded-lg overflow-hidden transition-all bg-white',
-                      errors.quantity_mt
-                        ? 'border-red-300 ring-2 ring-red-500/10'
-                        : 'border-slate-300 focus-within:ring-2 focus-within:ring-amber-500/20 focus-within:border-amber-400'
-                    )}
-                  >
-                    <div className="pl-3 text-slate-400 shrink-0">
-                      <Scale className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="number"
-                      step="0.001"
-                      min="0.001"
-                      placeholder="0.000"
-                      value={typeof watchedQty === 'number' && !isNaN(watchedQty) ? watchedQty : ''}
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? ('' as any) : parseFloat(e.target.value)
-                        setValue('quantity_mt', val, { shouldValidate: true, shouldDirty: true })
-                      }}
-                      className="flex-1 h-10 px-2.5 text-right font-mono font-bold text-sm text-slate-900 border-none outline-none tabular-nums bg-transparent placeholder:text-slate-400"
-                    />
-                    <div className="px-3 h-10 bg-slate-100 border-l border-slate-200 text-xs font-semibold text-slate-600 flex items-center shrink-0">
-                      MT
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-400 font-mono pt-0.5">
-                    = {formatKG(numQty * 1000)}
-                  </p>
-
-                  {errors.quantity_mt && (
-                    <p className="text-xs text-red-500 flex items-center gap-1 mt-0.5">
-                      <AlertCircle className="w-3.5 h-3.5" /> {errors.quantity_mt.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Bill Rate (₹/kg) */}
-                <RateInputField
-                  label="INVOICE RATE"
-                  required
-                  helperText="Per kg"
-                  sublabel="Rate printed on the supplier's bill"
-                  value={typeof watchedBillRate === 'number' && !isNaN(watchedBillRate) ? watchedBillRate : ''}
-                  onChange={(val) => {
-                    setValue('bill_rate', val as number, { shouldValidate: true, shouldDirty: true })
-                  }}
-                  error={errors.bill_rate?.message}
-                />
-
-                {/* Actual Rate (₹/kg) */}
-                <RateInputField
-                  label="AGREED RATE"
-                  required
-                  helperText="Per kg"
-                  sublabel="Rate you agreed with the supplier"
-                  value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
-                  onChange={(val) => {
-                    setValue('actual_rate', val as number, { shouldValidate: true, shouldDirty: true })
-                  }}
-                  error={errors.actual_rate?.message}
-                />
-              </div>
-            </div>
-
-            {/* ─── GROUP D: SETTLEMENT & PAYMENT ─── */}
-            <div className="p-5 space-y-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                💳 Settlement &amp; Payment
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Payment Status Dropdown */}
-                <Controller
-                  control={control}
-                  name="payment_status"
-                  render={({ field }) => (
-                    <PaymentStatusSelect
-                      value={field.value as PaymentStatusType}
-                      onChange={field.onChange}
-                      error={errors.payment_status?.message}
-                    />
-                  )}
-                />
-
-                {/* RTGS Reference / UTR Number */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      RTGS REFERENCE / UTR
-                    </label>
-                    <span className="text-xs text-slate-400 italic">
-                      {isRtgsRefEnabled ? 'Optional' : 'Locked'}
-                    </span>
-                  </div>
-
-                  <div
-                    className={cn(
-                      'flex items-center border rounded-lg overflow-hidden transition-all',
-                      isRtgsRefEnabled
-                        ? 'bg-white border-slate-300 focus-within:ring-2 focus-within:ring-amber-500/20 focus-within:border-amber-400'
-                        : 'bg-slate-50 border-slate-200 opacity-80 cursor-not-allowed'
-                    )}
-                  >
-                    <input
-                      type="text"
-                      placeholder={
-                        isRtgsRefEnabled
-                          ? 'e.g. RTGS20260916001'
-                          : 'RTGS reference'
-                      }
-                      disabled={!isRtgsRefEnabled}
-                      {...register('rtgs_reference')}
-                      className={cn(
-                        'w-full h-10 px-3 text-sm font-mono text-slate-800 border-none outline-none bg-transparent placeholder:text-slate-400 placeholder:font-sans',
-                        !isRtgsRefEnabled && 'cursor-not-allowed text-slate-400'
-                      )}
-                    />
-                    {!isRtgsRefEnabled && (
-                      <div className="pr-3 text-slate-400 shrink-0">
-                        <Lock className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {isRtgsRefEnabled
-                      ? 'Enter the bank UTR or transaction reference number'
-                      : 'Available when payment status is Paid or Partial'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* ─── GROUP E: REMARKS ─── */}
-            <div className="p-5 space-y-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                📝 Remarks
-              </span>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                    REMARKS / SETTLEMENT NOTES
-                  </label>
-                  <span className="text-xs font-mono text-slate-400">
-                    {(watch('remarks') || '').length}/300
-                  </span>
-                </div>
-
-                <textarea
-                  rows={3}
-                  maxLength={300}
-                  placeholder="Transaction notes, adjustment context, verification details..."
-                  {...register('remarks')}
-                  className="w-full p-2.5 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/20 text-slate-800 resize-none transition-colors"
-                />
-              </div>
+                )}
+              />
             </div>
           </div>
 
-          {/* ─── INLINE FORM ACTIONS ─── */}
-          <div className="px-5 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className={lab} htmlFor={`${formId}-qty`}>Weight (MT)</label>
+              <input
+                id={`${formId}-qty`}
+                type="number"
+                step="0.001"
+                min="0.001"
+                inputMode="decimal"
+                placeholder="0.000"
+                value={typeof watchedQty === 'number' && !isNaN(watchedQty) ? watchedQty : ''}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? ('' as any) : parseFloat(e.target.value)
+                  setValue('quantity_mt', val, { shouldValidate: true, shouldDirty: true })
+                }}
+                aria-invalid={!!errors.quantity_mt}
+                className={cn(inp(!!errors.quantity_mt), 'text-right tabular-nums')}
+              />
+              {numQty > 0 && <p className="mt-1 text-sm tabular-nums text-slate-600">{IN2(numQty * 1000).replace('.00', '')} kg</p>}
+              {err(errors.quantity_mt?.message)}
+            </div>
+            <div>
+              <label className={lab} htmlFor={`${formId}-inv`}>Invoice rate (₹/kg)</label>
+              <input
+                id={`${formId}-inv`}
+                type="number"
+                step="0.01"
+                min="0"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={typeof watchedBillRate === 'number' && !isNaN(watchedBillRate) ? watchedBillRate : ''}
+                onChange={(e) =>
+                  setValue('bill_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
+                }
+                aria-invalid={!!errors.bill_rate}
+                className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums')}
+              />
+              <p className="mt-1 text-sm text-slate-600">Rate on the supplier's bill</p>
+              {err(errors.bill_rate?.message)}
+            </div>
+            <div>
+              <label className={lab} htmlFor={`${formId}-agr`}>Agreed rate (₹/kg)</label>
+              <input
+                id={`${formId}-agr`}
+                type="number"
+                step="0.01"
+                min="0"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
+                onChange={(e) =>
+                  setValue('actual_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
+                }
+                aria-invalid={!!errors.actual_rate}
+                className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
+              />
+              <p className="mt-1 text-sm text-slate-600">Rate you agreed on</p>
+              {err(errors.actual_rate?.message)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className={lab} htmlFor={`${formId}-status`}>Settlement</label>
+              <select
+                id={`${formId}-status`}
+                {...register('payment_status')}
+                disabled={calculation.billing_type === 'exact'}
+                className={cn(inp(), 'cursor-pointer')}
+              >
+                {calculation.billing_type === 'exact' ? (
+                  <option value="na">Nothing to pay</option>
+                ) : (
+                  <>
+                    <option value="pending">Pending</option>
+                    <option value="partial">Part paid</option>
+                    <option value="paid">Settled</option>
+                  </>
+                )}
+              </select>
+            </div>
+            {isRtgsRefEnabled && (
+              <div>
+                <label className={lab} htmlFor={`${formId}-utr`}>UTR / reference</label>
+                <input id={`${formId}-utr`} type="text" placeholder="e.g. RTGS20260916001" {...register('rtgs_reference')} className={cn(inp(), 'font-id')} />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className={lab} htmlFor={`${formId}-rem`}>Remarks</label>
+            <textarea id={`${formId}-rem`} rows={2} maxLength={300} {...register('remarks')} className={cn(inp(), 'h-auto resize-none py-2')} />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
             <div className="flex items-center gap-3">
-              {!initialData ? (
+              {!initialData && (
                 <button
                   type="button"
                   onClick={() => setClearDialogOpen(true)}
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer disabled:opacity-50"
+                  className="text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Clear</span>
+                  Clear
                 </button>
-              ) : (
-                onCancel && (
-                  <button
-                    type="button"
-                    onClick={onCancel}
-                    disabled={isSubmitting}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-lg transition cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Cancel</span>
-                  </button>
-                )
               )}
-
-              {lastDraftSaved && !initialData && (
-                <span className="text-[11px] text-slate-400 hidden sm:inline">
-                  💾 Saved at {lastDraftSaved}
-                </span>
-              )}
+              {lastDraftSaved && !initialData && <span className="text-sm text-slate-500">Draft saved {lastDraftSaved}</span>}
             </div>
-
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               {onCancel && (
                 <button
                   type="button"
                   onClick={onCancel}
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                  className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
               )}
-
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-5 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Receipt className="w-3.5 h-3.5" />
-                    <span>{initialData ? 'Update Bill Entry' : 'Save Bill Entry'}</span>
-                  </>
-                )}
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {initialData ? 'Save changes' : 'Save bill'}
               </button>
             </div>
           </div>
         </form>
 
-        {/* ─────────────────────────────────────────────────────────────
-            RIGHT COLUMN: STICKY CALCULATION PANEL (Desktop >= 1280px)
-            ───────────────────────────────────────────────────────────── */}
-        <div className="hidden xl:block sticky top-6">
-          <BillCalculationPanel
-            quantityMt={typeof watchedQty === 'number' ? watchedQty : ''}
-            billRate={typeof watchedBillRate === 'number' ? watchedBillRate : ''}
-            actualRate={typeof watchedActualRate === 'number' ? watchedActualRate : ''}
-            calculation={calculation}
-            filledFieldsCount={filledFieldsCount}
-          />
-        </div>
+        <aside aria-label="Calculation" className="rounded-md border border-slate-200 bg-white p-5 xl:sticky xl:top-4">
+          <h3 className="text-sm font-semibold text-slate-900">Calculation</h3>
+          {hasNumbers ? (
+            <>
+              <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{IN2(numQty).replace(/\.(\d)\d$/, '.$1')} MT × 1,000 = {IN2(calculation.quantity_kg).replace('.00', '')} kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Agreed rate</dt><dd>₹{IN2(numActualRate)}/kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Difference</dt><dd>{calculation.billing_type === 'over' ? '−' : ''}₹{IN2(diff)}/kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>{IN2(diff)} × {IN2(calculation.quantity_kg).replace('.00', '')} kg</dt><dd>{formatCurrency(amount)}</dd></div>
+              </dl>
+              <p className="mt-2 text-sm text-slate-700">
+                {calculation.billing_type === 'under' && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
+                {calculation.billing_type === 'over' && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
+                {calculation.billing_type === 'exact' && 'Rates match. Nothing to pay.'}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-slate-600">Enter the weight and both rates to see the amount.</p>
+          )}
+        </aside>
       </div>
 
-      {/* Confirmation Dialog for Form Clear */}
       {clearDialogOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 space-y-4">
-            <div className="flex items-center gap-3 text-amber-600">
-              <div className="p-2 rounded-xl bg-amber-50">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Clear Bill Entry Form?</h4>
-            </div>
-
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Are you sure you want to clear all entered values? Any unsaved changes in this session will be discarded.
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setClearDialogOpen(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Clear form">
+          <div className="w-full max-w-[420px] rounded-md border border-slate-200 bg-white p-5 shadow-lg">
+            <h4 className="text-lg font-semibold text-slate-900">Clear this form?</h4>
+            <p className="mt-1 text-sm text-slate-600">Everything you typed will be removed.</p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setClearDialogOpen(false)} className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer">
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={handleResetForm}
-                className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shadow-2xs cursor-pointer"
-              >
-                Yes, Clear Form
+              <button type="button" onClick={handleResetForm} className="h-9 rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 cursor-pointer">
+                Clear form
               </button>
             </div>
           </div>
