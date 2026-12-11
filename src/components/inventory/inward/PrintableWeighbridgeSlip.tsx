@@ -81,7 +81,10 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
     { label: 'Grade', value: record.qualityName },
     { label: 'Transporter', value: record.transporterName || 'Own vehicle' },
     { label: 'Challan no.', value: record.supplierChallanNo, mono: true },
-    { label: 'Godown bay', value: record.targetYardLot },
+    { label: 'Type of bill', value: record.billType },
+    record.billTo === 'Ship to'
+      ? { label: 'Ship to', value: record.shipToAddress || 'Ship to' }
+      : { label: 'Godown bay', value: record.targetYardLot },
     { label: 'Gross weight', value: `${record.grossWeightMt.toFixed(3)} MT (${kg(record.grossWeightMt)})` },
     { label: 'Tare weight', value: `${record.tareWeightMt.toFixed(3)} MT (${kg(record.tareWeightMt)})` },
   ]

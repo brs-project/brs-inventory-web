@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleCheck, Download, FileText, Info, Leaf, PackageOpen, Truck, Warehouse } from 'lucide-react'
+import { CircleCheck, Download, FileText, Info, Leaf, Truck, Warehouse } from 'lucide-react'
 import { PageHeader } from '@components/ui/PageHeader'
 import { InwardOutwardChart } from '@components/dashboard/InwardOutwardChart'
 import { QualityPieChart } from '@components/dashboard/QualityPieChart'
@@ -9,59 +9,126 @@ import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
 
-/** Day-on-day change from real figures. Says nothing when there is nothing to compare. */
-function dayChange(today: number, yesterday: number): string | undefined {
-  if (yesterday <= 0) return today > 0 ? 'Nothing yesterday' : undefined
-  const pct = Math.round(((today - yesterday) / yesterday) * 100)
-  if (pct === 0) return 'Same as yesterday'
-  return `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% from yesterday`
-}
-
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-/** Soft line drawings in the card corner. Decoration only, kept faint and out of the text's way. */
-function Scene({ kind }: { kind: 'in' | 'out' | 'yard' | 'bill' }) {
+/** Small 16px inbound lorry icon for the Inward Today card header. */
+function InwardIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 7h9v6H2zM11 9h3.5l2.5 2.5V13h-6" />
+      <circle cx="5.5" cy="14.5" r="1.5" />
+      <circle cx="14" cy="14.5" r="1.5" />
+      <path d="M6.5 2.5v3.5m-1.8-1.5L6.5 6l1.8-1.5" />
+    </svg>
+  )
+}
+
+/** Small 16px outbound lorry icon for the Dispatch Today card header. */
+function OutboundIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7h9v6H3zM12 9h3.5l2.5 2.5V13h-6" />
+      <circle cx="6.5" cy="14.5" r="1.5" />
+      <circle cx="15" cy="14.5" r="1.5" />
+      <path d="M7.5 5.5V2M5.7 3.8 7.5 2l1.8 1.8" />
+    </svg>
+  )
+}
+
+type SceneKind = 'in' | 'out' | 'yard' | 'bill' | 'trucks'
+
+/** Subtle line-art illustration anchored in the bottom-right corner, clear of all text. */
+function Scene({ kind, color }: { kind: SceneKind; color: string }) {
+  const truckArt = (facing: 'in' | 'out') => (
+    <g transform={facing === 'in' ? 'translate(96 0) scale(-1 1)' : undefined}>
+      {/* Cargo body */}
+      <rect x="8" y="22" width="46" height="24" rx="2" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="1.75" />
+      <path d="M16 22v24M32 22v24" stroke={color} strokeWidth="1.3" strokeOpacity="0.7" />
+      {/* Cab */}
+      <path d="M54 27h16l10 8v11H54V27z" fill={color} fillOpacity="0.32" stroke={color} strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="M58 30h9l6 5h-15v-5z" fill="#fff" fillOpacity="0.65" stroke={color} strokeWidth="1.2" strokeLinejoin="round" />
+      {/* Chassis & wheels */}
+      <path d="M6 46h76" stroke={color} strokeWidth="1.6" />
+      <circle cx="22" cy="49" r="5" fill="#fff" fillOpacity="0.85" stroke={color} strokeWidth="1.75" />
+      <circle cx="22" cy="49" r="1.8" fill={color} />
+      <circle cx="42" cy="49" r="5" fill="#fff" fillOpacity="0.85" stroke={color} strokeWidth="1.75" />
+      <circle cx="42" cy="49" r="1.8" fill={color} />
+      <circle cx="69" cy="49" r="5" fill="#fff" fillOpacity="0.85" stroke={color} strokeWidth="1.75" />
+      <circle cx="69" cy="49" r="1.8" fill={color} />
+    </g>
+  )
+
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 120 70"
-      className="pointer-events-none absolute -right-1 -top-1 h-[70px] w-[120px] text-[#10B981] opacity-[0.18]"
+      viewBox="0 0 96 60"
+      className="pointer-events-none absolute bottom-2.5 right-3 h-[44px] w-[70px] opacity-[0.27]"
       fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
       {kind === 'in' && (
         <>
-          <path d="M20 46h58V24H20zM78 31h14l8 9v6H78z" />
-          <circle cx="36" cy="50" r="5" />
-          <circle cx="90" cy="50" r="5" />
-          <path d="M52 6v12m-6-5 6 6 6-6" />
+          {truckArt('in')}
+          <path d="M30 8v9m-4-3.5L30 17.5l4-4" stroke={color} strokeWidth="1.8" />
         </>
       )}
-      {kind === 'out' && (
+      {(kind === 'out' || kind === 'trucks') && (
         <>
-          <path d="M20 46h58V24H20zM78 31h14l8 9v6H78z" />
-          <circle cx="36" cy="50" r="5" />
-          <circle cx="90" cy="50" r="5" />
-          <path d="M52 18V6m-6 5 6-6 6 6" />
+          {truckArt('out')}
+          {kind === 'out' && <path d="M2 27h8M4 33h6" stroke={color} strokeWidth="1.6" />}
         </>
       )}
       {kind === 'yard' && (
         <>
-          <path d="M14 50 38 24l20 26M44 50l24-30 24 30M10 50h100" />
-          <path d="M60 50v-8h14v8" />
+          <path d="M10 26 48 10l38 16v26H10V26z" fill={color} fillOpacity="0.18" stroke={color} strokeWidth="1.75" strokeLinejoin="round" />
+          <path d="M6 27 48 9l42 18" stroke={color} strokeWidth="1.85" />
+          <rect x="28" y="32" width="40" height="20" rx="1" fill="#fff" fillOpacity="0.55" stroke={color} strokeWidth="1.5" />
+          <path d="M28 38h40M28 44h40M6 52h84" stroke={color} strokeWidth="1.4" />
         </>
       )}
       {kind === 'bill' && (
         <>
-          <path d="M34 8h40l12 12v38H34z" />
-          <path d="M74 8v12h12M44 32h32M44 42h32M44 52h20" />
+          <rect x="30" y="10" width="42" height="44" rx="3" fill={color} fillOpacity="0.18" stroke={color} strokeWidth="1.5" />
+          <path d="M24 6h32l10 10v34a2 2 0 0 1-2 2H24a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#fff" fillOpacity="0.65" stroke={color} strokeWidth="1.75" strokeLinejoin="round" />
+          <path d="M56 6v10h10M30 24h24M30 32h28M30 40h18" stroke={color} strokeWidth="1.65" />
         </>
       )}
     </svg>
   )
+}
+
+type Tone = 'in' | 'out' | 'yard' | 'bill'
+
+const TONES: Record<Tone, { bg: string; border: string; bar: string; barTo: string; iconFg: string }> = {
+  in: {
+    bg: 'linear-gradient(135deg, #FFFFFF 0%, #F3FBF7 52%, #E8F6EE 100%)',
+    border: '#CDE7D8',
+    bar: '#16A34A',
+    barTo: '#10B981',
+    iconFg: '#15803D',
+  },
+  out: {
+    bg: 'linear-gradient(135deg, #FFFFFF 0%, #F2FAFC 52%, #E6F5F9 100%)',
+    border: '#C7E5EE',
+    bar: '#0284C7',
+    barTo: '#0EA5E9',
+    iconFg: '#0369A1',
+  },
+  yard: {
+    bg: 'linear-gradient(135deg, #FFFFFF 0%, #F5F6FC 52%, #ECEEFB 100%)',
+    border: '#D4D8F3',
+    bar: '#4F46E5',
+    barTo: '#6366F1',
+    iconFg: '#4338CA',
+  },
+  bill: {
+    bg: 'linear-gradient(135deg, #FFFFFF 0%, #FFFDF7 52%, #FEF7E6 100%)',
+    border: '#F3DFB3',
+    bar: '#D97706',
+    barTo: '#F59E0B',
+    iconFg: '#B45309',
+  },
 }
 
 function Kpi({
@@ -69,8 +136,10 @@ function Kpi({
   value,
   unit,
   note,
+  noteTone = 'muted',
   to,
   icon,
+  tone,
   scene,
   loading,
 }: {
@@ -78,33 +147,60 @@ function Kpi({
   value: string
   unit?: string
   note?: string
+  noteTone?: 'muted' | 'amber'
   to?: string
   icon: ReactNode
-  scene: 'in' | 'out' | 'yard' | 'bill'
+  tone: Tone
+  scene: SceneKind
   loading: boolean
 }) {
+  const t = TONES[tone]
   const body = (
-    <div className="relative h-full overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <Scene kind={scene} />
-      <div className="relative flex items-center gap-2 text-[13px] text-slate-500">
-        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ECF6F1] text-[#0F5132]">
+    <div
+      className="relative h-full overflow-hidden rounded-xl border p-5 pb-6 shadow-sm shadow-slate-900/5 transition-shadow"
+      style={{ background: t.bg, borderColor: t.border }}
+    >
+      <Scene kind={scene} color={t.bar} />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-1"
+        style={{ background: `linear-gradient(90deg, ${t.bar} 0%, ${t.barTo} 100%)` }}
+      />
+      <div className="relative z-10 flex items-center gap-2 text-[13px] font-semibold text-[#1E293B]">
+        <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center" style={{ color: t.iconFg }}>
           {icon}
         </span>
-        {label}
+        <span className="truncate">{label}</span>
       </div>
       {loading ? (
-        <div className="relative mt-3 h-8 w-28 animate-pulse rounded-sm bg-slate-100" />
+        <div className="relative z-10 mt-3 h-8 w-28 animate-pulse rounded-sm bg-slate-200/60" />
       ) : (
-        <p className="relative mt-3 text-[28px] font-semibold leading-tight tabular-nums text-slate-900">
+        <p className="relative z-10 mt-2.5 whitespace-nowrap text-[26px] font-bold leading-tight tracking-tight tabular-nums text-slate-900 2xl:text-[28px]">
           {value}
-          {unit && <span className="ml-1.5 text-sm font-normal text-slate-500">{unit}</span>}
+          {unit && (
+            <span
+              className={`ml-1.5 ${
+                unit === 'MT'
+                  ? 'text-sm font-semibold text-slate-600'
+                  : 'text-[20px] font-bold text-slate-800 2xl:text-[22px]'
+              }`}
+            >
+              {unit}
+            </span>
+          )}
         </p>
       )}
-      <p className="relative mt-1 min-h-4 text-xs tabular-nums text-slate-500">{loading ? '' : note}</p>
+      <p
+        className={`relative z-10 mt-1.5 min-h-4 max-w-[calc(100%-4.5rem)] text-xs font-medium tabular-nums ${
+          noteTone === 'amber' ? 'text-[#B45309]' : 'text-[#64748B]'
+        }`}
+      >
+        {loading ? '' : note}
+      </p>
     </div>
   )
   return to ? (
-    <Link to={to} className="block rounded-xl hover:opacity-95">
+    <Link to={to} className="block rounded-xl transition-shadow hover:shadow-md focus-visible:outline-none">
       {body}
     </Link>
   ) : (
@@ -162,18 +258,20 @@ export function Dashboard() {
           label="Inward Today"
           value={mt(k.totalInwardToday)}
           unit="MT"
-          icon={<PackageOpen className="h-4 w-4" />}
+          icon={<InwardIcon />}
+          tone="in"
           scene="in"
-          note={`${plural(k.inwardTripsToday, 'vehicle')} weighed in${dayChange(k.totalInwardToday, k.totalInwardYesterday) ? ` · ${dayChange(k.totalInwardToday, k.totalInwardYesterday)}` : ''}`}
+          note={`${plural(k.inwardTripsToday, 'vehicle')} weighed`}
           loading={isLoading}
         />
         <Kpi
           label="Dispatch Today"
           value={mt(k.totalOutwardToday)}
           unit="MT"
-          icon={<Truck className="h-4 w-4" />}
+          icon={<OutboundIcon />}
+          tone="out"
           scene="out"
-          note={`${plural(k.outwardTripsToday, 'vehicle')} dispatched${dayChange(k.totalOutwardToday, k.totalOutwardYesterday) ? ` · ${dayChange(k.totalOutwardToday, k.totalOutwardYesterday)}` : ''}`}
+          note={`${plural(k.outwardTripsToday, 'vehicle')} dispatched`}
           loading={isLoading}
         />
         <Kpi
@@ -181,8 +279,9 @@ export function Dashboard() {
           value={mt(k.currentStock)}
           unit="MT"
           icon={<Warehouse className="h-4 w-4" />}
+          tone="yard"
           scene="yard"
-          note="Total inward minus total dispatch"
+          note="Calculated net inventory"
           loading={isLoading}
         />
         {showMoney ? (
@@ -191,8 +290,10 @@ export function Dashboard() {
             value={String(k.pendingBills)}
             unit="pending"
             icon={<FileText className="h-4 w-4" />}
+            tone="bill"
             scene="bill"
-            note="Waiting for a rate or payment"
+            note={k.pendingBills > 0 ? 'Awaiting settlement' : 'All bills settled'}
+            noteTone="amber"
             to="/inventory?tab=bills"
             loading={isLoading}
           />
@@ -201,7 +302,8 @@ export function Dashboard() {
             label="Trucks Today"
             value={String(k.activeLorriesToday)}
             icon={<Truck className="h-4 w-4" />}
-            scene="bill"
+            tone="bill"
+            scene="trucks"
             note="Inward and dispatch"
             loading={isLoading}
           />

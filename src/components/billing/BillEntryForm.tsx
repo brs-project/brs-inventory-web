@@ -14,6 +14,7 @@ import { BillDatePicker } from './form/BillDatePicker'
 import { DraftRestoreBanner } from './form/DraftRestoreBanner'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
+import { fetchRateMap } from '@/services/masterRatesService'
 
 const DRAFT_KEY = 'brs_bill_entry_draft_v2'
 
@@ -95,15 +96,23 @@ export function BillEntryForm({
       try {
         const [partiesRes, qualitiesRes] = await Promise.all([
           supabase.from('parties').select('id, code, name, types, gstin').order('name'),
-          supabase.from('quality_grades').select('id, name, default_rate_per_kg').order('name'),
+          supabase.from('quality_grades').select('id, name').order('name'),
         ])
+        // Default rates sit in a private table; they come back empty for roles that may not see them.
+        const rateMap = await fetchRateMap('grade')
 
         if (partiesRes.error) throw partiesRes.error
         if (qualitiesRes.error) throw qualitiesRes.error
 
         if (isMounted) {
           setParties((partiesRes.data as any) || [])
-          setQualities((qualitiesRes.data as any) || [])
+          setQualities(
+            ((qualitiesRes.data as any[]) || []).map((q) => ({
+              id: q.id,
+              name: q.name,
+              default_rate_per_kg: rateMap.get(q.id) ?? 0,
+            }))
+          )
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to load master dropdown options'

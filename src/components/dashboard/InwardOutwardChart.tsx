@@ -21,17 +21,17 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
   const hasData = data.some((d) => d.total_inward > 0 || d.total_outward > 0)
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h2 className="text-[15px] font-semibold text-slate-900">Inward & Dispatch Movement (Last 7 Days)</h2>
-      <p className="mt-0.5 text-[13px] text-slate-500">Inward and dispatch, MT per day.</p>
-
-      <div className="mt-3 flex items-center gap-4 text-xs text-slate-600">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#0F5132]" /> Inward
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#84CC16]" /> Dispatch
-        </span>
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-900/5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 className="text-base font-bold text-slate-900">Inward & Dispatch Movement (Last 7 Days)</h2>
+        <div className="flex items-center gap-4 text-xs text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#0F5132]" /> Inward
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#84CC16]" /> Dispatch
+          </span>
+        </div>
       </div>
 
       <div className="mt-2 h-60">
@@ -63,8 +63,8 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
                 formatter={(v, name) => [`${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT`, String(name)]}
                 contentStyle={{ borderRadius: 8, border: '1px solid #DCE6E2', boxShadow: 'none', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
               />
-              <Bar dataKey="total_inward" name="Inward" fill="url(#gIn)" radius={[4, 4, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="total_outward" name="Dispatch" fill="url(#gOut)" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total_inward" name="Inward" fill="url(#gIn)" radius={[4, 4, 0, 0]} maxBarSize={30} />
+              <Bar dataKey="total_outward" name="Dispatch" fill="url(#gOut)" radius={[4, 4, 0, 0]} maxBarSize={30} />
             </BarChart>
           </ResponsiveContainer>
         )}

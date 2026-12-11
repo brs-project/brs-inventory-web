@@ -19,8 +19,7 @@ import { DispatchDatePicker } from './form/DispatchDatePicker'
 import { DispatchStatusControl, type DispatchStatus } from './form/DispatchStatusControl'
 import { DispatchPreviewPanel } from './preview/DispatchPreviewPanel'
 import { useDispatch } from '@hooks/useDispatch'
-import { useParties, useQualities, useVehicles } from '@hooks/useMasterData'
-import supabase from '@/services/supabaseClient'
+import { useParties, useQualities, useVehicles, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import type { DispatchEntry } from '@types'
 
@@ -86,9 +85,10 @@ export function DispatchEntryForm({
     createDispatch,
     updateDispatch,
     isSaving,
-    getTransporters,
     getNextDispatchBillNumber,
   } = useDispatch()
+
+  const { transporters: masterTransporters } = useTransporters()
 
   const nextSuggestedDB = useMemo(() => getNextDispatchBillNumber(), [getNextDispatchBillNumber])
 
@@ -140,36 +140,23 @@ export function DispatchEntryForm({
   const [showRestoreBanner, setShowRestoreBanner] = useState<boolean>(() => !isEdit && !!restorableDraft)
 
   // Options memoization
-    const _buyerOptions = useMemo<SearchableSelectOption[]>(() => {
-    void _buyerOptions;
-    return (parties || masterParties || [])
-      .filter((p: any) => p && p.is_active && ((Array.isArray(p?.types) ? p.types.includes('BUYER') : p?.types === 'BUYER') || true))
-      .map((p: any) => ({
-        value: p.id,
-        label: p.party_name || p.name || 'Unnamed Party',
-        sublabel: `${p.party_code || p.code || ''}${p.city ? ' • ' + p.city : ''}`,
-        badge: p.city,
-      }))
-  }, [parties, masterParties])
-
-  const liveTransporters = useMemo(() => {
-    const fromMaster = (parties || masterParties || [])
-      .filter((p: any) => p && p.is_active && (Array.isArray(p?.types) ? p.types.includes('TRANSPORTER') : p?.types === 'TRANSPORTER'))
-      .map((p: any) => p.party_name)
-    const combined = Array.from(new Set([...fromMaster, ...(getTransporters ? getTransporters() : [])]))
-    return combined
-  }, [parties, masterParties, getTransporters])
+  // Only Master Hub transporters can be saved: dispatch_records.transporter_id is a foreign key to them.
+  const liveTransporters = useMemo(
+    () => masterTransporters.filter((t) => t.is_active || t.name === transporter).map((t) => t.name),
+    [masterTransporters, transporter]
+  )
 
   const qualityOptions = useMemo<SearchableSelectOption[]>(() => {
     return (qualityGrades || masterQualities || [])
-      .filter((q: any) => q && q.is_active)
+      // An inactive grade stays listed while a saved record still uses it.
+      .filter((q: any) => q && (q.is_active || q.id === qualityId))
       .map((q: any) => ({
         value: q.id,
         label: `${q.quality_code || ''} — ${q.quality_name || q.name || ''}`,
         sublabel: q.description,
         badge: q.category || 'Scrap',
       }))
-  }, [qualityGrades, masterQualities])
+  }, [qualityGrades, masterQualities, qualityId])
 
   const vehicleOptions = useMemo<SearchableSelectOption[]>(() => {
     return (masterVehicles || [])
@@ -186,14 +173,15 @@ export function DispatchEntryForm({
 
   const partyOptions = useMemo<SearchableSelectOption[]>(() => {
     return (parties || masterParties || [])
-      .filter((p: any) => p && p.is_active)
+      // An inactive party stays listed while a saved record still uses it.
+      .filter((p: any) => p && (p.is_active || p.id === partyId))
       .map((p: any) => ({
         value: p.id,
         label: p.party_name || p.name || 'Unnamed Party',
         sublabel: `${p.party_code || p.code || ''}${p.city ? ` • ${p.city}` : ''}`,
         badge: p.city,
       }))
-  }, [parties, masterParties])
+  }, [parties, masterParties, partyId])
 
   const transporterList = liveTransporters || []
   const transporterOptions = useMemo<SearchableSelectOption[]>(() => {
@@ -327,6 +315,17 @@ export function DispatchEntryForm({
       status: targetStatus,
     }
 
+    // Master Hub transporter for the picked name. A name that is not there cannot be linked, so stop
+    // here instead of saving and leaving the old transporter in place.
+    const transporterId = masterTransporters.find(
+      (t) => t.name.trim().toLowerCase() === payload.transporter.toLowerCase()
+    )?.id
+    if (payload.transporter && !transporterId) {
+      setErrors({ transporter: 'Not in Master Hub. Add it under Master Hub › Transporters, or pick one from the list.' })
+      toast.error(`"${payload.transporter}" is not a Master Hub transporter.`)
+      return
+    }
+
     const validation = dispatchSchema.safeParse(payload)
 
     if (!validation.success) {
@@ -344,32 +343,11 @@ export function DispatchEntryForm({
 
     try {
       if (isEdit && initialData) {
-        const updated = await updateDispatch(initialData.id, payload)
+        const updated = await updateDispatch(initialData.id, { ...payload, transporterId })
         localStorage.removeItem(LOCAL_STORAGE_DRAFT_KEY)
         onSuccess?.(updated)
       } else {
-        const { error: insertErr } = await supabase.from('dispatch_records').insert({
-          outward_bill_no: payload.dispatch_bill_number,
-          dispatch_date: payload.dispatch_date,
-          quality_grade_id: payload.quality_id,
-          party_id: payload.party_id,
-          transporter_id: null,
-          lorry_no: payload.lorry_number,
-          bill_wt_mt: Number(payload.bill_weight),
-          purchase_bill_no: payload.bill_number || '',
-          status: 'dispatched'
-        }).select().single()
-
-        if (insertErr) {
-          toast.error(insertErr.message || 'Failed to insert dispatch record')
-          alert(`Error: ${insertErr.message}`)
-          return
-        }
-
-        const created = await createDispatch({
-          ...payload,
-          created_by: 'Admin User',
-        } as any)
+        const created = await createDispatch({ ...payload, transporterId } as any)
         localStorage.removeItem(LOCAL_STORAGE_DRAFT_KEY)
         onSuccess?.(created)
       }
@@ -701,7 +679,7 @@ export function DispatchEntryForm({
                       setTransporter(val)
                       if (errors.transporter) setErrors((prev) => ({ ...prev, transporter: undefined }))
                     }}
-                    placeholder="Rajesh Transport Co..."
+                    placeholder="Select transporter"
                     searchPlaceholder="Search / enter transporter..."
                     allowCustom={true}
                     error={errors.transporter}

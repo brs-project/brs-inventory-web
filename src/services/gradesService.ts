@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import type { Database } from './supabaseClient'
+import { fetchRateMap, pickRate, saveRate } from './masterRatesService'
 
 export type QualityGradeRow = Database['public']['Tables']['quality_grades']['Row']
 export type QualityGradeInsert = Database['public']['Tables']['quality_grades']['Insert']
@@ -47,7 +48,7 @@ export interface FrontendGradeInput {
   description?: string
 }
 
-export function mapGradeRowToModel(item: any): QualityGradeWithStock {
+export function mapGradeRowToModel(item: any, rates?: Map<string, number>): QualityGradeWithStock {
   const stock = Array.isArray(item.inventory_stocks)
     ? item.inventory_stocks[0]
     : item.inventory_stocks
@@ -56,7 +57,7 @@ export function mapGradeRowToModel(item: any): QualityGradeWithStock {
   const current_stock_mt = Number(stock?.current_stock_mt ?? 0)
   const name = item.name || item.quality_name || ''
   const hsn = item.hsn_code || '7204'
-  const rate = Number(item.default_rate_per_kg ?? 0)
+  const rate = rates ? pickRate(rates, item.id, item.default_rate_per_kg) : Number(item.default_rate_per_kg ?? 0)
   const active = Boolean(item.is_active)
 
   return {
@@ -75,7 +76,7 @@ export function mapGradeRowToModel(item: any): QualityGradeWithStock {
     unit_of_measure: item.unit_of_measure || 'MT',
     category: item.category || 'Scrap',
     description:
-      item.description || `HSN: ${hsn} | Rate: ₹${rate.toFixed(2)}/kg`,
+      item.description || (rate > 0 ? `HSN: ${hsn} | Rate: ₹${rate.toFixed(2)}/kg` : `HSN: ${hsn}`),
     hsnCode: hsn,
     defaultRatePerKg: rate,
     isActive: active,
@@ -88,17 +89,20 @@ export function mapGradeRowToModel(item: any): QualityGradeWithStock {
  * Retrieves quality grades joined with inventory_stocks(current_stock_kg, current_stock_mt).
  */
 export async function fetchQualityGrades(): Promise<QualityGradeWithStock[]> {
-  const { data, error } = await supabase
-    .from('quality_grades')
-    .select('*, inventory_stocks(current_stock_kg, current_stock_mt)')
-    .order('created_at', { ascending: false })
+  const [{ data, error }, rates] = await Promise.all([
+    supabase
+      .from('quality_grades')
+      .select('*, inventory_stocks(current_stock_kg, current_stock_mt)')
+      .order('created_at', { ascending: false }),
+    fetchRateMap('grade'),
+  ])
 
   if (error) {
     console.error('[gradesService.fetchQualityGrades] error:', error)
     throw error
   }
 
-  return (data || []).map(mapGradeRowToModel)
+  return (data || []).map((row) => mapGradeRowToModel(row, rates))
 }
 
 /**
@@ -108,12 +112,11 @@ export async function createQualityGrade(grade: FrontendGradeInput): Promise<Qua
   const name = (grade.name || grade.quality_name || grade.qualityName)?.trim()
   if (!name) throw new Error('Quality grade name is required')
 
+  const rate = Number(grade.default_rate_per_kg ?? grade.defaultRatePerKg ?? grade.default_rate ?? 0)
+
   const payload: QualityGradeInsert = {
     name,
     hsn_code: (grade.hsn_code || grade.hsnCode || '7204').trim(),
-    default_rate_per_kg: Number(
-      grade.default_rate_per_kg ?? grade.defaultRatePerKg ?? grade.default_rate ?? 0
-    ),
     is_active: grade.is_active ?? grade.isActive ?? true,
   }
 
@@ -128,7 +131,8 @@ export async function createQualityGrade(grade: FrontendGradeInput): Promise<Qua
     throw error
   }
 
-  return mapGradeRowToModel(data)
+  await saveRate('grade', data.id, rate)
+  return mapGradeRowToModel(data, new Map([[data.id, rate]]))
 }
 
 /**
@@ -146,18 +150,13 @@ export async function updateQualityGrade(
   if (grade.hsn_code !== undefined || grade.hsnCode !== undefined) {
     updatePayload.hsn_code = (grade.hsn_code || grade.hsnCode)!.trim()
   }
-  if (
-    grade.default_rate_per_kg !== undefined ||
-    grade.defaultRatePerKg !== undefined ||
-    grade.default_rate !== undefined
-  ) {
-    updatePayload.default_rate_per_kg = Number(
-      grade.default_rate_per_kg ?? grade.defaultRatePerKg ?? grade.default_rate
-    )
-  }
+  const rateInput = grade.default_rate_per_kg ?? grade.defaultRatePerKg ?? grade.default_rate
   if (grade.is_active !== undefined || grade.isActive !== undefined) {
     updatePayload.is_active = grade.is_active ?? grade.isActive
   }
+
+  // An update with no columns would be rejected; a rate-only change still marks the grade as edited.
+  if (Object.keys(updatePayload).length === 0) updatePayload.updated_at = new Date().toISOString()
 
   const { data, error } = await supabase
     .from('quality_grades')
@@ -171,7 +170,9 @@ export async function updateQualityGrade(
     throw error
   }
 
-  return mapGradeRowToModel(data)
+  if (rateInput !== undefined) await saveRate('grade', id, Number(rateInput))
+  const rates = await fetchRateMap('grade')
+  return mapGradeRowToModel(data, rates)
 }
 
 /**

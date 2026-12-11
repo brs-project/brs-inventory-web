@@ -549,7 +549,6 @@ export type Database = {
       quality_grades: {
         Row: {
           created_at: string | null
-          default_rate_per_kg: number
           hsn_code: string
           id: string
           is_active: boolean
@@ -558,7 +557,6 @@ export type Database = {
         }
         Insert: {
           created_at?: string | null
-          default_rate_per_kg?: number
           hsn_code?: string
           id?: string
           is_active?: boolean
@@ -567,7 +565,6 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
-          default_rate_per_kg?: number
           hsn_code?: string
           id?: string
           is_active?: boolean
@@ -621,7 +618,6 @@ export type Database = {
       transports: {
         Row: {
           created_at: string | null
-          default_freight_rate_per_mt: number | null
           default_route: string | null
           default_tare_weight_mt: number | null
           driver_name: string | null
@@ -637,7 +633,6 @@ export type Database = {
         }
         Insert: {
           created_at?: string | null
-          default_freight_rate_per_mt?: number | null
           default_route?: string | null
           default_tare_weight_mt?: number | null
           driver_name?: string | null
@@ -653,7 +648,6 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
-          default_freight_rate_per_mt?: number | null
           default_route?: string | null
           default_tare_weight_mt?: number | null
           driver_name?: string | null
@@ -725,7 +719,6 @@ export type Database = {
       vehicles: {
         Row: {
           created_at: string | null
-          default_freight_rate_per_mt: number | null
           default_route: string | null
           driver_name: string | null
           driver_phone: string | null
@@ -742,7 +735,6 @@ export type Database = {
         }
         Insert: {
           created_at?: string | null
-          default_freight_rate_per_mt?: number | null
           default_route?: string | null
           driver_name?: string | null
           driver_phone?: string | null
@@ -759,7 +751,6 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
-          default_freight_rate_per_mt?: number | null
           default_route?: string | null
           driver_name?: string | null
           driver_phone?: string | null

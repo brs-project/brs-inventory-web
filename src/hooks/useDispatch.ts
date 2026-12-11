@@ -202,7 +202,7 @@ export function useDispatch() {
 
   const updateDispatch = async (
     id: string,
-    data: Partial<DispatchEntry>
+    data: Partial<DispatchEntry> & { transporterId?: string }
   ): Promise<DispatchEntry> => {
     setIsSaving(true)
     setError(null)
@@ -212,6 +212,7 @@ export function useDispatch() {
         dispatch_date: data.dispatch_date,
         quality_grade_id: data.quality_id,
         party_id: data.party_id,
+        ...(data.transporterId ? { transporter_id: data.transporterId } : {}),
         lorry_no: data.lorry_number,
         bill_wt_mt: data.bill_weight,
         purchase_bill_no: data.bill_number,

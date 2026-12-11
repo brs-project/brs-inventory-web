@@ -23,6 +23,7 @@ import {
   ChevronsRight,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { canEnterWeights } from '@lib/permissions'
 import { SkeletonTable } from '@components/ui/Skeleton'
 import type { DispatchEntry } from '@types'
 
@@ -40,8 +41,9 @@ export function DispatchTable({
   onDeleteDispatch,
 }: DispatchTableProps) {
   const { user } = useAuth()
-  const canDelete = user?.role === 'admin' || user?.role === 'manager'
-  const canEdit = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'operator'
+  const role = (user?.role || '').toLowerCase()
+  const canDelete = role === 'admin' || role === 'manager'
+  const canEdit = canEnterWeights(user?.role)
 
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'dispatch_date', desc: true },

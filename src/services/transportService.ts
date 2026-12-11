@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import type { Database } from './supabaseClient'
 import type { Transport } from '@types'
+import { fetchRateMap, pickRate, saveRate } from './masterRatesService'
 
 export type TransportRow = Database['public']['Tables']['transports']['Row']
 export type TransportInsert = Database['public']['Tables']['transports']['Insert']
@@ -44,11 +45,13 @@ export interface TransporterPartyOption {
 /**
  * Normalizes a raw transports database row joined with parties to the frontend Transport model.
  */
-export function mapTransportRow(row: any): TransportWithParty {
+export function mapTransportRow(row: any, rates?: Map<string, number>): TransportWithParty {
   const party = Array.isArray(row.parties) ? row.parties[0] : row.parties
   const vehicleNumber = (row.vehicle_number || '').trim().toUpperCase()
   const tareWeight = Number(row.default_tare_weight_mt ?? 0)
-  const freightRate = Number(row.default_freight_rate_per_mt ?? 0)
+  const freightRate = rates
+    ? pickRate(rates, row.id, row.default_freight_rate_per_mt)
+    : Number(row.default_freight_rate_per_mt ?? 0)
   const fixedCharge = Number(row.fixed_trip_charge ?? 0)
 
   return {
@@ -83,17 +86,20 @@ export function mapTransportRow(row: any): TransportWithParty {
  * ordered alphabetically by vehicle_number.
  */
 export async function fetchTransports(): Promise<TransportWithParty[]> {
-  const { data, error } = await supabase
-    .from('transports')
-    .select('*, parties:transporter_id(name, code, phone)')
-    .order('vehicle_number', { ascending: true })
+  const [{ data, error }, rates] = await Promise.all([
+    supabase
+      .from('transports')
+      .select('*, parties:transporter_id(name, code, phone)')
+      .order('vehicle_number', { ascending: true }),
+    fetchRateMap('transport'),
+  ])
 
   if (error) {
     console.error('[transportService.fetchTransports] error:', error)
     throw error
   }
 
-  return (data || []).map(mapTransportRow)
+  return (data || []).map((row) => mapTransportRow(row, rates))
 }
 
 /**
@@ -117,10 +123,6 @@ export async function createTransport(
       payload.default_tare_weight_mt !== undefined && payload.default_tare_weight_mt !== null
         ? Number(payload.default_tare_weight_mt)
         : 0,
-    default_freight_rate_per_mt:
-      payload.default_freight_rate_per_mt !== undefined && payload.default_freight_rate_per_mt !== null
-        ? Number(payload.default_freight_rate_per_mt)
-        : 0,
     fixed_trip_charge:
       payload.fixed_trip_charge !== undefined && payload.fixed_trip_charge !== null
         ? Number(payload.fixed_trip_charge)
@@ -141,7 +143,9 @@ export async function createTransport(
     throw error
   }
 
-  return mapTransportRow(data)
+  const rate = Number(payload.default_freight_rate_per_mt ?? 0)
+  await saveRate('transport', data.id, rate)
+  return mapTransportRow(data, new Map([[data.id, rate]]))
 }
 
 /**
@@ -178,12 +182,6 @@ export async function updateTransport(
         ? Number(payload.default_tare_weight_mt)
         : 0
   }
-  if (payload.default_freight_rate_per_mt !== undefined) {
-    updateData.default_freight_rate_per_mt =
-      payload.default_freight_rate_per_mt !== null
-        ? Number(payload.default_freight_rate_per_mt)
-        : 0
-  }
   if (payload.fixed_trip_charge !== undefined) {
     updateData.fixed_trip_charge =
       payload.fixed_trip_charge !== null
@@ -200,6 +198,9 @@ export async function updateTransport(
     updateData.is_active = Boolean(payload.is_active)
   }
 
+  // An update with no columns would be rejected; a rate-only change still marks the row as edited.
+  if (Object.keys(updateData).length === 0) updateData.updated_at = new Date().toISOString()
+
   const { data, error } = await supabase
     .from('transports')
     .update(updateData)
@@ -212,7 +213,11 @@ export async function updateTransport(
     throw error
   }
 
-  return mapTransportRow(data)
+  if (payload.default_freight_rate_per_mt !== undefined) {
+    await saveRate('transport', id, Number(payload.default_freight_rate_per_mt ?? 0))
+  }
+  const rates = await fetchRateMap('transport')
+  return mapTransportRow(data, rates)
 }
 
 /**

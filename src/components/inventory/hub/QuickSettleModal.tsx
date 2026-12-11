@@ -126,8 +126,8 @@ export function QuickSettleModal({
         .update({
           bill_rate: billRateNum,
           actual_rate: saudaRateNum,
-          rate_diff: finalDiff,
-          rtgs_amount: finalAmount,
+          // rate_diff and rtgs_amount are worked out by the database from the two rates and the
+          // weight; sending them is rejected.
           amount_paid: paidNum,
           payment_status: finalStatus,
           payment_mode: paymentMode,

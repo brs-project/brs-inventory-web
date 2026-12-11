@@ -72,6 +72,15 @@ export interface CreateInventoryTransactionInput {
   remarks?: string;
   saudaRatePerMt?: number | '';
   saudaRate?: number | '';
+  /** Inward bill details. Need the 20261211000000_inward_bill_fields migration. */
+  bill_type?: 'NC' | 'C';
+  bill_to?: 'Ship to' | 'Godown';
+  bill_to_target?: string;
+  /**
+   * Basic rate, INR per kg. Stored in inventory_transaction_rates, which the database hides from
+   * operators and viewers (migration 20261211010000). Pass it only for roles that may see money.
+   */
+  basic_rate_per_kg?: number | null;
 }
 
 export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTransaction {
@@ -207,7 +216,7 @@ export async function fetchInventoryTransactions(
 /** Create a live inventory transaction in Supabase */
 export async function createInventoryTransaction(
   payload: CreateInventoryTransactionInput
-): Promise<InventoryTransaction> {
+): Promise<InventoryTransaction & { billFieldsSkipped?: boolean }> {
   const transaction_date =
     payload.transactionDate ||
     (payload.transaction_date instanceof Date
@@ -272,20 +281,46 @@ export async function createInventoryTransaction(
   if (payload.transporter_id) insertPayload.transporter_id = payload.transporter_id;
   delete insertPayload.weight_kg;
 
-  console.log('[inventoryService.createInventoryTransaction] Insert Payload:', insertPayload);
+  const billExtras: Record<string, any> = {};
+  if (payload.bill_type) billExtras.bill_type = payload.bill_type;
+  if (payload.bill_to) billExtras.bill_to = payload.bill_to;
+  if (payload.bill_to_target) billExtras.bill_to_target = payload.bill_to_target;
+
+  console.log('[inventoryService.createInventoryTransaction] Insert Payload:', { ...insertPayload, ...billExtras });
 
   // Clean .select().single() without nested relational selectors
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('inventory_transactions')
-    .insert(insertPayload)
+    .insert({ ...insertPayload, ...billExtras })
     .select()
     .single();
+
+  // Migration not applied yet: the new columns do not exist. Save the weighment without them
+  // rather than blocking the weighbridge, and tell the caller so it can warn the user.
+  let billFieldsSkipped = false;
+  if (error && Object.keys(billExtras).length > 0 && /bill_type|bill_to/.test(error.message || '')) {
+    console.warn('Bill fields not saved: run migration 20261211000000_inward_bill_fields.sql', error.message);
+    billFieldsSkipped = true;
+    ({ data, error } = await supabase.from('inventory_transactions').insert(insertPayload).select().single());
+  }
 
   if (error) {
     console.error('Error creating inventory transaction:', error);
     const detail = error.details ? ` (${error.details})` : '';
     const hint = error.hint ? ` [Hint: ${error.hint}]` : '';
     throw new Error(`${error.message}${detail}${hint}`);
+  }
+
+  // The rate lives in its own table so the database can keep it from operators and viewers.
+  if (payload.basic_rate_per_kg != null) {
+    // New table, not yet in the generated types.
+    const { error: rateErr } = await (supabase as any)
+      .from('inventory_transaction_rates')
+      .insert({ transaction_id: (data as { id: string }).id, basic_rate_per_kg: payload.basic_rate_per_kg });
+    if (rateErr) {
+      console.warn('Basic rate not saved: run migration 20261211010000_inward_rate_private.sql', rateErr.message);
+      billFieldsSkipped = true;
+    }
   }
 
   // Auto-sync inward entry into public.bill_settlements for commercial under-billing
@@ -297,22 +332,25 @@ export async function createInventoryTransaction(
         ? Number(payload.saudaRate)
         : 0;
 
-      await supabase.from('bill_settlements').insert({
+      // The database works out quantity_kg, rate_diff, rtgs_amount and billing_type itself from the
+      // weight and the two rates; sending any of them is rejected.
+      const { error: billErr } = await supabase.from('bill_settlements').insert({
         bill_date: transaction_date,
         party_id,
         quality_grade_id,
         lorry_no: lorry_number,
         quantity_mt: weight_mt,
-        quantity_kg: Math.round(weight_mt * 1000),
         actual_rate: saudaKgRate,
         bill_rate: 0,
-        rate_diff: 0,
-        rtgs_amount: 0,
-        billing_type: 'UNDER_BILLING',
         payment_status: 'pending',
         notes: invoice_no ? `Inward Slip: ${invoice_no}` : null,
       });
-      console.log('[inventoryService] Successfully auto-synced inward consignment to bill_settlements.');
+      if (billErr) {
+        // The weighment itself is saved; the bill row can be added later from Billing.
+        console.warn('[inventoryService] Bill row not created for this inward entry:', billErr.message);
+      } else {
+        console.log('[inventoryService] Successfully auto-synced inward consignment to bill_settlements.');
+      }
     } catch (syncErr) {
       console.warn('[inventoryService] Notice: auto-sync to bill_settlements warning:', syncErr);
     }
@@ -378,6 +416,7 @@ export async function createInventoryTransaction(
     vehicle_out_id: row.lorry_number || undefined,
     parties: partyObj,
     qualities: qualityObj,
+    billFieldsSkipped,
   };
 }
 

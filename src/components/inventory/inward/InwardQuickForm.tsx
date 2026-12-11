@@ -3,7 +3,8 @@ import { Loader2 } from 'lucide-react'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
-import type { InwardFormData, YardLot } from './types'
+import { getISTTodayDateString } from '@lib/dateUtils'
+import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
 
@@ -16,11 +17,51 @@ export interface InwardQuickFormProps {
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
-  onSave: (printAfter?: boolean) => void
+  /** Resolves true when the entry was saved, so the form can start clean for the next truck. */
+  onSave: (printAfter?: boolean) => Promise<boolean> | void
   onClear: () => void
 }
 
-type FieldKey = 'lorry' | 'party' | 'grade' | 'gross' | 'tare' | 'deduction'
+type FieldKey = 'lorry' | 'party' | 'grade' | 'gross' | 'tare' | 'deduction' | 'date' | 'shipTo'
+
+/** Tab / Enter order. Rate fields (11, 12) only exist for roles that may see money. */
+const SEQ: Record<FieldKey, number> = { lorry: 1, party: 2, grade: 3, gross: 4, tare: 5, deduction: 6, date: 7, shipTo: 10 }
+
+function Segmented<T extends string>({
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  name: string
+  value: T
+  options: T[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div role="radiogroup" className="inline-flex h-10 w-full overflow-hidden rounded-md border border-slate-300">
+      {options.map((o) => (
+        <label
+          key={o}
+          className={cn(
+            'flex flex-1 cursor-pointer items-center justify-center text-sm font-medium focus-within:ring-2 focus-within:ring-inset focus-within:ring-indigo-500/40',
+            value === o ? 'bg-primary text-white' : 'bg-white text-slate-700 hover:bg-slate-50'
+          )}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={o}
+            checked={value === o}
+            onChange={() => onChange(o)}
+            className="sr-only"
+          />
+          {o}
+        </label>
+      ))}
+    </div>
+  )
+}
 
 const inputClass = (invalid: boolean) =>
   cn(
@@ -111,6 +152,13 @@ export function InwardQuickForm({
   if (gross <= 0) errors.gross = 'Enter the gross weight.'
   if (tare <= 0) errors.tare = 'Enter the tare weight.'
   else if (gross > 0 && tare >= gross) errors.tare = 'Tare must be less than gross.'
+  const today = getISTTodayDateString()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.transactionDate) || Number.isNaN(Date.parse(values.transactionDate))) {
+    errors.date = 'Pick a valid date.'
+  } else if (values.transactionDate > today) {
+    errors.date = 'The date cannot be in the future.'
+  }
+  if (values.billTo === 'Ship to' && !values.shipToAddress.trim()) errors.shipTo = 'Enter who or where it ships to.'
   if (deductionKg < 0) errors.deduction = 'Deduction cannot be negative.'
   else if (gross > tare && tare > 0 && deductionKg / 1000 >= gross - tare) {
     errors.deduction = 'Deduction must be less than the load.'
@@ -127,19 +175,19 @@ export function InwardQuickForm({
     return true
   }
 
-  const trySave = (printAfter = false) => {
-    const keys: FieldKey[] = ['lorry', 'party', 'grade', 'gross', 'tare', 'deduction']
+  const trySave = async (printAfter = false) => {
+    const keys = Object.keys(SEQ) as FieldKey[]
     setTouched(Object.fromEntries(keys.map((k) => [k, true])))
-    const firstBad = keys.findIndex((k) => errors[k])
-    if (firstBad >= 0) {
-      focusSeq(firstBad + 1)
+    const firstBad = keys.filter((k) => errors[k]).sort((a, b) => SEQ[a] - SEQ[b])[0]
+    if (firstBad) {
+      focusSeq(SEQ[firstBad])
       return
     }
-    onSave(printAfter)
+    if ((await onSave(printAfter)) === true) setTouched({})
   }
 
   // Enter moves to the next field; Enter on the last field saves.
-  const lastSeq = showRate ? 8 : 7
+  const lastSeq = showRate ? 12 : 10
   const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const target = e.target as HTMLElement
@@ -266,35 +314,90 @@ export function InwardQuickForm({
           />
         </Field>
 
-        <Field label="Godown bay" help="Where this load is unloaded.">
-          <div data-seq={7}>
-            <SearchableSelect
-              options={BAYS.map((b) => ({ value: b, label: b }))}
-              value={values.targetYardLot}
-              onChange={(v) => onChange('targetYardLot', v as YardLot)}
-              placeholder="Search godown bay"
-              searchPlaceholder="Type bay name"
-            />
+        <Field label="Date" error={visible('date')} help="Defaults to today. Change it to enter an earlier weighment.">
+          <input
+            data-seq={7}
+            type="date"
+            value={values.transactionDate}
+            max={today}
+            onChange={(e) => onChange('transactionDate', e.target.value)}
+            onBlur={() => touch('date')}
+            className={cn(inputClass(!!visible('date')), 'font-mono tabular-nums')}
+          />
+        </Field>
+
+        <Field label="Type of bill">
+          <div data-seq={8}>
+            <Segmented<BillType> name="billType" value={values.billType} options={['NC', 'C']} onChange={(v) => onChange('billType', v)} />
           </div>
         </Field>
 
-        {showRate && (
-          <Field label="Agreed rate (₹/kg)" help="The price agreed with the supplier. Leave empty if not known yet.">
+        <Field label="Bill to">
+          <div data-seq={9}>
+            <Segmented<BillTo> name="billTo" value={values.billTo} options={['Ship to', 'Godown']} onChange={(v) => onChange('billTo', v)} />
+          </div>
+        </Field>
+
+        {values.billTo === 'Godown' ? (
+          <Field label="Godown bay" help="Where this load is unloaded.">
+            <div data-seq={10}>
+              <SearchableSelect
+                options={BAYS.map((b) => ({ value: b, label: b }))}
+                value={values.targetYardLot}
+                onChange={(v) => onChange('targetYardLot', v as YardLot)}
+                placeholder="Search godown bay"
+                searchPlaceholder="Type bay name"
+              />
+            </div>
+          </Field>
+        ) : (
+          <Field label="Ship to" error={visible('shipTo')} help="Consignee name or delivery address.">
             <input
-              data-seq={8}
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
-              value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
-              onChange={(e) => {
-                const kg = num(e.target.value)
-                onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
-              }}
-              placeholder="0"
-              className={cn(inputClass(false), 'text-right font-mono')}
+              data-seq={10}
+              value={values.shipToAddress}
+              onChange={(e) => onChange('shipToAddress', e.target.value)}
+              onBlur={() => touch('shipTo')}
+              placeholder="Consignee / address"
+              maxLength={200}
+              className={inputClass(!!visible('shipTo'))}
+              autoComplete="off"
             />
           </Field>
+        )}
+
+        {showRate && (
+          <>
+            <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
+              <input
+                data-seq={11}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={values.basicRatePerKg ?? ''}
+                onChange={(e) => onChange('basicRatePerKg', num(e.target.value))}
+                placeholder="0"
+                className={cn(inputClass(false), 'text-right font-mono')}
+              />
+            </Field>
+
+            <Field label="Agreed rate (₹/kg)" help="The price agreed with the supplier. Leave empty if not known yet.">
+              <input
+                data-seq={12}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
+                onChange={(e) => {
+                  const kg = num(e.target.value)
+                  onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
+                }}
+                placeholder="0"
+                className={cn(inputClass(false), 'text-right font-mono')}
+              />
+            </Field>
+          </>
         )}
       </div>
 

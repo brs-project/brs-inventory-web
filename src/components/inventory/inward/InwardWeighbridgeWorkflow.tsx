@@ -122,6 +122,10 @@ export function InwardWeighbridgeWorkflow() {
     qualityGradeId: '',
     targetYardLot: 'Main Yard',
     saudaRatePerMt: '',
+    basicRatePerKg: '',
+    billType: 'C',
+    billTo: 'Godown',
+    shipToAddress: '',
     grossWeightMt: '',
     tareWeightMt: '',
     deductionValue: '',
@@ -202,7 +206,7 @@ export function InwardWeighbridgeWorkflow() {
     setSubmitError(null)
   }
 
-  const handleSave = async (printAfter = false) => {
+  const handleSave = async (printAfter = false): Promise<boolean> => {
     setSubmitError(null)
     setIsSubmitting(true)
     try {
@@ -217,7 +221,15 @@ export function InwardWeighbridgeWorkflow() {
         transaction_type: 'INWARD',
         status: 'Completed',
         saudaRatePerMt: showRate ? formData.saudaRatePerMt : '',
+        bill_type: formData.billType,
+        bill_to: formData.billTo,
+        bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
+        // Rates are money: never sent from an operator's session.
+        basic_rate_per_kg: showRate && formData.basicRatePerKg !== '' && formData.basicRatePerKg != null ? Number(formData.basicRatePerKg) : null,
       })
+      if (createdTxn.billFieldsSkipped) {
+        setSubmitError('Saved, but some bill details (bill type, bill to or basic rate) were not stored. Check that both database migrations have been run.')
+      }
 
       // Remember this lorry's tare for next time (not critical if it fails)
       try {
@@ -255,6 +267,9 @@ export function InwardWeighbridgeWorkflow() {
         qualityName: selectedQuality?.name || selectedQuality?.quality_name || 'Grade',
         qualityCode: selectedQuality?.hsn_code || selectedQuality?.quality_code,
         targetYardLot: formData.targetYardLot,
+        billType: formData.billType,
+        billTo: formData.billTo,
+        shipToAddress: formData.billTo === 'Ship to' ? formData.shipToAddress.trim() || undefined : undefined,
         lorryNumber: formData.lorryNumber.trim().toUpperCase(),
         transporterName: formData.transporterName || undefined,
         supplierChallanNo: formData.supplierChallanNo || undefined,
@@ -271,9 +286,11 @@ export function InwardWeighbridgeWorkflow() {
       setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
       setTareFilledFromVisit(false)
       setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 50)
+      return true
     } catch (err: any) {
       console.error('Error saving inward transaction:', err)
       setSubmitError(err?.message ? `Could not save. ${err.message}` : 'Could not save. Try again.')
+      return false
     } finally {
       setIsSubmitting(false)
     }

@@ -1,5 +1,9 @@
 export type YardLot = 'Main Yard' | 'Bay 1' | 'Bay 2' | 'Sponge Bay' | 'Open Lot'
 
+export type BillType = 'NC' | 'C'
+
+export type BillTo = 'Ship to' | 'Godown'
+
 export type DeductionUnit = 'kg' | 'MT'
 
 export interface KnownVehicle {
@@ -23,6 +27,11 @@ export interface InwardFormData {
   qualityGradeId: string
   targetYardLot: YardLot
   saudaRatePerMt?: number | ''
+  basicRatePerKg?: number | ''
+  billType: BillType
+  billTo: BillTo
+  /** Consignee / address when billTo is 'Ship to'. */
+  shipToAddress: string
 
   // Step 3: Weighbridge Scale
   grossWeightMt: number | ''
@@ -57,6 +66,11 @@ export interface SavedWeighbridgeRecord {
   transporterName?: string
   supplierChallanNo?: string
   saudaRatePerMt?: number
+  basicRatePerKg?: number
+  /** Missing on slips reprinted from older records. */
+  billType?: BillType
+  billTo?: BillTo
+  shipToAddress?: string
   grossWeightMt: number
   tareWeightMt: number
   deductionMt: number

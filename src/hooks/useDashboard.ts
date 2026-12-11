@@ -28,16 +28,16 @@ export function useDashboard() {
     queryKey: ['dashboard-metrics-live'],
     queryFn: async () => {
       // 1. Fetch live transactions
-      const invTxns = await fetchAllRows(
-        'inventory_transactions',
-        '*, parties(name, code), quality_grades(name, hsn_code)'
-      )
+      // Drafts and cancelled entries never moved material, so they stay out of every figure.
+      const counted = (r: { status?: string | null }) => !['draft', 'cancelled'].includes((r.status || '').toLowerCase())
+      const invTxns = (
+        await fetchAllRows('inventory_transactions', '*, parties(name, code), quality_grades(name, hsn_code)')
+      ).filter(counted)
 
       // 2. Fetch live dispatches
-      const dispatches = await fetchAllRows(
-        'dispatch_records',
-        '*, parties!party_id(name, code), quality_grades(name, hsn_code)'
-      )
+      const dispatches = (
+        await fetchAllRows('dispatch_records', '*, parties!party_id(name, code), quality_grades(name, hsn_code)')
+      ).filter(counted)
 
       // 3. Fetch live parties & quality grades
       const { data: parties } = await supabase.from('parties').select('*')
