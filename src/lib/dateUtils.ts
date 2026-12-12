@@ -110,10 +110,23 @@ export function formatISTTime(
   }
 }
 
+/**
+ * Whole days from start to end, counting both ends ("2026-01-01" to "2026-01-30" is 30).
+ * Returns 0 if either date is missing or end is before start.
+ */
+export function daysInclusive(startYmd: string, endYmd: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startYmd) || !/^\d{4}-\d{2}-\d{2}$/.test(endYmd)) return 0;
+  const [sy, sm, sd] = startYmd.split('-').map(Number);
+  const [ey, em, ed] = endYmd.split('-').map(Number);
+  const diff = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000);
+  return diff < 0 ? 0 : diff + 1;
+}
+
 export default {
   formatISTDateTime,
   formatISTDate,
   getISTTodayDateString,
+  daysInclusive,
   formatISTTime,
   IST_TIMEZONE,
 };

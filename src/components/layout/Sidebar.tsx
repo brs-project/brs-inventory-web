@@ -8,6 +8,7 @@ import {
   Factory,
   Route,
   Layers,
+  BadgePercent,
   BarChart3,
   ShieldCheck,
   SlidersHorizontal,
@@ -61,6 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Parties', to: '/master?tab=parties', match: '/master', masterTab: 'parties', icon: <Factory className={icon} /> },
       { label: 'Transporters', to: '/master?tab=transporters', match: '/master', masterTab: 'transporters', icon: <Route className={icon} /> },
       { label: 'Quality Grades', to: '/master?tab=grades', match: '/master', masterTab: 'grades', icon: <Layers className={icon} /> },
+      { label: 'Party Rates', to: '/master/party-rates', match: '/master/party-rates', icon: <BadgePercent className={icon} />, moneyOnly: true },
     ],
   },
   {
@@ -92,7 +94,7 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
     }
     if (item.masterTab) {
       const t = new URLSearchParams(location.search).get('tab') || 'parties'
-      return location.pathname.startsWith('/master') && t === item.masterTab
+      return location.pathname.startsWith('/master') && !location.pathname.startsWith('/master/party-rates') && t === item.masterTab
     }
     return location.pathname === item.match || location.pathname.startsWith(item.match + '/')
   }

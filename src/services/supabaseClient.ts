@@ -498,6 +498,43 @@ export type Database = {
           },
         ]
       }
+      party_rate_contracts: {
+        Row: {
+          id: string
+          party_id: string
+          start_date: string
+          end_date: string
+          actual_rate: number
+          over_billing_rate: number
+          rate_diff: number
+          is_active: boolean
+          remarks: string | null
+          created_by: string | null
+          created_at: string
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          party_id: string
+          start_date: string
+          end_date: string
+          actual_rate: number
+          over_billing_rate: number
+          is_active?: boolean
+          remarks?: string | null
+        }
+        Update: {
+          party_id?: string
+          start_date?: string
+          end_date?: string
+          actual_rate?: number
+          over_billing_rate?: number
+          is_active?: boolean
+          remarks?: string | null
+        }
+        Relationships: []
+      }
       parties: {
         Row: {
           city: string
@@ -838,6 +875,7 @@ export type Database = {
           default_gst_rate: number
           lock_settled_bills: boolean
           default_date_preset: string
+          rate_unit: string
           updated_at: string | null
         }
         Insert: {
@@ -848,6 +886,7 @@ export type Database = {
           default_gst_rate?: number
           lock_settled_bills?: boolean
           default_date_preset?: string
+          rate_unit?: string
           updated_at?: string | null
         }
         Update: {
@@ -858,6 +897,7 @@ export type Database = {
           default_gst_rate?: number
           lock_settled_bills?: boolean
           default_date_preset?: string
+          rate_unit?: string
           updated_at?: string | null
         }
         Relationships: []
@@ -900,6 +940,29 @@ export type Database = {
       }
     }
     Views: {
+      party_rate_contracts_view: {
+        Row: {
+          id: string
+          party_id: string
+          start_date: string
+          end_date: string
+          actual_rate: number
+          over_billing_rate: number
+          rate_diff: number
+          is_active: boolean
+          remarks: string | null
+          created_by: string | null
+          created_at: string
+          updated_by: string | null
+          updated_at: string
+          status: 'Active' | 'Upcoming' | 'Expired' | 'Inactive'
+          party_code: string
+          party_name: string
+          party_city: string
+          party_gstin: string | null
+        }
+        Relationships: []
+      }
       view_daily_scrap_movement: {
         Row: {
           date: string | null
@@ -1016,7 +1079,18 @@ export type Database = {
       }
     }
     Functions: {
-      [_ in never]: never
+      get_party_rate: {
+        Args: { p_party_id: string; p_txn_date: string }
+        Returns: { contract_id: string; actual_rate: number; over_billing_rate: number }[]
+      }
+      party_rate_contract_usage: {
+        Args: { p_id: string }
+        Returns: { linked_count: number; latest_bill_date: string | null }[]
+      }
+      expire_party_rate_contract: {
+        Args: { p_id: string }
+        Returns: Database['public']['Tables']['party_rate_contracts']['Row'][]
+      }
     }
     Enums: {
       [_ in never]: never

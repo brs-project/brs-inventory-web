@@ -17,6 +17,8 @@ export interface InwardQuickFormProps {
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
+  /** Shown under the Agreed rate, for example when no contract covers the date. */
+  rateHint?: string
   /** Resolves true when the entry was saved, so the form can start clean for the next truck. */
   onSave: (printAfter?: boolean) => Promise<boolean> | void
   onClear: () => void
@@ -100,6 +102,7 @@ export function InwardQuickForm({
   onChange,
   netWeightMt,
   showRate,
+  rateHint,
   isSubmitting,
   submitError,
   tareFilledFromVisit,
@@ -381,7 +384,7 @@ export function InwardQuickForm({
               />
             </Field>
 
-            <Field label="Agreed rate (₹/kg)" help="The price agreed with the supplier. Leave empty if not known yet.">
+            <Field label="Agreed rate (₹/kg)" help={rateHint ?? 'The price agreed with the supplier. Leave empty if not known yet.'}>
               <input
                 data-seq={12}
                 type="number"

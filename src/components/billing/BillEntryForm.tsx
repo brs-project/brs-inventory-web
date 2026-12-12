@@ -1,5 +1,5 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-import { useState, useEffect, useMemo, useId } from 'react'
+import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -15,6 +15,7 @@ import { DraftRestoreBanner } from './form/DraftRestoreBanner'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 import { fetchRateMap } from '@/services/masterRatesService'
+import { usePartyRateLookup } from '@/hooks/usePartyRates'
 
 const DRAFT_KEY = 'brs_bill_entry_draft_v2'
 
@@ -177,6 +178,7 @@ export function BillEntryForm({
     handleSubmit,
     control,
     setValue,
+    getValues,
     watch,
     reset,
     formState: { errors, isDirty },
@@ -258,6 +260,24 @@ export function BillEntryForm({
   const watchedBillRate = watch('bill_rate')
   const watchedActualRate = watch('actual_rate')
   const watchedPaymentStatus = watch('payment_status')
+  const watchedBillDate = watch('bill_date')
+
+  // Contract rates for this firm on this bill date. Filled only into empty fields, or fields this
+  // lookup filled earlier, so anything typed by hand is kept.
+  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(watchedPartyId || undefined, watchedBillDate)
+  const autoFilled = useRef<{ actual: number; bill: number } | null>(null)
+  useEffect(() => {
+    if (!contractRate) return
+    const isEmpty = (v: unknown) => v === '' || v == null || (typeof v === 'number' && Number.isNaN(v))
+    const prev = autoFilled.current
+    if (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual)) {
+      setValue('actual_rate', contractRate.actual_rate, { shouldValidate: true })
+    }
+    if (isEmpty(getValues('bill_rate')) || (prev && getValues('bill_rate') === prev.bill)) {
+      setValue('bill_rate', contractRate.over_billing_rate, { shouldValidate: true })
+    }
+    autoFilled.current = { actual: contractRate.actual_rate, bill: contractRate.over_billing_rate }
+  }, [contractRate, getValues, setValue])
 
   // Find party object
   const matchedParty = useMemo(() => {
@@ -559,6 +579,9 @@ export function BillEntryForm({
               />
               <p className="mt-1 text-sm text-slate-600">Rate on the supplier's bill</p>
               {err(errors.bill_rate?.message)}
+              {noContract && !errors.bill_rate && (
+                <p className="mt-1 text-xs text-slate-500">No rate contract found for this date.</p>
+              )}
             </div>
             <div>
               <label className={lab} htmlFor={`${formId}-agr`}>Agreed rate (₹/kg)</label>

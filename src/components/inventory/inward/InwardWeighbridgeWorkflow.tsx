@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Printer } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/services/supabaseClient'
@@ -8,6 +8,7 @@ import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
 import { getISTTodayDateString, formatISTTime } from '@lib/dateUtils'
+import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -145,6 +146,25 @@ export function InwardWeighbridgeWorkflow() {
   const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
 
   const showRate = canSeeMoney(user?.role)
+
+  // Contract rate for this firm on this date. Never looked up for operators and viewers.
+  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
+    showRate ? formData.partyId || undefined : undefined,
+    formData.transactionDate
+  )
+  const rateUnit = useRateUnit()
+  const autoRate = useRef<number | ''>('')
+  useEffect(() => {
+    if (!showRate) return
+    // The field holds ₹ per MT; the contract is in the unit set in Settings.
+    const perMt: number | '' = contractRate
+      ? Math.round(contractRate.actual_rate * (rateUnit === '₹/MT' ? 1 : 1000) * 100) / 100
+      : ''
+    setFormData((f) =>
+      f.saudaRatePerMt === '' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f
+    )
+    autoRate.current = perMt
+  }, [contractRate, rateUnit, showRate])
 
   // Calculations: Net = Gross - Tare - Deduction (deduction typed in kg)
   const grossNum = typeof formData.grossWeightMt === 'number' ? formData.grossWeightMt : 0
@@ -339,6 +359,7 @@ export function InwardWeighbridgeWorkflow() {
           onChange={updateField}
           netWeightMt={netWeightMt}
           showRate={showRate}
+          rateHint={noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
           isSubmitting={isSubmitting}
           submitError={submitError}
           tareFilledFromVisit={tareFilledFromVisit}

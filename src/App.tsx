@@ -16,6 +16,7 @@ const Login = lazy(() => import('@pages/auth/Login').then((m) => ({ default: m.L
 const ForgotPassword = lazy(() => import('@pages/auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword })))
 const Dashboard = lazy(() => import('@pages/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })))
 const MasterHub = lazy(() => import('@pages/master/MasterHub').then((m) => ({ default: m.MasterHub })))
+const PartyRates = lazy(() => import('@pages/master/PartyRates').then((m) => ({ default: m.PartyRates })))
 const Transports = lazy(() => import('@pages/master/Transports').then((m) => ({ default: m.Transports })))
 const InventoryHub = lazy(() => import('@pages/inventory/InventoryHub').then((m) => ({ default: m.InventoryHub })))
 const AddTransaction = lazy(() => import('@pages/inventory/AddTransaction').then((m) => ({ default: m.AddTransaction })))
@@ -102,6 +103,7 @@ export function App() {
               <Route path="/master/parties" element={<Navigate to="/master?tab=parties" replace />} />
               <Route path="/master/transporters" element={<Navigate to="/master?tab=transporters" replace />} />
               <Route path="/master/qualities" element={<Navigate to="/master?tab=grades" replace />} />
+              <Route path="/master/party-rates" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><PartyRates /></ProtectedRoute>} />
               <Route path="/master/transports" element={<Transports />} />
               <Route path="/master/vehicles" element={<Transports />} />
 

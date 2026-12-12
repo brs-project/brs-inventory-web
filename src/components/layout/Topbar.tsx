@@ -30,6 +30,7 @@ function getTrail(pathname: string, search: string): Array<{ label: string; to?:
     return [home, { label: 'Operations', to: '/inventory?tab=inward' }, { label: name }]
   }
   if (pathname.startsWith('/reports')) return [home, { label: 'Reports' }, { label: pathname.includes('rate-difference') ? 'Rate difference' : 'Agreed rate' }]
+  if (pathname.startsWith('/master/party-rates')) return [home, { label: 'Master Hub', to: '/master' }, { label: 'Party Rates' }]
   if (pathname === '/master' || pathname.startsWith('/master/')) {
     const name = tab === 'transporters' ? 'Transporters' : tab === 'grades' ? 'Grades' : 'Parties'
     return [home, { label: 'Master Hub', to: '/master' }, { label: name }]

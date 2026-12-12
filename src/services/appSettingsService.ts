@@ -7,6 +7,7 @@ export interface AppSettingsPayload {
   default_gst_rate?: number
   lock_settled_bills?: boolean
   default_date_preset?: string
+  rate_unit?: string
 }
 
 export interface AppSettingsData {
@@ -17,6 +18,8 @@ export interface AppSettingsData {
   default_gst_rate: number
   lock_settled_bills: boolean
   default_date_preset: string
+  /** Label for contract and bill rates: '₹/kg' or '₹/MT'. Label only, no conversion. */
+  rate_unit: string
   updated_at?: string | null
 }
 
@@ -28,6 +31,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsData = {
   default_gst_rate: 18.0,
   lock_settled_bills: true,
   default_date_preset: 'CURRENT_MONTH',
+  rate_unit: '₹/kg',
 }
 
 /**
@@ -53,6 +57,7 @@ export async function fetchAppSettings(): Promise<AppSettingsData> {
     default_gst_rate: Number(data.default_gst_rate ?? 18),
     lock_settled_bills: Boolean(data.lock_settled_bills ?? true),
     default_date_preset: data.default_date_preset || 'CURRENT_MONTH',
+    rate_unit: data.rate_unit || '₹/kg',
     updated_at: data.updated_at,
   }
 }
@@ -85,6 +90,7 @@ export async function updateAppSettings(payload: AppSettingsPayload): Promise<Ap
     default_gst_rate: Number(data.default_gst_rate ?? 18),
     lock_settled_bills: Boolean(data.lock_settled_bills ?? true),
     default_date_preset: data.default_date_preset || 'CURRENT_MONTH',
+    rate_unit: data.rate_unit || '₹/kg',
     updated_at: data.updated_at,
   }
 }
