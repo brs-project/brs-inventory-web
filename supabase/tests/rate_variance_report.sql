@@ -44,7 +44,7 @@ begin
   for r in
     select distinct on (lower(role)) lower(role) as role, email, coalesce(auth_user_id, gen_random_uuid()) as uid
     from public.user_profiles
-    where is_active and email is not null and lower(role) in ('operator', 'viewer', 'admin')
+    where is_active and email is not null and lower(role) in ('operator', 'viewer', 'admin', 'manager', 'accountant', 'auditor')
     order by lower(role), created_at
   loop
     foreach fn in array calls loop
@@ -60,11 +60,11 @@ begin
       execute 'reset role';
       insert into _rv_check values (
         'B access', r.role || ' · ' || regexp_replace(fn, '^select count\(\*\) from public\.', ''),
-        case when r.role = 'admin' then 'allowed' else 'refused (functions) / 0 rows (view)' end,
+        case when r.role in ('admin','manager','accountant','auditor') then 'allowed' else 'refused (functions) / 0 rows (view)' end,
         res,
         case
-          when r.role = 'admin' and res like 'allowed%' then 'PASS'
-          when r.role <> 'admin' and (res like 'refused%' or res = 'allowed, 0 row(s)') then 'PASS'
+          when r.role in ('admin','manager','accountant','auditor') and res like 'allowed%' then 'PASS'
+          when r.role in ('operator','viewer') and (res like 'refused%' or res = 'allowed, 0 row(s)') then 'PASS'
           else 'FAIL'
         end
       );

@@ -14,6 +14,8 @@
 --                       admin sees 4); update own name 1;
 --                       promote self to admin = blocked; update transports / vehicles: operator >0, viewer 0.
 --   admin:              everything as before; audit_logs update and delete stay 0 (nobody may).
+-- manager: changes parties / grades / transporters / settings (they are allowed); accountant and auditor: 0 or blocked
+--          on all master tables; auditor also reads audit_logs (accountant reads 0); manager reads audit_logs too.
 -- Expected for admin: reads everything; user_profiles update and master-table updates touch rows.
 
 drop table if exists pg_temp._sens_check;
@@ -47,7 +49,7 @@ begin
   for r in
     select distinct on (lower(role)) lower(role) as role, email, coalesce(auth_user_id, gen_random_uuid()) as uid
     from public.user_profiles
-    where is_active and email is not null and lower(role) in ('operator', 'viewer', 'admin')
+    where is_active and email is not null and lower(role) in ('operator', 'viewer', 'admin', 'manager', 'accountant', 'auditor')
     order by lower(role), created_at
   loop
     n := n + 1;
