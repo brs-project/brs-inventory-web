@@ -29,6 +29,7 @@ const AddBillEntry = lazy(() => import('@pages/billing/AddBillEntry').then((m) =
 const ViewBills = lazy(() => import('@pages/billing/ViewBills').then((m) => ({ default: m.ViewBills })))
 const EditBillEntry = lazy(() => import('@pages/billing/EditBillEntry').then((m) => ({ default: m.EditBillEntry })))
 const SaudaRateReport = lazy(() => import('@pages/reports/SaudaRateReport').then((m) => ({ default: m.SaudaRateReport })))
+const RateDiffQtyReport = lazy(() => import('@pages/reports/RateDiffQtyReport').then((m) => ({ default: m.RateDiffQtyReport })))
 const RateDifferenceReport = lazy(() => import('@pages/reports/RateDifferenceReport').then((m) => ({ default: m.RateDifferenceReport })))
 const MyProfile = lazy(() => import('@pages/profile/MyProfile').then((m) => ({ default: m.MyProfile })))
 const UserManagement = lazy(() => import('@pages/settings/UserManagement').then((m) => ({ default: m.UserManagement })))
@@ -130,6 +131,7 @@ export function App() {
               <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
               <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
               <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
+              <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDiffQtyReport /></ProtectedRoute>} />
               <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDifferenceReport /></ProtectedRoute>} />
 
               {/* Account Profile Route */}

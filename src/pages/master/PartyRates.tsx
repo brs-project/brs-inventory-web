@@ -168,7 +168,7 @@ export function PartyRates() {
                 <th className="px-4 py-2.5">Validity</th>
                 <th className="px-4 py-2.5 text-right">Actual rate ({unit})</th>
                 <th className="px-4 py-2.5 text-right">Over billing ({unit})</th>
-                <th className="px-4 py-2.5 text-right">Rate diff</th>
+                <th className="px-4 py-2.5 text-right">Rate diff (Actual − Bill)</th>
                 <th className="px-4 py-2.5">Status</th>
                 <th className="w-12 px-2 py-2.5">
                   <span className="sr-only">Actions</span>

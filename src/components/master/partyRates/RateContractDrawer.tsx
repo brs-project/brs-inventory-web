@@ -307,7 +307,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     diff > 0 ? 'border-amber-200 bg-amber-50 text-amber-900' : diff < 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-slate-50 text-slate-700'
                   )}
                 >
-                  Rate diff (Actual − Over billing): <strong>{diff.toFixed(2)}</strong> {rateUnit}
+                  Rate diff (Actual − Bill): <strong>{diff.toFixed(2)}</strong> {rateUnit}
                   <span className="ml-1 text-xs">
                     {diff < 0 ? '· over-billing' : diff > 0 ? '· under-billing' : '· no difference'}
                   </span>

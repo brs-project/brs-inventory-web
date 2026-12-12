@@ -9,6 +9,7 @@ import {
   Route,
   Layers,
   BadgePercent,
+  Scale,
   BarChart3,
   ShieldCheck,
   SlidersHorizontal,
@@ -69,6 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Setup',
     items: [
       { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <BarChart3 className={icon} />, moneyOnly: true },
+      { label: 'Rate Diff × Qty', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: <Scale className={icon} />, moneyOnly: true },
       { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <ShieldCheck className={icon} />, adminOnly: true },
       { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <SlidersHorizontal className={icon} />, managerOnly: true },
     ],
@@ -96,6 +98,8 @@ export function Sidebar({ onItemClick, className }: SidebarProps) {
       const t = new URLSearchParams(location.search).get('tab') || 'parties'
       return location.pathname.startsWith('/master') && !location.pathname.startsWith('/master/party-rates') && t === item.masterTab
     }
+    // The general Reports item stays quiet while the Rate Diff × Qty report is open.
+    if (item.match === '/reports' && location.pathname.startsWith('/reports/rate-diff-qty')) return false
     return location.pathname === item.match || location.pathname.startsWith(item.match + '/')
   }
 

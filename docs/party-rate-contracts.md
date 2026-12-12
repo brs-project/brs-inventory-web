@@ -40,3 +40,14 @@ Audit entries (CREATE, UPDATE, EXPIRE, DEACTIVATE) are written by a database tri
 8. Add bill: picking the firm and date fills Actual and Invoice rate, still editable.
 9. Sign in as operator: no Party Rates menu, `/master/party-rates` shows 403, Inward shows no rate fields.
 10. Run `supabase/tests/bill_settlements_by_role.sql` style impersonation against `party_rate_contracts` (operator expects 0 rows).
+
+## Rate Diff × Qty report
+
+Reports › Rate Diff × Qty (`/reports/rate-diff-qty`). Admin, Manager, Accountant and Auditor only; Operator and Viewer are blocked in the sidebar, the route and (by row-level security) the data.
+
+- `rate_diff = Actual − Bill` (for example 40 − 42 = −2). Negative means the bill is higher than the actual rate.
+- Quantity is converted to the rate unit from `app_settings.rate_unit`: per kg uses kg, per MT uses MT. Amount = rate_diff × that quantity.
+- Contract check: each bill is compared with the active slab for its firm on its bill date: "No slab", "Differs from slab" or "Matches slab".
+- Bill type (NC / C) is saved on the inward weighment, not on the bill, so it is matched by firm + day + lorry. Bills with no matching weighment show "—" and drop out when NC or C is chosen.
+- Settlement: "Settled" = paid; "Pending" includes part-paid.
+- Files: `src/lib/rateDiffReport.ts` (maths, tests in `rateDiffReport.test.ts`), `src/services/rateDiffReportService.ts`, `src/hooks/useRateDiffReport.ts`, `src/pages/reports/RateDiffQtyReport.tsx`.

@@ -382,6 +382,7 @@ export type Database = {
       }
       inventory_transactions: {
         Row: {
+          bill_type: string | null
           created_at: string | null
           id: string
           invoice_no: string | null
@@ -397,6 +398,7 @@ export type Database = {
           weight_mt: number
         }
         Insert: {
+          bill_type?: string | null
           created_at?: string | null
           id?: string
           invoice_no?: string | null
@@ -412,6 +414,7 @@ export type Database = {
           weight_mt?: number
         }
         Update: {
+          bill_type?: string | null
           created_at?: string | null
           id?: string
           invoice_no?: string | null
