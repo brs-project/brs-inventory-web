@@ -6,8 +6,12 @@ import {
   Eye,
   Printer,
   Edit3,
+  Trash2,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
+import { deleteBillSettlement } from '@/services/billingService'
+import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
 import { PageHeader } from '@components/ui/PageHeader'
@@ -57,6 +61,9 @@ export function InventoryHub() {
   // Operators and viewers never see rates; only roles that enter weights get the entry buttons.
   const isOperator = !canSeeMoney(user?.role)
   const canEnter = canEnterWeights(user?.role)
+  // Same rules as the database: weighments and dispatches are deleted by admin and manager; bills by admin, manager and accountant.
+  const canDeleteWeights = ['admin', 'manager'].includes((user?.role || '').toLowerCase())
+  const canDeleteBills = canEditBilling(user?.role)
 
   // Tab State: 1 = Inward, 2 = Dispatch, 3 = Bill & Under-Billing
   const [searchParams, setSearchParams] = useSearchParams()
@@ -87,8 +94,8 @@ export function InventoryHub() {
   const [selectedSettlementItem, setSelectedSettlementItem] = useState<BillSettlementItem | null>(null)
 
   // Data Hooks
-  const { transactions: inwardTransactions, isLoading: isInwardLoading } = useInventory()
-  const { dispatches, isLoading: isDispatchLoading } = useDispatch()
+  const { transactions: inwardTransactions, isLoading: isInwardLoading, deleteTransaction } = useInventory()
+  const { dispatches, isLoading: isDispatchLoading, deleteDispatch } = useDispatch()
 
   // Bill Settlements Data
   const [billSettlements, setBillSettlements] = useState<BillSettlementItem[]>([])
@@ -119,6 +126,42 @@ export function InventoryHub() {
       loadSettlements()
     }
   }, [isOperator, loadSettlements])
+
+  // Delete (with a confirm box). Hidden unless the role may delete, as the database also enforces.
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch' | 'bill'; id: string; label: string } | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return
+    setIsDeleting(true)
+    try {
+      if (pendingDelete.kind === 'inward') await deleteTransaction(pendingDelete.id)
+      else if (pendingDelete.kind === 'dispatch') await deleteDispatch(pendingDelete.id)
+      else {
+        await deleteBillSettlement(pendingDelete.id)
+        toast.success('Bill deleted')
+        await loadSettlements()
+      }
+      setPendingDelete(null)
+    } catch (err) {
+      // The hooks already show their own error; bills do not, so say it here.
+      if (pendingDelete.kind === 'bill') toast.error(err instanceof Error ? err.message : 'Could not delete the bill')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const deleteBtn = (onClick: () => void, what: string) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Delete ${what}`}
+      title={`Delete ${what}`}
+      className="ml-1.5 inline-flex items-center rounded-lg border border-red-200 px-2 py-1 text-red-700 transition hover:bg-red-50 cursor-pointer shadow-2xs"
+    >
+      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
+  )
 
   // Reset Filters
   // =========================================================================
@@ -584,6 +627,7 @@ export function InventoryHub() {
                           <Eye className="w-3.5 h-3.5 text-zinc-500" />
                           <span>View slip</span>
                         </button>
+                        {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'inward', id: row.id, label: `the inward entry ${row.lorry_number || ''}`.trim() + ` (${Number(row.inward_weight || 0).toFixed(3)} MT). Stock is reduced by that weight` }), 'inward entry')}
                       </td>
                     </tr>
                   ))
@@ -680,6 +724,7 @@ export function InventoryHub() {
                           <Printer className="w-3.5 h-3.5 text-zinc-500" />
                           <span>Print slip</span>
                         </button>
+                        {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'dispatch', id: disp.id, label: `the dispatch ${disp.lorry_number || ''}`.trim() }), 'dispatch')}
                       </td>
                     </tr>
                   ))
@@ -826,6 +871,7 @@ export function InventoryHub() {
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Mark settled</span>
                           </button>
+                          {canDeleteBills && deleteBtn(() => setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` }), 'bill')}
                         </td>
                       </tr>
                     )
@@ -840,6 +886,17 @@ export function InventoryHub() {
       {/* =========================================================================
           MODALS
       ========================================================================= */}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        danger
+        busy={isDeleting}
+        title="Delete this record?"
+        message={`This permanently deletes ${pendingDelete?.label ?? ''}. It cannot be undone.`}
+        confirmLabel="Delete"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
 
       {/* Quick Settle Modal for Tab 3 */}
       {selectedSettlementItem && (

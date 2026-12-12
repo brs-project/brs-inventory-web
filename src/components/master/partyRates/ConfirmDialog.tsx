@@ -7,12 +7,14 @@ interface ConfirmDialogProps {
   message: string
   confirmLabel: string
   busy?: boolean
+  /** Red confirm button, for deletes. */
+  danger?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 /** Small confirm box. Radix keeps focus inside it and closes on Esc. */
-export function ConfirmDialog({ open, title, message, confirmLabel, busy, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, message, confirmLabel, busy, danger, onConfirm, onCancel }: ConfirmDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <Dialog.Portal>
@@ -33,7 +35,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel, busy, onConf
               type="button"
               onClick={onConfirm}
               disabled={busy}
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+              className={`inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-medium text-white disabled:opacity-60 ${danger ? 'bg-red-700 hover:bg-red-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {confirmLabel}
