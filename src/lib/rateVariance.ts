@@ -1,0 +1,174 @@
+/**
+ * Rate Variance report: things the page needs that are not maths. The maths (rate_diff, quantity unit,
+ * rounding, contract status) is done once, in the database: see 20261215000000_rate_variance_report.sql.
+ */
+import type {
+  ContractFlag,
+  RateVarianceFilters,
+  RateVarianceRow,
+  ReportTab,
+  SortColumn,
+  SortDir,
+  VarianceType,
+} from '../types/rateVariance'
+
+/** Wording kept neutral on purpose: no Recovery / Payable until it is settled whether a firm is a supplier or a customer. */
+export const VARIANCE_LABEL: Record<VarianceType, string> = {
+  OVER: 'Over-billed',
+  UNDER: 'Under-billed',
+  MATCHED: 'Matched',
+}
+
+export const CONTRACT_LABEL: Record<ContractFlag, string> = {
+  MATCH: 'Match',
+  MISMATCH: 'Mismatch',
+  NO_CONTRACT: 'No contract',
+}
+
+export const CONTRACT_HINT: Record<ContractFlag, string> = {
+  MATCH: 'Rates equal the contract slab for this date',
+  MISMATCH: 'Rates differ from the contract slab for this date',
+  NO_CONTRACT: 'No rate contract found for this date',
+}
+
+export const DEFAULT_PAGE_SIZE = 25
+
+/** Filters sent to the database functions. Empty choices are left out. */
+export function toRpcFilters(f: RateVarianceFilters): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (f.dateFrom) out.date_from = f.dateFrom
+  if (f.dateTo) out.date_to = f.dateTo
+  if (f.partyId !== 'all') out.party_id = f.partyId
+  if (f.gradeId !== 'all') out.grade_id = f.gradeId
+  if (f.billType !== 'all') out.bill_type = f.billType
+  if (f.settlement !== 'all') out.settlement_status = f.settlement
+  if (f.flaggedOnly) out.contract_status = 'FLAGGED'
+  return out
+}
+
+export interface UrlState {
+  filters: RateVarianceFilters
+  tab: ReportTab
+  page: number
+  sort: SortColumn
+  dir: SortDir
+}
+
+const SORTS: SortColumn[] = ['txn_date', 'party_name', 'variance_amount']
+
+/** Reads the page address. Anything missing or unknown falls back to the default, so a bad link never breaks the page. */
+export function parseUrlState(params: URLSearchParams, defaults: { dateFrom: string; dateTo: string }): UrlState {
+  const bill = params.get('type')
+  const status = params.get('status')
+  const sort = params.get('sort') as SortColumn | null
+  const page = Number.parseInt(params.get('page') ?? '1', 10)
+  const ymd = /^\d{4}-\d{2}-\d{2}$/
+  const from = params.get('from') ?? ''
+  const to = params.get('to') ?? ''
+  return {
+    filters: {
+      dateFrom: ymd.test(from) ? from : defaults.dateFrom,
+      dateTo: ymd.test(to) ? to : defaults.dateTo,
+      partyId: params.get('party') || 'all',
+      gradeId: params.get('grade') || 'all',
+      billType: bill === 'NC' || bill === 'C' ? bill : 'all',
+      settlement: status === 'Pending' || status === 'Settled' ? status : 'all',
+      flaggedOnly: params.get('flagged') === '1',
+    },
+    tab: params.get('tab') === 'party' ? 'party' : 'ledger',
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    sort: sort && SORTS.includes(sort) ? sort : 'txn_date',
+    dir: params.get('dir') === 'asc' ? 'asc' : 'desc',
+  }
+}
+
+/** Writes the page address. Defaults are left out so the link stays short. */
+export function toUrlParams(s: UrlState, defaults: { dateFrom: string; dateTo: string }): URLSearchParams {
+  const p = new URLSearchParams()
+  const f = s.filters
+  if (f.dateFrom !== defaults.dateFrom) p.set('from', f.dateFrom)
+  if (f.dateTo !== defaults.dateTo) p.set('to', f.dateTo)
+  if (f.partyId !== 'all') p.set('party', f.partyId)
+  if (f.gradeId !== 'all') p.set('grade', f.gradeId)
+  if (f.billType !== 'all') p.set('type', f.billType)
+  if (f.settlement !== 'all') p.set('status', f.settlement)
+  if (f.flaggedOnly) p.set('flagged', '1')
+  if (s.tab !== 'ledger') p.set('tab', s.tab)
+  if (s.page > 1) p.set('page', String(s.page))
+  if (s.sort !== 'txn_date') p.set('sort', s.sort)
+  if (s.dir !== 'desc') p.set('dir', s.dir)
+  return p
+}
+
+/** Plain-language list of what is filtered, for the export header. */
+export function describeFilters(
+  f: RateVarianceFilters,
+  names: { party: string; grade: string },
+  fmtDate: (ymd: string) => string
+): string[] {
+  const lines = [`Date range: ${fmtDate(f.dateFrom)} to ${fmtDate(f.dateTo)}`]
+  lines.push(`Firm: ${f.partyId === 'all' ? 'All' : names.party}`)
+  lines.push(`Grade: ${f.gradeId === 'all' ? 'All' : names.grade}`)
+  lines.push(`Bill type: ${f.billType === 'all' ? 'All' : f.billType}`)
+  lines.push(`Settlement: ${f.settlement === 'all' ? 'All' : f.settlement}`)
+  lines.push(`Contract: ${f.flaggedOnly ? 'Flagged only (no contract or mismatch)' : 'All'}`)
+  return lines
+}
+
+const csvCell = (v: string | number | null): string => {
+  if (v === null || v === undefined) return '""'
+  if (typeof v === 'number') return String(v)
+  return `"${v.replace(/"/g, '""')}"`
+}
+
+/**
+ * CSV text for the whole filtered set. Numbers are plain (no rupee sign, no commas) so Excel reads them.
+ * Columns are in the same order as the ledger on screen. The last line is the footer, worked out from the rows
+ * above it, so it can never disagree with them.
+ */
+export function buildVarianceCsv(args: {
+  rows: RateVarianceRow[]
+  filterLines: string[]
+  generatedOn: string
+  rateUnit: string
+  fmtDate: (ymd: string) => string
+}): string {
+  const { rows, filterLines, generatedOn, rateUnit, fmtDate } = args
+  const lines: string[] = []
+  lines.push(csvCell('Rate Variance report (Rate Diff x Qty)'))
+  for (const l of filterLines) lines.push(csvCell(l))
+  lines.push(csvCell(`Generated on: ${generatedOn} IST`))
+  lines.push('')
+  lines.push(
+    [
+      'Date', 'Lorry / Bill No.', 'Firm code', 'Firm', 'City', 'Grade', 'Type', 'Qty (MT)', 'Qty (kg)',
+      `Actual rate (${rateUnit})`, `Bill rate (${rateUnit})`, 'Rate diff (Actual - Bill)', 'Variance (INR)', 'Variance type', 'Contract',
+    ].map(csvCell).join(',')
+  )
+  let total = 0
+  let mt = 0
+  let kg = 0
+  for (const r of rows) {
+    total += r.variance_amount
+    mt += r.qty_mt
+    kg += r.qty_kg
+    lines.push(
+      [
+        fmtDate(r.txn_date), r.lorry_no, r.party_code, r.party_name, r.party_city, r.grade_name, r.bill_type,
+        r.qty_mt, r.qty_kg, r.actual_rate, r.bill_rate, r.rate_diff, r.variance_amount,
+        VARIANCE_LABEL[r.variance_type], CONTRACT_LABEL[r.contract_status],
+      ].map(csvCell).join(',')
+    )
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const r3 = (n: number) => Math.round(n * 1000) / 1000
+  lines.push(
+    ['Total', '', '', '', '', '', '', r3(mt), r3(kg), '', '', '', r2(total), '', ''].map(csvCell).join(',')
+  )
+  return '﻿' + lines.join('\r\n')
+}
+
+/** Sum of rounded row values, to 2 decimals: what a footer shows. */
+export function sumRows(rows: Pick<RateVarianceRow, 'variance_amount'>[]): number {
+  return Math.round(rows.reduce((t, r) => t + r.variance_amount, 0) * 100) / 100
+}

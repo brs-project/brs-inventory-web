@@ -943,6 +943,31 @@ export type Database = {
       }
     }
     Views: {
+      v_rate_variance_rows: {
+        Row: {
+          id: string
+          txn_date: string
+          lorry_no: string | null
+          party_id: string
+          party_code: string | null
+          party_name: string | null
+          party_city: string | null
+          grade_id: string | null
+          grade_name: string | null
+          bill_type: string | null
+          settlement_status: string
+          qty_kg: number
+          qty_mt: number
+          rate_unit: string
+          actual_rate: number
+          bill_rate: number
+          rate_diff: number
+          variance_amount: number
+          variance_type: string
+          contract_status: string
+        }
+        Relationships: []
+      }
       party_rate_contracts_view: {
         Row: {
           id: string
@@ -1082,6 +1107,39 @@ export type Database = {
       }
     }
     Functions: {
+      get_rate_variance_report: {
+        Args: { p_filters: Json; p_page: number; p_page_size: number; p_sort: string; p_dir: string }
+        Returns: Database['public']['Views']['v_rate_variance_rows']['Row'][]
+      }
+      get_rate_variance_summary: {
+        Args: { p_filters: Json }
+        Returns: {
+          row_count: number
+          total_qty_kg: number
+          total_qty_mt: number
+          net_variance: number
+          over_billed_total: number
+          under_billed_total: number
+          no_contract_count: number
+          mismatch_count: number
+        }[]
+      }
+      get_rate_variance_by_party: {
+        Args: { p_filters: Json }
+        Returns: {
+          party_id: string
+          party_code: string | null
+          party_name: string | null
+          party_city: string | null
+          bill_count: number
+          total_qty_kg: number
+          total_qty_mt: number
+          over_billed_total: number
+          under_billed_total: number
+          net_variance: number
+          flagged_count: number
+        }[]
+      }
       get_party_rate: {
         Args: { p_party_id: string; p_txn_date: string }
         Returns: { contract_id: string; actual_rate: number; over_billing_rate: number }[]

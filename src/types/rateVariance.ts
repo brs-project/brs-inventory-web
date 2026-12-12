@@ -1,0 +1,75 @@
+export type VarianceType = 'OVER' | 'UNDER' | 'MATCHED'
+export type ContractFlag = 'MATCH' | 'MISMATCH' | 'NO_CONTRACT'
+export type BillTypeFilter = 'all' | 'NC' | 'C'
+export type SettlementFilter = 'all' | 'Pending' | 'Settled'
+export type ReportTab = 'ledger' | 'party'
+export type SortColumn = 'txn_date' | 'party_name' | 'variance_amount'
+export type SortDir = 'asc' | 'desc'
+
+/** What the person chose. Dates are India days, 'YYYY-MM-DD'. Lives in the page address. */
+export interface RateVarianceFilters {
+  dateFrom: string
+  dateTo: string
+  partyId: string
+  gradeId: string
+  billType: BillTypeFilter
+  settlement: SettlementFilter
+  flaggedOnly: boolean
+}
+
+/** One bill, as the database returns it (view v_rate_variance_rows). */
+export interface RateVarianceRow {
+  id: string
+  txn_date: string
+  lorry_no: string | null
+  party_id: string
+  party_code: string | null
+  party_name: string | null
+  party_city: string | null
+  grade_id: string | null
+  grade_name: string | null
+  bill_type: 'NC' | 'C' | null
+  settlement_status: 'Pending' | 'Settled'
+  qty_kg: number
+  qty_mt: number
+  rate_unit: string
+  actual_rate: number
+  bill_rate: number
+  rate_diff: number
+  variance_amount: number
+  variance_type: VarianceType
+  contract_status: ContractFlag
+}
+
+export interface RateVarianceSummary {
+  row_count: number
+  total_qty_kg: number
+  total_qty_mt: number
+  net_variance: number
+  over_billed_total: number
+  under_billed_total: number
+  no_contract_count: number
+  mismatch_count: number
+}
+
+export interface RateVariancePartyRow {
+  party_id: string
+  party_code: string | null
+  party_name: string | null
+  party_city: string | null
+  bill_count: number
+  total_qty_kg: number
+  total_qty_mt: number
+  over_billed_total: number
+  under_billed_total: number
+  net_variance: number
+  flagged_count: number
+}
+
+export interface RateVariancePage {
+  filters: RateVarianceFilters
+  page: number
+  pageSize: number
+  sort: SortColumn
+  dir: SortDir
+}

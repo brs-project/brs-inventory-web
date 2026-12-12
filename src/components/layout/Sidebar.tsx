@@ -70,7 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Setup',
     items: [
       { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <BarChart3 className={icon} />, moneyOnly: true },
-      { label: 'Rate Diff × Qty', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: <Scale className={icon} />, moneyOnly: true },
+      { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: <Scale className={icon} />, moneyOnly: true },
       { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <ShieldCheck className={icon} />, adminOnly: true },
       { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <SlidersHorizontal className={icon} />, managerOnly: true },
     ],

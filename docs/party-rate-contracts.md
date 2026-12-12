@@ -41,13 +41,31 @@ Audit entries (CREATE, UPDATE, EXPIRE, DEACTIVATE) are written by a database tri
 9. Sign in as operator: no Party Rates menu, `/master/party-rates` shows 403, Inward shows no rate fields.
 10. Run `supabase/tests/bill_settlements_by_role.sql` style impersonation against `party_rate_contracts` (operator expects 0 rows).
 
-## Rate Diff × Qty report
+## Rate Variance report (Rate Diff × Qty)
 
-Reports › Rate Diff × Qty (`/reports/rate-diff-qty`). Admin, Manager, Accountant and Auditor only; Operator and Viewer are blocked in the sidebar, the route and (by row-level security) the data.
+Reports › Rate Variance (`/reports/rate-diff-qty`). Admin, Manager, Accountant and Auditor (read-only, export allowed). Operator and Viewer are blocked in the sidebar, the route, and the database.
 
-- `rate_diff = Actual − Bill` (for example 40 − 42 = −2). Negative means the bill is higher than the actual rate.
-- Quantity is converted to the rate unit from `app_settings.rate_unit`: per kg uses kg, per MT uses MT. Amount = rate_diff × that quantity.
-- Contract check: each bill is compared with the active slab for its firm on its bill date: "No slab", "Differs from slab" or "Matches slab".
-- Bill type (NC / C) is saved on the inward weighment, not on the bill, so it is matched by firm + day + lorry. Bills with no matching weighment show "—" and drop out when NC or C is chosen.
-- Settlement: "Settled" = paid; "Pending" includes part-paid.
-- Files: `src/lib/rateDiffReport.ts` (maths, tests in `rateDiffReport.test.ts`), `src/services/rateDiffReportService.ts`, `src/hooks/useRateDiffReport.ts`, `src/pages/reports/RateDiffQtyReport.tsx`.
+**Rules (all in the database, `supabase/migrations/20261215000000_rate_variance_report.sql`; the page does no maths)**
+- `rate_diff = Actual − Bill` (same as `bill_settlements.rate_diff`). 40 − 42 = −2.
+- Negative = Over-billed, positive = Under-billed, zero = Matched. No Recovery / Payable wording yet.
+- Quantity is converted to the rate's unit from `app_settings.rate_unit` (kg or MT), then multiplied. 4 MT at ₹/kg, diff −2 → 4,000 kg × −2 = −₹8,000.00.
+- Row variance is rounded to 2 decimals; totals are sums of those rounded rows.
+- Contract: MATCH / MISMATCH / NO_CONTRACT against the active slab for the firm on the bill date.
+- NC / C is saved on the inward weighment, so it is matched to a bill by firm + day + lorry. Unmatched bills show "—" and drop out of the NC and C filters.
+- Settled = paid. Pending includes part-paid.
+- There is no separate bill-number column, so "Lorry / Bill No." shows the lorry number.
+
+**Database objects:** view `v_rate_variance_rows`; functions `rate_variance_amount`, `rate_variance_filtered`, `get_rate_variance_report`, `get_rate_variance_summary`, `get_rate_variance_by_party`. All run as the caller and refuse non-money roles.
+
+**How to run it:** run the migration in the Supabase SQL editor, then run `supabase/tests/rate_variance_report.sql` (every row should say PASS).
+
+**Files:** `src/lib/rateVariance.ts` (+ test), `src/types/rateVariance.ts`, `src/services/rateVarianceService.ts`, `src/hooks/useRateVariance.ts`, `src/pages/reports/RateVarianceReport.tsx`.
+
+**Manual checklist**
+1. As Admin: totals in the KPI strip match the sum of the rows with a wide date range.
+2. Change a filter, copy the address, open it in a new tab: same view.
+3. "Show only flagged" and the Flagged card agree.
+4. Party-wise Summary: click a firm, you land on its bills.
+5. Export CSV: opens in Excel with plain numbers, a filter header block and a Total line.
+6. Print on each tab.
+7. As Operator: no sidebar item; typing the address redirects; run the SQL test for refusals.
