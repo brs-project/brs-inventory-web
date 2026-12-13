@@ -35,10 +35,10 @@ VALUES
   ('cc100001-0000-4000-8000-000000000001', 'bb000001-0000-4000-8000-000000000001', 0),
   ('cc100001-0000-4000-8000-000000000002', 'bb000001-0000-4000-8000-000000000002', 0),
   ('cc100001-0000-4000-8000-000000000003', 'bb000001-0000-4000-8000-000000000003', 0)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (quality_grade_id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
--- 4. PARTIES  (5 seed parties — ZZSEED-P1 … ZZSEED-P5)
+-- 4. PARTIES  (5 seed parties -- ZZSEED-P1 ... ZZSEED-P5)
 -- ---------------------------------------------------------------------------
 INSERT INTO public.parties (id, code, name, types, contact_person, phone, city, state, is_active)
 VALUES
@@ -454,3 +454,4 @@ SELECT 'bill_settlements',     count(*) FROM public.bill_settlements     WHERE n
 ORDER BY tbl;
 
 COMMIT;
+
