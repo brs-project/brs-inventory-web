@@ -17,6 +17,9 @@ export default defineConfig({
       '@hooks': fileURLToPath(new URL('./src/hooks', import.meta.url)),
     },
   },
+  optimizeDeps: {
+    include: ['framer-motion'],
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

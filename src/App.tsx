@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AnimatePresence } from 'framer-motion'
 import { Toaster } from 'sonner'
 import { ProtectedRoute } from '@components/auth/ProtectedRoute'
 import { AppLayout } from '@components/layout/AppLayout'
@@ -10,6 +11,9 @@ import { useAuthStore } from '@store/authStore'
 import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES } from '@lib/permissions'
 import { restoreSession } from '@/services/authService'
 import { supabase } from '@/services/supabaseClient'
+import { TransitionProvider } from '@components/transition/TransitionProvider'
+import { TransitionOverlay } from '@components/transition/TransitionOverlay'
+import { PageTransition } from '@components/transition/PageTransition'
 
 // Lazy-loaded Page Components for Optimized Code-Splitting
 const Login = lazy(() => import('@pages/auth/Login').then((m) => ({ default: m.Login })))
@@ -46,6 +50,91 @@ const queryClient = new QueryClient({
   },
 })
 
+function AppRoutes() {
+  const location = useLocation()
+  // Key by top-level path segment so sub-route tabs don't re-animate
+  const sectionKey = '/' + location.pathname.split('/')[1]
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <Routes location={location} key={sectionKey}>
+        {/* Public Authentication Routes */}
+        <Route path="/login" element={<PageTransition><Login /></PageTransition>} />
+        <Route path="/forgot-password" element={<PageTransition><ForgotPassword /></PageTransition>} />
+
+        {/* Protected Application Routes with AppLayout */}
+        <Route
+          element={
+            <ProtectedRoute>
+              <PageTransition>
+                <AppLayout />
+              </PageTransition>
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/dashboard" element={<Dashboard />} />
+
+          {/* Master Data Routes */}
+          <Route path="/master" element={<MasterHub />} />
+          <Route path="/master/parties" element={<Navigate to="/master?tab=parties" replace />} />
+          <Route path="/master/transporters" element={<Navigate to="/master?tab=transporters" replace />} />
+          <Route path="/master/qualities" element={<Navigate to="/master?tab=grades" replace />} />
+          <Route path="/master/party-rates" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><PartyRates /></ProtectedRoute>} />
+          <Route path="/master/transports" element={<Transports />} />
+          <Route path="/master/vehicles" element={<Transports />} />
+
+          {/* Inventory Routes */}
+          <Route path="/inventory" element={<InventoryHub />} />
+          <Route path="/inventory/transactions" element={<InventoryHub />} />
+          <Route path="/inventory/hub" element={<InventoryHub />} />
+          <Route path="/inventory/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddTransaction /></ProtectedRoute>} />
+          <Route path="/inventory/list" element={<ViewTransactions />} />
+          <Route path="/inventory/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditTransaction /></ProtectedRoute>} />
+
+          {/* Dispatch Routes */}
+          <Route path="/dispatch/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddDispatch /></ProtectedRoute>} />
+          <Route path="/dispatch/list" element={<ViewDispatches />} />
+          <Route path="/dispatch/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditDispatch /></ProtectedRoute>} />
+
+          {/* Billing Routes */}
+          <Route path="/billing/add" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><AddBillEntry /></ProtectedRoute>} />
+          <Route path="/billing/sheet" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+          <Route path="/billing/list" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+          <Route path="/billing/edit/:id" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><EditBillEntry /></ProtectedRoute>} />
+
+          {/* Reports Routes */}
+          <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
+          <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
+          <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
+          <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateVarianceReport /></ProtectedRoute>} />
+          <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDifferenceReport /></ProtectedRoute>} />
+
+          {/* Account Profile Route */}
+          <Route path="/profile" element={<MyProfile />} />
+
+          {/* Settings Routes */}
+          <Route path="/settings" element={<Navigate to="/settings/app" replace />} />
+          <Route
+            path="/settings/users"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <UserManagement />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/settings/app" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><AppSettings /></ProtectedRoute>} />
+        </Route>
+
+        {/* Root Redirect to Dashboard */}
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+        {/* Catch-all Wildcard Route -> 404 NotFound */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AnimatePresence>
+  )
+}
+
 export function App() {
   const setUser = useAuthStore((s) => s.setUser)
   const setInitialized = useAuthStore((s) => s.setInitialized)
@@ -80,85 +169,17 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Toaster position="top-right" richColors closeButton />
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <ErrorBoundary>
-          <Suspense fallback={<PageSkeleton />}>
-          <Routes>
-            {/* Public Authentication Routes */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-
-            {/* Protected Application Routes with AppLayout */}
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="/dashboard" element={<Dashboard />} />
-
-              {/* Master Data Routes */}
-              <Route path="/master" element={<MasterHub />} />
-              <Route path="/master/parties" element={<Navigate to="/master?tab=parties" replace />} />
-              <Route path="/master/transporters" element={<Navigate to="/master?tab=transporters" replace />} />
-              <Route path="/master/qualities" element={<Navigate to="/master?tab=grades" replace />} />
-              <Route path="/master/party-rates" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><PartyRates /></ProtectedRoute>} />
-              <Route path="/master/transports" element={<Transports />} />
-              <Route path="/master/vehicles" element={<Transports />} />
-
-              {/* Inventory Routes */}
-              <Route path="/inventory" element={<InventoryHub />} />
-              <Route path="/inventory/transactions" element={<InventoryHub />} />
-              <Route path="/inventory/hub" element={<InventoryHub />} />
-              <Route path="/inventory/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddTransaction /></ProtectedRoute>} />
-              <Route path="/inventory/list" element={<ViewTransactions />} />
-              <Route path="/inventory/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditTransaction /></ProtectedRoute>} />
-
-              {/* Dispatch Routes */}
-              <Route path="/dispatch/add" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><AddDispatch /></ProtectedRoute>} />
-              <Route path="/dispatch/list" element={<ViewDispatches />} />
-              <Route path="/dispatch/edit/:id" element={<ProtectedRoute allowedRoles={WEIGHT_ROLES}><EditDispatch /></ProtectedRoute>} />
-
-              {/* Billing Routes */}
-              <Route path="/billing/add" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><AddBillEntry /></ProtectedRoute>} />
-              <Route path="/billing/sheet" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
-              <Route path="/billing/list" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
-              <Route path="/billing/edit/:id" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><EditBillEntry /></ProtectedRoute>} />
-
-              {/* Reports Routes */}
-              <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
-              <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
-              <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
-              <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateVarianceReport /></ProtectedRoute>} />
-              <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDifferenceReport /></ProtectedRoute>} />
-
-              {/* Account Profile Route */}
-              <Route path="/profile" element={<MyProfile />} />
-
-              {/* Settings Routes */}
-              <Route path="/settings" element={<Navigate to="/settings/app" replace />} />
-              <Route
-                path="/settings/users"
-                element={
-                  <ProtectedRoute allowedRoles={['admin']}>
-                    <UserManagement />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="/settings/app" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><AppSettings /></ProtectedRoute>} />
-            </Route>
-
-            {/* Root Redirect to Dashboard */}
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-
-            {/* Catch-all Wildcard Route -> 404 NotFound */}
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </Suspense>
-        </ErrorBoundary>
-      </BrowserRouter>
+      <TransitionProvider>
+        <Toaster position="top-right" richColors closeButton />
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
+          <TransitionOverlay />
+          <ErrorBoundary>
+            <Suspense fallback={<PageSkeleton />}>
+              <AppRoutes />
+            </Suspense>
+          </ErrorBoundary>
+        </BrowserRouter>
+      </TransitionProvider>
     </QueryClientProvider>
   )
 }

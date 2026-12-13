@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Menu, Search } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { useLogout } from '@hooks/useLogout'
 import { HowItWorksPanel } from '@components/layout/HowItWorksPanel'
 
 export interface TopbarProps {
@@ -43,7 +44,8 @@ function getTrail(pathname: string, search: string): Array<{ label: string; to?:
 }
 
 export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
+  const signOut = useLogout()
   const location = useLocation()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)

@@ -48,6 +48,12 @@ export function useAuth() {
     navigate('/login', { replace: true })
   }
 
+  /** Sign out without navigating — for use with the transition system. */
+  const signOutNoNavigate = () => {
+    void signOutEverywhere()
+    clearUser()
+  }
+
   /**
    * Get current authenticated user
    */
@@ -63,6 +69,7 @@ export function useAuth() {
     signIn,
     resetPassword,
     signOut,
+    signOutNoNavigate,
     getCurrentUser,
   }
 }

@@ -18,6 +18,7 @@ import {
   LogOut,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { useLogout } from '@hooks/useLogout'
 import { canSeeMoney } from '@lib/permissions'
 import { cn } from '@lib/utils'
 
@@ -83,7 +84,8 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ onItemClick, className }: SidebarProps) {
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
+  const signOut = useLogout()
   const location = useLocation()
   const role = (user?.role || '').toLowerCase()
   const [collapsed, setCollapsed] = useState(false)

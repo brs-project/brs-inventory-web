@@ -1,126 +1,199 @@
-import { useState } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { useState, useRef, useCallback } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@hooks/useAuth'
 import { useAuthStore } from '@store/authStore'
+import { usePageTransition } from '@components/transition/TransitionContext'
+import { BrandPanel } from '@components/auth/login/BrandPanel'
+import { FloatingInput } from '@components/auth/login/FloatingInput'
+import { PasswordInput } from '@components/auth/login/PasswordInput'
+import { SubmitButton, type ButtonPhase } from '@components/auth/login/SubmitButton'
+import { AuthCard } from '@components/auth/login/AuthCard'
+
+const EMAIL_KEY = 'brs_remembered_email'
+
+function getRemembered(): string {
+  try { return localStorage.getItem(EMAIL_KEY) ?? '' } catch { return '' }
+}
+function setRemembered(email: string) {
+  try { localStorage.setItem(EMAIL_KEY, email) } catch { /* ignore */ }
+}
+function clearRemembered() {
+  try { localStorage.removeItem(EMAIL_KEY) } catch { /* ignore */ }
+}
 
 export function Login() {
-  const navigate = useNavigate()
-  const sessionExpired = useAuthStore((s) => s.sessionExpired)
   const location = useLocation()
-  const { signIn, isLoading, error, setError } = useAuth()
-  const [email, setEmail] = useState('')
+  const sessionExpired = useAuthStore(s => s.sessionExpired)
+  const { signIn, setError } = useAuth()
+  const { runTransition } = usePageTransition()
+
+  const [email, setEmail] = useState(() => getRemembered())
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [capsOn, setCapsOn] = useState(false)
+  const [rememberMe, setRememberMe] = useState(() => !!getRemembered())
+  const [phase, setPhase] = useState<ButtonPhase>('idle')
   const [fieldError, setFieldError] = useState<string | null>(null)
+
+  const btnRef = useRef<HTMLButtonElement | null>(null)
+  const submittingRef = useRef(false)
 
   const from = (location.state as { from?: { pathname?: string } })?.from?.pathname
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    if (!email.trim() || !password) {
-      setFieldError('Enter your email and password.')
-      return
-    }
-    setFieldError(null)
-    try {
-      const user = await signIn(email.trim(), password)
-      const home = (user.role || '').toLowerCase() === 'operator' ? '/inventory?tab=inward' : '/dashboard'
-      navigate(from && from !== '/login' ? from : home, { replace: true })
-    } catch {
-      // The auth store keeps the message; it is shown under the form.
-    }
-  }
+  const onSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      if (submittingRef.current) return
+      setError(null)
 
-  const message = fieldError || (error ? 'Wrong email or password.' : null)
-  const inputCls =
-    'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none disabled:bg-slate-50'
+      if (!email.trim() || !password) {
+        setFieldError('Enter your email and password.')
+        setPhase('error')
+        setTimeout(() => setPhase('idle'), 500)
+        return
+      }
+      setFieldError(null)
+      submittingRef.current = true
+      setPhase('loading')
+
+      try {
+        const user = await signIn(email.trim(), password)
+
+        if (rememberMe) {
+          setRemembered(email.trim())
+        } else {
+          clearRemembered()
+        }
+
+        setPhase('success')
+
+        const home =
+          (user.role || '').toLowerCase() === 'operator'
+            ? '/inventory?tab=inward'
+            : '/dashboard'
+        const dest = from && from !== '/login' ? from : home
+
+        // Brief checkmark display, then run curtain transition
+        await new Promise(r => setTimeout(r, 280))
+
+        const btnEl = btnRef.current
+        const origin = btnEl
+          ? {
+              x: btnEl.getBoundingClientRect().left + btnEl.getBoundingClientRect().width / 2,
+              y: btnEl.getBoundingClientRect().top + btnEl.getBoundingClientRect().height / 2,
+            }
+          : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+
+        runTransition({ to: dest, variant: 'login-success', origin })
+      } catch {
+        setPhase('error')
+        setTimeout(() => {
+          setPhase('idle')
+          submittingRef.current = false
+        }, 500)
+      }
+    },
+    [email, password, rememberMe, from, signIn, setError, runTransition],
+  )
+
+  const hasError = phase === 'error' || !!fieldError
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-[360px] rounded-xl border border-slate-200 bg-white shadow-xs p-6">
-        <h1 className="mb-6 text-xl font-semibold text-slate-900">BRS Inventory</h1>
+    <div className="flex h-screen w-full overflow-hidden">
+      {/* Left: brand panel (desktop only) */}
+      <div className="hidden lg:block w-[46%] shrink-0 h-full">
+        <BrandPanel />
+      </div>
 
-        {sessionExpired && (
-          <p role="status" className="mb-4 text-sm text-slate-700">
-            Your session ended. Sign in again to continue.
-          </p>
-        )}
+      {/* Right: auth card */}
+      <div className="flex-1 h-full">
+        <AuthCard sessionExpired={sessionExpired}>
+          {/* Heading */}
+          <div className="mb-8">
+            <h1 className="text-white text-2xl font-semibold tracking-tight">Welcome back</h1>
+            <p className="text-emerald-400/50 text-sm mt-1">Sign in to your workspace</p>
+          </div>
 
-        <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <div>
-            <label htmlFor="email" className="mb-1 block text-[13px] font-medium text-slate-800">
-              Email
-            </label>
-            <input
+          <form onSubmit={onSubmit} noValidate className="space-y-4">
+            <FloatingInput
               id="email"
+              label="Email address"
               type="email"
               autoComplete="email"
               autoFocus
-              disabled={isLoading}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputCls}
+              onChange={e => setEmail(e.target.value)}
+              disabled={phase === 'loading' || phase === 'success'}
+              error={hasError}
             />
-          </div>
 
-          <div>
-            <label htmlFor="password" className="mb-1 block text-[13px] font-medium text-slate-800">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                disabled={isLoading}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyUp={(e) => setCapsOn(e.getModifierState?.('CapsLock') ?? false)}
-                className={`${inputCls} pr-10`}
-              />
+            <PasswordInput
+              id="password"
+              label="Password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              disabled={phase === 'loading' || phase === 'success'}
+              error={hasError}
+            />
+
+            {/* Error message */}
+            <AnimatePresence mode="wait">
+              {hasError && (
+                <motion.p
+                  key="err"
+                  role="alert"
+                  className="text-[13px] text-red-400"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  {fieldError ?? 'Wrong email or password.'}
+                </motion.p>
+              )}
+            </AnimatePresence>
+
+            {/* Remember me */}
+            <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => setShowPassword((s) => !s)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-800"
+                role="checkbox"
+                aria-checked={rememberMe}
+                onClick={() => setRememberMe(r => !r)}
+                className={[
+                  'h-4 w-4 rounded border flex-shrink-0 flex items-center justify-center transition-all duration-150',
+                  rememberMe
+                    ? 'bg-emerald-500 border-emerald-500'
+                    : 'border-emerald-800/60 bg-transparent hover:border-emerald-500/50',
+                ].join(' ')}
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {rememberMe && (
+                  <svg viewBox="0 0 10 8" className="h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <path d="M1 4l3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
               </button>
+              <span
+                className="text-[13px] text-emerald-400/60 cursor-pointer select-none"
+                onClick={() => setRememberMe(r => !r)}
+              >
+                Remember my email
+              </span>
             </div>
-            {capsOn && <p className="mt-1 text-xs text-slate-500">Caps Lock is on.</p>}
-          </div>
 
-          {message && (
-            <p role="alert" className="text-[13px] text-red-600">
-              {message}
-            </p>
-          )}
+            <div className="pt-2">
+              <SubmitButton phase={phase} btnRef={btnRef} />
+            </div>
+          </form>
 
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Signing in
-              </>
-            ) : (
-              'Sign in'
-            )}
-          </button>
-        </form>
-
-        <p className="mt-4 text-center text-[13px]">
-          <Link to="/forgot-password" className="text-slate-600 hover:text-primary hover:underline">
-            Forgot password
-          </Link>
-        </p>
+          <p className="mt-5 text-center text-[13px]">
+            <Link
+              to="/forgot-password"
+              className="text-emerald-400/50 hover:text-emerald-400 transition-colors duration-150 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </p>
+        </AuthCard>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, Loader2, Save, Building2, User, Phone, MapPin, FileText, Clock } from 'lucide-react'
@@ -101,7 +101,7 @@ export function PartyModal({
     setValue,
     formState: { errors },
   } = useForm<PartyFormData>({
-    resolver: zodResolver(partySchema),
+    resolver: zodResolver(partySchema) as Resolver<PartyFormData>,
     defaultValues: {
       party_code: nextCode,
       party_name: '',
