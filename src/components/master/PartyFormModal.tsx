@@ -77,6 +77,7 @@ export interface PartyModalProps {
   party?: Party | null
   onSave: (data: Omit<Party, 'id' | 'created_at'> & { types: ('BUYER' | 'SELLER')[] }) => Promise<void>
   nextCode?: string
+  readOnly?: boolean
 }
 
 export function PartyModal({
@@ -85,6 +86,7 @@ export function PartyModal({
   party,
   onSave,
   nextCode = 'C-1',
+  readOnly = false,
 }: PartyModalProps) {
   const { user } = useAuth()
   const showCreditTerms = canSeeMoney(user?.role)
@@ -189,6 +191,135 @@ export function PartyModal({
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (readOnly && party) {
+    const typeLabel = (() => {
+      const types = (party as any).types || []
+      if (types.includes('BUYER') && types.includes('SELLER')) return 'Buyer & Seller'
+      if (types.includes('SELLER')) return 'Seller'
+      return 'Buyer'
+    })()
+
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+        <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
+          {/* Header */}
+          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 tracking-tight flex items-center gap-2">
+                  {party.party_name}
+                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200/70">
+                    {party.party_code}
+                  </span>
+                </h2>
+                <p className="text-xs text-zinc-500">{typeLabel}</p>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Detail rows */}
+          <div className="px-6 py-5 space-y-4 overflow-y-auto">
+            {/* Contact */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                  <User className="h-3 w-3" /> Contact
+                </p>
+                <p className="text-sm text-zinc-800">{party.contact_person || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                  <Phone className="h-3 w-3" /> Phone
+                </p>
+                <p className="text-sm text-zinc-800 font-mono">{party.phone || '—'}</p>
+              </div>
+            </div>
+
+            {/* City / State */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                  <MapPin className="h-3 w-3" /> City
+                </p>
+                <p className="text-sm text-zinc-800">{party.city || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">State</p>
+                <p className="text-sm text-zinc-800">{party.state || '—'}</p>
+              </div>
+            </div>
+
+            {/* Address */}
+            {party.address && (
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                  <MapPin className="h-3 w-3" /> Address
+                </p>
+                <p className="text-sm text-zinc-700 leading-relaxed">{party.address}</p>
+              </div>
+            )}
+
+            {/* GSTIN */}
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                <FileText className="h-3 w-3" /> GSTIN
+              </p>
+              <p className="text-sm text-zinc-800 font-mono">{party.gst_number || '—'}</p>
+            </div>
+
+            {/* Credit Terms (money roles only) */}
+            {showCreditTerms && (
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
+                  <Clock className="h-3 w-3" /> Credit Terms
+                </p>
+                {(party.creditTermsDays ?? 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70 text-sm font-mono font-semibold">
+                    {party.creditTermsDays}d
+                  </span>
+                ) : (
+                  <p className="text-sm text-zinc-400">—</p>
+                )}
+              </div>
+            )}
+
+            {/* Status */}
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
+              <span className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border',
+                party.is_active
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-zinc-100 text-zinc-600 border-zinc-200/80'
+              )}>
+                <span className={cn('w-1.5 h-1.5 rounded-full', party.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
+                {party.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
+            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

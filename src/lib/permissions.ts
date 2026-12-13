@@ -23,3 +23,7 @@ export const BILLING_EDIT_ROLES = ['admin', 'manager', 'accountant']
 
 /** Roles allowed on billing and rate-report screens. */
 export const MONEY_ROLES = ['admin', 'manager', 'accountant', 'auditor']
+
+/** Create or change master data (parties, items, vehicles). Only admin and manager. */
+export const canWriteMasterData = (role?: string | null) =>
+  ['admin', 'manager'].includes(norm(role))

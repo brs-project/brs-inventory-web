@@ -22,7 +22,7 @@ import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { SkeletonTable } from '@components/ui/Skeleton'
 import { useParties } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
-import { canSeeMoney } from '@lib/permissions'
+import { canSeeMoney, canWriteMasterData } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
 import type { Party } from '@types'
@@ -99,6 +99,7 @@ export function PartyMaster() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const showCreditTerms = canSeeMoney(user?.role)
+  const canEditParties = canWriteMasterData(user?.role)
 
   const {
     parties,
@@ -664,6 +665,7 @@ export function PartyMaster() {
         party={editingParty}
         onSave={handleSaveParty}
         nextCode={getNextPartyCode()}
+        readOnly={!canEditParties}
       />
 
       <DeleteConfirmDialog
