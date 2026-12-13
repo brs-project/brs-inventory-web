@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, Save, Building2, User, Phone, MapPin, FileText } from 'lucide-react'
+import { X, Loader2, Save, Building2, User, Phone, MapPin, FileText, Clock } from 'lucide-react'
 import { cn } from '@lib/utils'
+import { canSeeMoney } from '@lib/permissions'
+import { useAuth } from '@hooks/useAuth'
 import type { Party } from '@types'
 
 const INDIAN_STATES = [
@@ -64,6 +66,7 @@ const partySchema = z.object({
   state: z.string().optional(),
   address: z.string().optional(),
   is_active: z.boolean(),
+  credit_terms_days: z.coerce.number().int().min(0).max(365).optional(),
 })
 
 type PartyFormData = z.infer<typeof partySchema>
@@ -83,6 +86,8 @@ export function PartyModal({
   onSave,
   nextCode = 'C-1',
 }: PartyModalProps) {
+  const { user } = useAuth()
+  const showCreditTerms = canSeeMoney(user?.role)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(party)
 
@@ -106,6 +111,7 @@ export function PartyModal({
       state: 'Maharashtra',
       address: '',
       is_active: true,
+      credit_terms_days: 0,
     },
   })
 
@@ -137,6 +143,7 @@ export function PartyModal({
           state: party.state || 'Maharashtra',
           address: party.address || '',
           is_active: party.is_active !== undefined ? party.is_active : true,
+          credit_terms_days: party.creditTermsDays ?? 0,
         })
       } else {
         reset({
@@ -150,6 +157,7 @@ export function PartyModal({
           state: 'Maharashtra',
           address: '',
           is_active: true,
+          credit_terms_days: 0,
         })
       }
     }
@@ -173,6 +181,7 @@ export function PartyModal({
         party_name: data.party_name.trim(),
         gst_number: data.gst_number ? data.gst_number.toUpperCase().trim() : undefined,
         types,
+        creditTermsDays: data.credit_terms_days ?? 0,
       })
       onClose()
     } catch {
@@ -399,7 +408,34 @@ export function PartyModal({
             </div>
           </div>
 
-          {/* Row 6: Active Status */}
+          {/* Row 6: Credit Terms (money roles only) */}
+          {showCreditTerms && (
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                Credit Terms (Days)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  {...register('credit_terms_days')}
+                  placeholder="0"
+                  className={cn(
+                    'w-32 px-3 py-2 text-xs sm:text-sm font-mono rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
+                    errors.credit_terms_days ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
+                  )}
+                />
+                <span className="text-xs text-zinc-500">days after invoice date</span>
+              </div>
+              {errors.credit_terms_days && (
+                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.credit_terms_days.message}</p>
+              )}
+            </div>
+          )}
+
+          {/* Row 7: Active Status */}
           <div className="flex items-center justify-between p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50">
             <div>
               <span className="text-xs font-semibold text-zinc-800 block">Active Status</span>

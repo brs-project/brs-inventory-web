@@ -22,6 +22,7 @@ export interface Party {
   state?: string
   is_active: boolean
   created_at: string
+  creditTermsDays?: number
 }
 
 export interface Quality {
