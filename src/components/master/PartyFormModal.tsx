@@ -408,7 +408,21 @@ export function PartyModal({
             </div>
           </div>
 
-          {/* Row 6: Credit Terms (money roles only) */}
+          {/* Row 6: Address */}
+          <div>
+            <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 text-zinc-400" />
+              Address
+            </label>
+            <textarea
+              {...register('address')}
+              rows={2}
+              placeholder="e.g. Plot 12, MIDC Industrial Area, Jalna"
+              className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition resize-none"
+            />
+          </div>
+
+          {/* Row 7: Credit Terms (money roles only) */}
           {showCreditTerms && (
             <div>
               <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
@@ -435,7 +449,7 @@ export function PartyModal({
             </div>
           )}
 
-          {/* Row 7: Active Status */}
+          {/* Row 8: Active Status */}
           <div className="flex items-center justify-between p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50">
             <div>
               <span className="text-xs font-semibold text-zinc-800 block">Active Status</span>
