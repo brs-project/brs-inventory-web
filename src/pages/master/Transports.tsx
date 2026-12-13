@@ -31,11 +31,13 @@ import {
   type CreateTransportInput,
 } from '@/services/transportService'
 import { useAuth } from '@hooks/useAuth'
+import { canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 
 export function Transports() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const canEditTransports = canWriteMasterData(user?.role)
 
   const [transports, setTransports] = useState<TransportWithParty[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -556,6 +558,7 @@ export function Transports() {
         onClose={() => setFormModalOpen(false)}
         transport={editingTransport}
         onSave={handleSaveTransport}
+        readOnly={!canEditTransports}
       />
 
       {/* Delete Confirmation */}

@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X, Loader2, Save, Award, IndianRupee, FileText } from 'lucide-react'
 import { cn } from '@lib/utils'
+import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney } from '@lib/permissions'
 import type { Quality } from '@types'
 
 const CATEGORIES = ['Scrap', 'Heavy', 'Processed', 'Primary', 'Other']
@@ -34,6 +36,7 @@ export interface GradeModalProps {
   quality?: Quality | null
   onSave: (data: Omit<Quality, 'id' | 'created_at'> & { default_rate_per_kg?: number }) => Promise<void>
   nextCode?: string
+  readOnly?: boolean
 }
 
 export function GradeModal({
@@ -42,7 +45,9 @@ export function GradeModal({
   quality,
   onSave,
   nextCode = 'Q001',
+  readOnly = false,
 }: GradeModalProps) {
+  const { user } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(quality)
 
@@ -115,6 +120,60 @@ export function GradeModal({
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (readOnly && quality) {
+    const showRate = canSeeMoney(user?.role)
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" onClick={onClose} aria-hidden="true" />
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
+          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60"><Award className="h-5 w-5" /></div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
+                  {quality.quality_name}
+                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200/70">{quality.quality_code}</span>
+                </h2>
+                <p className="text-xs text-zinc-500">{quality.category || 'Grade'}</p>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="px-6 py-5 space-y-4 overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><FileText className="h-3 w-3" /> HSN Code</p>
+                <p className="text-sm text-zinc-800 font-mono">{quality.hsn_code || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">Unit</p>
+                <p className="text-sm text-zinc-800">{quality.unit_of_measure}</p>
+              </div>
+            </div>
+            {showRate && (
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><IndianRupee className="h-3 w-3" /> Default Rate</p>
+                <p className="text-sm text-zinc-800 font-mono font-semibold">
+                  {quality.default_rate_per_kg != null ? `₹${quality.default_rate_per_kg.toFixed(2)} / kg` : '—'}
+                </p>
+              </div>
+            )}
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
+              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border', quality.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-zinc-100 text-zinc-600 border-zinc-200/80')}>
+                <span className={cn('w-1.5 h-1.5 rounded-full', quality.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
+                {quality.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          </div>
+          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
+            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">Close</button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

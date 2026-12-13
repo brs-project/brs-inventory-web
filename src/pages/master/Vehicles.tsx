@@ -19,12 +19,14 @@ import { VehicleFormModal } from '@components/master/VehicleFormModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useVehicles } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
+import { canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import type { Vehicle } from '@types'
 
 export function Vehicles() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const canEditVehicles = canWriteMasterData(user?.role)
 
   const {
     vehicles,
@@ -364,6 +366,7 @@ export function Vehicles() {
         onClose={() => setFormModalOpen(false)}
         vehicle={editingVehicle}
         onSave={handleSaveVehicle}
+        readOnly={!canEditVehicles}
       />
 
       <DeleteConfirmDialog

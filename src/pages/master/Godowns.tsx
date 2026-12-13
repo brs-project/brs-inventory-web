@@ -19,12 +19,14 @@ import { GodownFormModal } from '@components/master/GodownFormModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useGodowns } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
+import { canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import type { Godown } from '@types'
 
 export function Godowns() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const canEditGodowns = canWriteMasterData(user?.role)
 
   const {
     godowns,
@@ -382,6 +384,7 @@ export function Godowns() {
         godown={editingGodown}
         onSave={handleSaveGodown}
         nextCode={getNextGodownCode()}
+        readOnly={!canEditGodowns}
       />
 
       <DeleteConfirmDialog

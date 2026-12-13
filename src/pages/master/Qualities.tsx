@@ -16,6 +16,7 @@ import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { SkeletonTable } from '@components/ui/Skeleton'
 import { useQualities } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
+import { canWriteMasterData } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
 import type { Quality } from '@types'
@@ -23,6 +24,7 @@ import type { Quality } from '@types'
 export function Qualities() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const canEditQualities = canWriteMasterData(user?.role)
 
   const {
     qualities,
@@ -411,6 +413,7 @@ export function Qualities() {
         quality={editingQuality}
         onSave={handleSaveQuality}
         nextCode={getNextQualityCode()}
+        readOnly={!canEditQualities}
       />
 
       <DeleteConfirmDialog

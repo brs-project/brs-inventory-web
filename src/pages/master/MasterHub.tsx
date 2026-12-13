@@ -826,6 +826,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         onClose={() => setTransporterModalOpen(false)}
         transporter={editingTransporter}
         onSave={handleSaveTransporter}
+        readOnly={!canEditMaster}
       />
 
       {/* 3. Quality Grade Modal */}
@@ -835,6 +836,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         quality={editingGrade}
         onSave={handleSaveGrade}
         nextCode={getNextQualityCode()}
+        readOnly={!canEditMaster}
       />
 
       {/* 4. Delete Confirmation Dialog */}

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, Save, Warehouse, Activity } from 'lucide-react'
+import { X, Loader2, Save, Warehouse, Activity, MapPin, Phone, User } from 'lucide-react'
+import { cn } from '@lib/utils'
 import type { Godown } from '@types'
 
 const godownSchema = z.object({
@@ -35,6 +36,7 @@ interface GodownFormModalProps {
   godown?: Godown | null
   onSave: (data: Omit<Godown, 'id' | 'created_at'>) => Promise<void>
   nextCode?: string
+  readOnly?: boolean
 }
 
 export function GodownFormModal({
@@ -43,6 +45,7 @@ export function GodownFormModal({
   godown,
   onSave,
   nextCode = 'G001',
+  readOnly = false,
 }: GodownFormModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(godown)
@@ -117,6 +120,63 @@ export function GodownFormModal({
   // Calculate mock current stock utilization (60% standard)
   const mockUtilization = 60
   const estimatedStock = ((Number(capacityValue) || 0) * (mockUtilization / 100)).toFixed(2)
+
+  if (readOnly && godown) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" onClick={onClose} aria-hidden="true" />
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
+          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60"><Warehouse className="h-5 w-5" /></div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
+                  {godown.godown_name}
+                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200/70">{godown.godown_code}</span>
+                </h2>
+                <p className="text-xs text-zinc-500">Godown</p>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="px-6 py-5 space-y-4 overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><User className="h-3 w-3" /> Incharge</p>
+                <p className="text-sm text-zinc-800">{godown.incharge_name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><Phone className="h-3 w-3" /> Phone</p>
+                <p className="text-sm text-zinc-800 font-mono">{godown.phone || '—'}</p>
+              </div>
+            </div>
+            {godown.address && (
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><MapPin className="h-3 w-3" /> Address</p>
+                <p className="text-sm text-zinc-700 leading-relaxed">{godown.address}</p>
+              </div>
+            )}
+            {godown.capacity_mt && (
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">Capacity</p>
+                <p className="text-sm text-zinc-800 font-mono">{godown.capacity_mt} MT</p>
+              </div>
+            )}
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
+              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border', godown.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-zinc-100 text-zinc-600 border-zinc-200/80')}>
+                <span className={cn('w-1.5 h-1.5 rounded-full', godown.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
+                {godown.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          </div>
+          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
+            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">Close</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">

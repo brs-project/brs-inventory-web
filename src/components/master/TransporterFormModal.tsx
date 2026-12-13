@@ -31,6 +31,7 @@ export interface TransporterModalProps {
   onClose: () => void
   transporter?: Transporter | null
   onSave: (data: CreateTransporterInput) => Promise<void>
+  readOnly?: boolean
 }
 
 export function TransporterModal({
@@ -38,6 +39,7 @@ export function TransporterModal({
   onClose,
   transporter,
   onSave,
+  readOnly = false,
 }: TransporterModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditing = Boolean(transporter)
@@ -98,6 +100,62 @@ export function TransporterModal({
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (readOnly && transporter) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" onClick={onClose} aria-hidden="true" />
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
+          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60"><Truck className="h-5 w-5" /></div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900">{transporter.name}</h2>
+                <p className="text-xs text-zinc-500">Transporter</p>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="px-6 py-5 space-y-4 overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><User className="h-3 w-3" /> Contact</p>
+                <p className="text-sm text-zinc-800">{transporter.contact_person || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><Phone className="h-3 w-3" /> Phone</p>
+                <p className="text-sm text-zinc-800 font-mono">{transporter.phone || '—'}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><MapPin className="h-3 w-3" /> City</p>
+                <p className="text-sm text-zinc-800">{transporter.city || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">State</p>
+                <p className="text-sm text-zinc-800">{transporter.state || '—'}</p>
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">GSTIN</p>
+              <p className="text-sm text-zinc-800 font-mono">{transporter.gstin || '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
+              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border', transporter.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-zinc-100 text-zinc-600 border-zinc-200/80')}>
+                <span className={cn('w-1.5 h-1.5 rounded-full', transporter.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
+                {transporter.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          </div>
+          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
+            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">Close</button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
