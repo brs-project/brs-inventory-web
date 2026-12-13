@@ -861,16 +861,18 @@ export function InventoryHub() {
                           )}
                         </td>
 
-                        {/* Action: Edit Rates / Settle */}
+                        {/* Action: Edit Rates / Settle — hidden for Auditor and below */}
                         <td className="py-2 px-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenSettle(item)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Mark settled</span>
-                          </button>
+                          {canDeleteBills && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSettle(item)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Mark settled</span>
+                            </button>
+                          )}
                           {canDeleteBills && deleteBtn(() => setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` }), 'bill')}
                         </td>
                       </tr>

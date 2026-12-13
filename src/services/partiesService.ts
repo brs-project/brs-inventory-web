@@ -60,10 +60,17 @@ export interface FrontendPartyInput {
 /**
  * Maps raw database party row to frontend model with camelCase and snake_case compatibility.
  */
-export function mapPartyRowToModel(row: PartyRow): PartyModel {
+// Extended row type that includes the optional credit-terms join (money roles only).
+// Supabase returns joined rows as an array even for 1-to-1 FK joins.
+type CreditTermsJoin = { credit_terms_days: number }
+type PartyRowWithTerms = PartyRow & { party_credit_terms?: CreditTermsJoin[] | CreditTermsJoin | null }
+
+export function mapPartyRowToModel(row: PartyRowWithTerms): PartyModel {
   const state = row.state || 'Maharashtra'
   const created_at = row.created_at || new Date().toISOString()
   const updated_at = row.updated_at || new Date().toISOString()
+  const terms = Array.isArray(row.party_credit_terms) ? row.party_credit_terms[0] : row.party_credit_terms
+  const creditTermsDays = terms?.credit_terms_days ?? 0
 
   return {
     ...row,
@@ -78,7 +85,8 @@ export function mapPartyRowToModel(row: PartyRow): PartyModel {
     contactPerson: row.contact_person,
     gst_number: row.gstin || undefined,
     gstNumber: row.gstin || undefined,
-    creditTermsDays: row.credit_terms_days,
+    credit_terms_days: creditTermsDays,
+    creditTermsDays,
     isActive: row.is_active,
     address: `${row.city}, ${state}`.trim(),
   }
@@ -87,7 +95,7 @@ export function mapPartyRowToModel(row: PartyRow): PartyModel {
 /**
  * Maps frontend party inputs (camelCase or snake_case) to database schema columns.
  */
-export function mapFrontendToPartyInsert(input: FrontendPartyInput): PartyInsert {
+export function mapFrontendToPartyInsert(input: FrontendPartyInput): PartyInsert & { _creditTermsDays?: number } {
   const code = (input.code || input.party_code || input.partyCode)?.trim()
   const name = (input.name || input.party_name || input.partyName)?.trim()
 
@@ -106,8 +114,9 @@ export function mapFrontendToPartyInsert(input: FrontendPartyInput): PartyInsert
     phone: (input.phone || input.phoneNumber || '9999999999').trim(),
     city: (input.city || 'N/A').trim(),
     state: (input.state || 'Maharashtra').trim(),
-    credit_terms_days: input.credit_terms_days ?? input.creditTermsDays ?? 0,
     is_active: input.is_active ?? input.isActive ?? true,
+    // Credit terms live in party_credit_terms; keep here only as a passthrough for createParty.
+    _creditTermsDays: input.credit_terms_days ?? input.creditTermsDays ?? 0,
   }
 }
 
@@ -141,9 +150,6 @@ export function mapFrontendToPartyUpdate(input: Partial<FrontendPartyInput>): Pa
   }
   if (input.state !== undefined) {
     update.state = input.state.trim()
-  }
-  if (input.credit_terms_days !== undefined || input.creditTermsDays !== undefined) {
-    update.credit_terms_days = input.credit_terms_days ?? input.creditTermsDays
   }
   if (input.is_active !== undefined || input.isActive !== undefined) {
     update.is_active = input.is_active ?? input.isActive
@@ -181,7 +187,7 @@ export async function checkDuplicateGstin(gstin: string, excludeId?: string): Pr
 export async function fetchParties(): Promise<PartyModel[]> {
   const { data, error } = await supabase
     .from('parties')
-    .select('*')
+    .select('*, party_credit_terms(credit_terms_days)')
     .order('created_at', { ascending: false })
 
   if (error) {
@@ -189,14 +195,14 @@ export async function fetchParties(): Promise<PartyModel[]> {
     throw error
   }
 
-  return (data || []).map(mapPartyRowToModel)
+  return (data || []).map(row => mapPartyRowToModel(row as unknown as PartyRowWithTerms))
 }
 
 /**
  * Creates a new party record.
  */
 export async function createParty(party: FrontendPartyInput): Promise<PartyModel> {
-  const insertPayload = mapFrontendToPartyInsert(party)
+  const { _creditTermsDays, ...insertPayload } = mapFrontendToPartyInsert(party)
 
   if (insertPayload.gstin) {
     const isDuplicate = await checkDuplicateGstin(insertPayload.gstin)
@@ -216,7 +222,12 @@ export async function createParty(party: FrontendPartyInput): Promise<PartyModel
     throw error
   }
 
-  return mapPartyRowToModel(data)
+  // Write credit terms to the private table (silently skipped for non-money roles by RLS).
+  await supabase
+    .from('party_credit_terms')
+    .insert({ party_id: data.id, credit_terms_days: _creditTermsDays ?? 0 })
+
+  return mapPartyRowToModel({ ...data, party_credit_terms: { credit_terms_days: _creditTermsDays ?? 0 } })
 }
 
 /**
@@ -224,6 +235,7 @@ export async function createParty(party: FrontendPartyInput): Promise<PartyModel
  */
 export async function updateParty(id: string, party: Partial<FrontendPartyInput>): Promise<PartyModel> {
   const updatePayload = mapFrontendToPartyUpdate(party)
+  const creditTermsDays = party.credit_terms_days ?? party.creditTermsDays
 
   if (updatePayload.gstin) {
     const isDuplicate = await checkDuplicateGstin(updatePayload.gstin, id)
@@ -236,7 +248,7 @@ export async function updateParty(id: string, party: Partial<FrontendPartyInput>
     .from('parties')
     .update(updatePayload)
     .eq('id', id)
-    .select('*')
+    .select('*, party_credit_terms(credit_terms_days)')
     .single()
 
   if (error) {
@@ -244,7 +256,14 @@ export async function updateParty(id: string, party: Partial<FrontendPartyInput>
     throw error
   }
 
-  return mapPartyRowToModel(data)
+  // Upsert credit terms if supplied (silently skipped for non-money roles by RLS).
+  if (creditTermsDays !== undefined) {
+    await supabase
+      .from('party_credit_terms')
+      .upsert({ party_id: id, credit_terms_days: creditTermsDays }, { onConflict: 'party_id' })
+  }
+
+  return mapPartyRowToModel(data as unknown as PartyRowWithTerms)
 }
 
 /**

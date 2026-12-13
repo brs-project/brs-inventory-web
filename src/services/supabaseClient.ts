@@ -544,7 +544,6 @@ export type Database = {
           code: string
           contact_person: string
           created_at: string | null
-          credit_terms_days: number
           gstin: string | null
           id: string
           is_active: boolean
@@ -559,7 +558,6 @@ export type Database = {
           code: string
           contact_person: string
           created_at?: string | null
-          credit_terms_days?: number
           gstin?: string | null
           id?: string
           is_active?: boolean
@@ -574,7 +572,6 @@ export type Database = {
           code?: string
           contact_person?: string
           created_at?: string | null
-          credit_terms_days?: number
           gstin?: string | null
           id?: string
           is_active?: boolean
@@ -585,6 +582,31 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      party_credit_terms: {
+        Row: {
+          party_id: string
+          credit_terms_days: number
+          updated_at: string
+        }
+        Insert: {
+          party_id: string
+          credit_terms_days?: number
+          updated_at?: string
+        }
+        Update: {
+          party_id?: string
+          credit_terms_days?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'party_credit_terms_party_id_fkey'
+            columns: ['party_id']
+            referencedRelation: 'parties'
+            referencedColumns: ['id']
+          }
+        ]
       }
       quality_grades: {
         Row: {
