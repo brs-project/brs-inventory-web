@@ -7,10 +7,11 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label?: string
   id?: string
   error?: boolean
+  describedBy?: string
 }
 
 export const PasswordInput = forwardRef<HTMLInputElement, Props>(
-  ({ label = 'Password', id = 'password', error, onKeyUp, ...rest }, ref) => {
+  ({ label = 'Password', id = 'password', error, onKeyUp, describedBy, ...rest }, ref) => {
     const [show, setShow] = useState(false)
     const [caps, setCaps] = useState(false)
 
@@ -29,6 +30,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
             type={show ? 'text' : 'password'}
             autoComplete="current-password"
             error={error}
+            describedBy={describedBy}
             onKeyUp={handleKeyUp}
             className="pr-12"
             {...rest}
@@ -37,8 +39,8 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
             type="button"
             tabIndex={-1}
             onClick={() => setShow(s => !s)}
+            aria-pressed={show}
             aria-label={show ? 'Hide password' : 'Show password'}
-            title={show ? 'Hide password' : 'Show password'}
             className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-emerald-500/60 hover:text-emerald-400 transition-colors"
           >
             {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

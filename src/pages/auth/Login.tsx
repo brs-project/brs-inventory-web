@@ -1,9 +1,10 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useId } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@hooks/useAuth'
 import { useAuthStore } from '@store/authStore'
 import { usePageTransition } from '@components/transition/TransitionContext'
+import { useParallax } from '@hooks/useParallax'
 import { BrandPanel } from '@components/auth/login/BrandPanel'
 import { FloatingInput } from '@components/auth/login/FloatingInput'
 import { PasswordInput } from '@components/auth/login/PasswordInput'
@@ -27,6 +28,7 @@ export function Login() {
   const sessionExpired = useAuthStore(s => s.sessionExpired)
   const { signIn, setError } = useAuth()
   const { runTransition } = usePageTransition()
+  const { px, py } = useParallax()
 
   const [email, setEmail] = useState(() => getRemembered())
   const [password, setPassword] = useState('')
@@ -36,6 +38,8 @@ export function Login() {
 
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const submittingRef = useRef(false)
+
+  const errorId = useId()
 
   const from = (location.state as { from?: { pathname?: string } })?.from?.pathname
 
@@ -104,13 +108,15 @@ export function Login() {
         <BrandPanel />
       </div>
 
-      {/* Right: auth card */}
+      {/* Right: auth panel */}
       <div className="flex-1 h-full">
-        <AuthCard sessionExpired={sessionExpired}>
+        <AuthCard sessionExpired={sessionExpired} px={px} py={py}>
           {/* Heading */}
-          <div className="mb-8">
-            <h1 className="text-white text-2xl font-semibold tracking-tight">Welcome back</h1>
-            <p className="text-emerald-400/50 text-sm mt-1">Sign in to your workspace</p>
+          <div className="mb-7">
+            <h1 className="text-white text-2xl font-semibold tracking-tight">Welcome back.</h1>
+            <p className="text-emerald-400/50 text-sm mt-1.5 leading-snug max-w-[320px]">
+              Enter your credentials to access the weighbridge &amp; billing system.
+            </p>
           </div>
 
           <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -118,12 +124,13 @@ export function Login() {
               id="email"
               label="Email address"
               type="email"
-              autoComplete="email"
+              autoComplete="username email"
               autoFocus
               value={email}
               onChange={e => setEmail(e.target.value)}
               disabled={phase === 'loading' || phase === 'success'}
               error={hasError}
+              describedBy={hasError ? errorId : undefined}
             />
 
             <PasswordInput
@@ -133,14 +140,17 @@ export function Login() {
               onChange={e => setPassword(e.target.value)}
               disabled={phase === 'loading' || phase === 'success'}
               error={hasError}
+              describedBy={hasError ? errorId : undefined}
             />
 
-            {/* Error message */}
+            {/* Error banner */}
             <AnimatePresence mode="wait">
               {hasError && (
                 <motion.p
+                  id={errorId}
                   key="err"
                   role="alert"
+                  aria-live="assertive"
                   className="text-[13px] text-red-400"
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -152,46 +162,53 @@ export function Login() {
               )}
             </AnimatePresence>
 
-            {/* Remember me */}
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={rememberMe}
-                onClick={() => setRememberMe(r => !r)}
-                className={[
-                  'h-4 w-4 rounded border flex-shrink-0 flex items-center justify-center transition-all duration-150',
-                  rememberMe
-                    ? 'bg-emerald-500 border-emerald-500'
-                    : 'border-emerald-800/60 bg-transparent hover:border-emerald-500/50',
-                ].join(' ')}
+            {/* Remember me + Forgot password — same row */}
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={rememberMe}
+                  onClick={() => setRememberMe(r => !r)}
+                  className={[
+                    'h-4 w-4 rounded border flex-shrink-0 flex items-center justify-center transition-all duration-150',
+                    rememberMe
+                      ? 'bg-emerald-500 border-emerald-500'
+                      : 'border-emerald-800/60 bg-transparent hover:border-emerald-500/50',
+                  ].join(' ')}
+                >
+                  {rememberMe && (
+                    <svg
+                      viewBox="0 0 10 8"
+                      className="h-2.5 w-2.5 text-white"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M1 4l3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
+                <span className="text-[13px] text-emerald-400/60">Remember my email</span>
+              </label>
+
+              <Link
+                to="/forgot-password"
+                className="text-[13px] text-emerald-400/50 hover:text-emerald-400 transition-colors duration-150 hover:underline"
               >
-                {rememberMe && (
-                  <svg viewBox="0 0 10 8" className="h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M1 4l3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-              </button>
-              <span
-                className="text-[13px] text-emerald-400/60 cursor-pointer select-none"
-                onClick={() => setRememberMe(r => !r)}
-              >
-                Remember my email
-              </span>
+                Forgot password?
+              </Link>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1">
               <SubmitButton phase={phase} btnRef={btnRef} />
             </div>
           </form>
 
-          <p className="mt-5 text-center text-[13px]">
-            <Link
-              to="/forgot-password"
-              className="text-emerald-400/50 hover:text-emerald-400 transition-colors duration-150 hover:underline"
-            >
-              Forgot password?
-            </Link>
+          <p className="mt-5 text-center text-[13px] text-emerald-400/40">
+            Having trouble?{' '}
+            <span className="text-emerald-400/55">Contact your administrator.</span>
           </p>
         </AuthCard>
       </div>
