@@ -603,6 +603,23 @@ export function PartyMaster() {
                 </div>
               </div>
 
+              {(party.address || (showCreditTerms && (party.creditTermsDays ?? 0) > 0)) && (
+                <div className="grid grid-cols-1 gap-1 text-xs pt-1 border-t border-zinc-100">
+                  {party.address && (
+                    <div>
+                      <span className="text-zinc-400 block text-[11px]">Address</span>
+                      <span className="text-zinc-700">{party.address}</span>
+                    </div>
+                  )}
+                  {showCreditTerms && (party.creditTermsDays ?? 0) > 0 && (
+                    <div>
+                      <span className="text-zinc-400 block text-[11px]">Credit Terms</span>
+                      <span className="font-mono font-semibold text-amber-700">{party.creditTermsDays}d</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-between pt-2 border-t border-zinc-100">
                 <CopyableGST gst={party.gst_number} />
 
