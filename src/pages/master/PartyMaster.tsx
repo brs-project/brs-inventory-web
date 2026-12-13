@@ -22,6 +22,7 @@ import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { SkeletonTable } from '@components/ui/Skeleton'
 import { useParties } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
+import { canSeeMoney } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
 import type { Party } from '@types'
@@ -97,6 +98,7 @@ function CopyableGST({ gst }: { gst?: string }) {
 export function PartyMaster() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const showCreditTerms = canSeeMoney(user?.role)
 
   const {
     parties,
@@ -337,6 +339,26 @@ export function PartyMaster() {
         header: 'GSTIN',
         cell: ({ row }) => <CopyableGST gst={row.original.gst_number} />,
       },
+      ...(showCreditTerms
+        ? ([
+            {
+              id: 'credit_terms',
+              header: 'Credit Terms',
+              cell: ({ row }: { row: { original: Party } }) => {
+                const days = row.original.creditTermsDays ?? 0
+                return days > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70 text-xs font-mono font-semibold">
+                    {days}d
+                  </span>
+                ) : (
+                  <span className="text-zinc-400 text-xs">—</span>
+                )
+              },
+              size: 100,
+              enableSorting: false,
+            },
+          ] as ColumnDef<Party>[])
+        : []),
       {
         accessorKey: 'created_at',
         header: 'Created (IST)',
@@ -429,7 +451,7 @@ export function PartyMaster() {
         },
       },
     ],
-    [isAdmin, handleOpenEdit, handleOpenDelete, togglePartyStatus]
+    [isAdmin, showCreditTerms, handleOpenEdit, handleOpenDelete, togglePartyStatus]
   )
 
   return (
