@@ -211,12 +211,13 @@ export function PartyMaster() {
       { key: 'phone', label: 'Phone' },
       { key: 'city', label: 'City' },
       { key: 'state', label: 'State' },
-      { key: 'gst_number', label: 'GSTIN' },
       { key: 'address', label: 'Address' },
+      { key: 'gst_number', label: 'GSTIN' },
+      ...(showCreditTerms ? [{ key: 'creditTermsDays', label: 'Credit Terms (Days)' }] : []),
       { key: 'is_active', label: 'Is Active' },
     ]
     exportToCSV(filteredData, 'parties_master', exportHeaders)
-  }, [filteredData])
+  }, [filteredData, showCreditTerms])
 
   // Define High-Density Table Columns with 2025 SaaS Design
   const columns = useMemo<ColumnDef<Party>[]>(
