@@ -270,16 +270,6 @@ export function PartyMaster() {
                 >
                   {party.party_name}
                 </button>
-                {party.address ? (
-                  <p
-                    className="text-xs text-zinc-400 truncate max-w-[230px] flex items-center gap-1"
-                    title={party.address}
-                  >
-                    <span>{party.address}</span>
-                  </p>
-                ) : (
-                  <p className="text-xs text-zinc-400 italic">No address provided</p>
-                )}
               </div>
             </div>
           )
@@ -331,6 +321,20 @@ export function PartyMaster() {
               </div>
               {state && <div className="text-xs text-zinc-400">{state}</div>}
             </div>
+          )
+        },
+      },
+      {
+        accessorKey: 'address',
+        header: 'Address',
+        cell: ({ row }) => {
+          const address = row.original.address
+          return address ? (
+            <span className="text-xs text-zinc-700 truncate max-w-[200px] block" title={address}>
+              {address}
+            </span>
+          ) : (
+            <span className="text-zinc-400 text-xs">—</span>
           )
         },
       },
