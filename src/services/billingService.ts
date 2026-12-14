@@ -37,6 +37,10 @@ export interface BillSettlementRow {
     lorry_no: string;
     quality_grade_id?: string;
   } | null;
+  quality_grades?: {
+    id: string;
+    name: string;
+  } | null;
 }
 
 export interface CreateBillSettlementInput {
@@ -122,6 +126,9 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
     created_at: row.created_at || new Date().toISOString(),
     updated_at: row.settled_at || row.created_at || new Date().toISOString(),
     parties: party,
+    qualities: row.quality_grades
+      ? { quality_name: row.quality_grades.name }
+      : undefined,
   };
 }
 
@@ -129,7 +136,7 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
 export async function fetchBillSettlements(): Promise<BillEntry[]> {
   const { data, error } = await supabase
     .from('bill_settlements')
-    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
+    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id), quality_grades(id, name)')
     .order('created_at', { ascending: false });
 
   if (error) {
