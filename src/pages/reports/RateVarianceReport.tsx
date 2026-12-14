@@ -288,7 +288,7 @@ function KpiStrip({ summary, loading, flagged, onFlagged }: { summary: RateVaria
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Kpi label="Total quantity" value={`${qtyFmt.format(summary.total_qty_mt)} MT`} sub={`${qtyFmt.format(summary.total_qty_kg)} kg`} />
       <Kpi label="Net variance" value={money(summary.net_variance)} accent={amountTone(summary.net_variance)} sub={`${summary.row_count} bills`} />
-      <Kpi label="Over-billed" value={money(summary.over_billed_total)} accent="text-red-700" sub="Billed above actual" />
+      <Kpi label="Over-billed" value={`₹${inr.format(Math.abs(summary.over_billed_total))}`} accent="text-red-700" sub="Billed above actual" />
       <Kpi label="Under-billed" value={money(summary.under_billed_total)} accent="text-blue-700" sub="Billed below actual" />
       <Kpi
         label="Flagged entries"
