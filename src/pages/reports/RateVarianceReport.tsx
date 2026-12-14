@@ -182,8 +182,8 @@ export function RateVarianceReport() {
           Bill type
           <select className={cn(selectCls, 'mt-1 block')} value={filters.billType} onChange={(e) => v.setFilters({ billType: e.target.value as typeof filters.billType })}>
             <option value="all">All</option>
-            <option value="NC">NC</option>
-            <option value="C">C</option>
+            <option value="NC">NC — Without bill</option>
+            <option value="C">C — With bill</option>
           </select>
         </label>
         <label className="text-xs text-slate-500">
@@ -206,6 +206,12 @@ export function RateVarianceReport() {
           <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset
         </button>
       </div>
+
+      {filters.billType !== 'all' && (
+        <p role="note" className="no-print rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          Bills with no type recorded (N/A) are excluded from this filter.
+        </p>
+      )}
 
       {failure ? (
         <ErrorState error={failure} onRetry={retry} title="Could not load the report" />
@@ -307,7 +313,7 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim }: { rows: RateVar
             <th scope="col" className={th}>Lorry / Bill No.</th>
             <SortHeader col="party_name" label="Firm" active={sort === 'party_name'} dir={dir} onSort={onSort} className="text-left" />
             <th scope="col" className={th}>Grade</th>
-            <th scope="col" className={th}>Type</th>
+            <th scope="col" className={th} title="NC = Without bill; C = With bill">Type</th>
             <th scope="col" className={thr}>Qty (MT / kg)</th>
             <th scope="col" className={thr}>Actual ({unit})</th>
             <th scope="col" className={thr}>Bill ({unit})</th>

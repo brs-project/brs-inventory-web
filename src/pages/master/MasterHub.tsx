@@ -132,6 +132,18 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   // 3. TAB 1: PARTIES LOGIC & COLUMNS
   // =========================================================================
   // Filter out pure transporters from parties table to maintain strict trading accounts isolation
+  const tradingPartyStats = useMemo(() => {
+    const trading = parties.filter((p) => {
+      const types = p.types || []
+      return types.includes('BUYER') || types.includes('SELLER') || types.length === 0
+    })
+    return {
+      total: trading.length,
+      active: trading.filter((p) => p.is_active).length,
+      inactive: trading.filter((p) => !p.is_active).length,
+    }
+  }, [parties])
+
   const filteredParties = useMemo(() => {
     return parties.filter((p) => {
       // Exclude parties that are ONLY transporters (if any remain)
@@ -706,7 +718,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       <div role="tablist" aria-label="Master data" className="flex items-center gap-6 border-b border-zinc-200">
         {(
           [
-            { id: 'parties', label: 'Parties', count: partyStats.total },
+            { id: 'parties', label: 'Parties', count: tradingPartyStats.total },
             { id: 'transporters', label: 'Transporters', count: transporterStats.total },
             { id: 'grades', label: 'Grades', count: qualityStats.total },
           ] as const
@@ -747,9 +759,9 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
           statusCounts={{
-            all: partyStats.total,
-            active: partyStats.active,
-            inactive: partyStats.inactive,
+            all: tradingPartyStats.total,
+            active: tradingPartyStats.active,
+            inactive: tradingPartyStats.inactive,
           }}
           onAdd={canEditMaster ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
