@@ -84,8 +84,10 @@ export function ViewBills() {
     }
   }
 
+  const isAdmin = user?.role === 'admin'
+
   const handleExportCSV = () => {
-    const { data, filename, headers } = getBillCSVData(filteredData)
+    const { data, filename, headers } = getBillCSVData(filteredData, isAdmin)
     exportToCSV(data, filename, headers)
   }
 
@@ -95,7 +97,7 @@ export function ViewBills() {
         (e.payment_status === 'pending' || e.payment_status === 'partial') &&
         e.billing_type !== 'exact'
     )
-    const config = getPendingRTGSExcelConfig(pendingData)
+    const config = getPendingRTGSExcelConfig(pendingData, isAdmin)
     exportToExcel(config)
   }
 
@@ -155,6 +157,7 @@ export function ViewBills() {
         open={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
         entry={selectedEntry}
+        isAdmin={user?.role === 'admin'}
         onEdit={canEditBilling(user?.role) ? handleEdit : undefined}
         onMarkAsPaid={canEditBilling(user?.role) ? handlePayClick : undefined}
         onDelete={canEditBilling(user?.role) ? handleDeleteClick : undefined}

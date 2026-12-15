@@ -1,0 +1,341 @@
+/**
+ * Phase 2 Rate Isolation Regression Tests
+ *
+ * Covers:
+ * 1. Route guard access check predicate (mirrors ProtectedRoute.tsx)
+ * 2. Admin-only route configs — the five protected paths must block non-admin
+ * 3. Sidebar nav item access flags — Party Rates, Reports, Rate Variance are adminOnly
+ * 4. Export column isolation — non-admin exports must never carry rate fields
+ * 5. BillEntryForm submit logic — non-admin submits actual_rate = bill_rate
+ */
+
+import { describe, expect, it } from 'vitest'
+import {
+  prepareBillExportRows,
+  getBillExcelConfig,
+  getBillPDFConfig,
+  getBillCSVData,
+  getPendingRTGSExcelConfig,
+  getPendingRTGSPDFConfig,
+} from '@lib/reportConfigs'
+import type { BillEntry } from '@types'
+
+// ---------------------------------------------------------------------------
+// 1. Route guard predicate (mirrors ProtectedRoute.tsx lines 43-45)
+// ---------------------------------------------------------------------------
+
+function isAllowed(allowedRoles: string[], userRole: string | null | undefined): boolean {
+  if (!allowedRoles || allowedRoles.length === 0) return true
+  const norm = (userRole || '').toLowerCase()
+  return allowedRoles.some((r) => r.toLowerCase() === norm)
+}
+
+const ADMIN_ONLY_ROUTES: Record<string, string[]> = {
+  '/master/party-rates': ['admin'],
+  '/reports/rate-diff-qty': ['admin'],
+  '/reports/rate-difference': ['admin'],
+  '/reports/sauda': ['admin'],
+  '/reports/item-wise-sauda': ['admin'],
+}
+
+const NON_ADMIN_ROLES = ['manager', 'accountant', 'auditor', 'operator', 'viewer']
+
+describe('Route guard — admin-only paths', () => {
+  it('grants admin access to all five admin-only routes', () => {
+    for (const [path, roles] of Object.entries(ADMIN_ONLY_ROUTES)) {
+      expect(isAllowed(roles, 'admin'), path).toBe(true)
+    }
+  })
+
+  it('blocks every non-admin role from all five admin-only routes', () => {
+    for (const [path, roles] of Object.entries(ADMIN_ONLY_ROUTES)) {
+      for (const role of NON_ADMIN_ROLES) {
+        expect(isAllowed(roles, role), `${role} @ ${path}`).toBe(false)
+      }
+    }
+  })
+
+  it('is case-insensitive on the user role', () => {
+    expect(isAllowed(['admin'], 'Admin')).toBe(true)
+    expect(isAllowed(['admin'], 'ADMIN')).toBe(true)
+    expect(isAllowed(['admin'], 'Manager')).toBe(false)
+  })
+
+  it('handles null / undefined role', () => {
+    expect(isAllowed(['admin'], null)).toBe(false)
+    expect(isAllowed(['admin'], undefined)).toBe(false)
+    expect(isAllowed(['admin'], '')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2. Sidebar nav item access flags (mirrors Sidebar.tsx NAV_GROUPS config)
+// ---------------------------------------------------------------------------
+
+interface NavItem {
+  label: string
+  adminOnly?: boolean
+  moneyOnly?: boolean
+}
+
+// These are the Phase 2-modified items. moneyOnly was replaced by adminOnly.
+const CHANGED_NAV_ITEMS: NavItem[] = [
+  { label: 'Party Rates', adminOnly: true },
+  { label: 'Reports', adminOnly: true },
+  { label: 'Rate Variance', adminOnly: true },
+]
+
+function sidebarVisible(item: NavItem, role: string): boolean {
+  if (item.adminOnly) return role === 'admin'
+  return true
+}
+
+describe('Sidebar nav — admin-only items', () => {
+  it('shows Party Rates, Reports, and Rate Variance only to admin', () => {
+    for (const item of CHANGED_NAV_ITEMS) {
+      expect(sidebarVisible(item, 'admin'), item.label).toBe(true)
+    }
+  })
+
+  it('hides those items from every non-admin role', () => {
+    for (const item of CHANGED_NAV_ITEMS) {
+      for (const role of NON_ADMIN_ROLES) {
+        expect(sidebarVisible(item, role), `${role} sees ${item.label}`).toBe(false)
+      }
+    }
+  })
+
+  it('none of the three items still have moneyOnly set', () => {
+    for (const item of CHANGED_NAV_ITEMS) {
+      expect(item.moneyOnly, item.label).toBeFalsy()
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. Export column isolation — test fixtures
+// ---------------------------------------------------------------------------
+
+const makeBill = (overrides: Partial<BillEntry> = {}): BillEntry => ({
+  id: 'b1',
+  bill_date: '2026-12-01',
+  party_id: 'p1',
+  party_code: 'C-001',
+  quality_id: 'q1',
+  lorry_number: 'MH12AB1234',
+  quantity_mt: 10,
+  quantity_kg: 10000,
+  bill_rate: 38,
+  actual_rate: 40,
+  rate_difference: 2,
+  rtgs_amount: 20000,
+  payment_status: 'pending',
+  billing_type: 'under',
+  created_by: 'user1',
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  parties: { id: 'p1', party_code: 'C-001', party_name: 'Test Firm', party_city: 'Pune', is_active: true } as any,
+  qualities: { id: 'q1', quality_name: 'HMS', quality_code: 'HMS', category: 'Scrap', is_active: true } as any,
+  ...overrides,
+})
+
+// ---------------------------------------------------------------------------
+// 4a. prepareBillExportRows — rate fields excluded for non-admin
+// ---------------------------------------------------------------------------
+
+describe('prepareBillExportRows', () => {
+  const bill = makeBill()
+
+  it('non-admin rows do NOT contain actual_rate, rate_difference, or rtgs_amount', () => {
+    const rows = prepareBillExportRows([bill], false)
+    expect(rows).toHaveLength(1)
+    const row = rows[0] as Record<string, unknown>
+    expect('actual_rate' in row).toBe(false)
+    expect('rate_difference' in row).toBe(false)
+    expect('rtgs_amount' in row).toBe(false)
+  })
+
+  it('admin rows DO contain all three rate fields', () => {
+    const rows = prepareBillExportRows([bill], true)
+    const row = rows[0] as Record<string, unknown>
+    expect(row.actual_rate).toBe(40)
+    expect(row.rate_difference).toBe(2)
+    expect(row.rtgs_amount).toBe(20000)
+  })
+
+  it('both admin and non-admin rows always include bill_rate', () => {
+    expect((prepareBillExportRows([bill], false)[0] as any).bill_rate).toBe(38)
+    expect((prepareBillExportRows([bill], true)[0] as any).bill_rate).toBe(38)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4b. getBillExcelConfig — rate headers, summary and totalsRow excluded
+// ---------------------------------------------------------------------------
+
+describe('getBillExcelConfig', () => {
+  const bill = makeBill()
+  const rateKeys = ['actual_rate', 'rate_difference', 'rtgs_amount']
+
+  it('non-admin config has no rate headers', () => {
+    const cfg = getBillExcelConfig([bill], undefined, undefined, false)
+    const headerKeys = cfg.headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(headerKeys).not.toContain(k)
+    }
+  })
+
+  it('admin config includes all three rate headers', () => {
+    const cfg = getBillExcelConfig([bill], undefined, undefined, true)
+    const headerKeys = cfg.headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(headerKeys).toContain(k)
+    }
+  })
+
+  it('non-admin totalsRow has no rtgs_amount', () => {
+    const cfg = getBillExcelConfig([bill], undefined, undefined, false)
+    expect('rtgs_amount' in (cfg.totalsRow ?? {})).toBe(false)
+  })
+
+  it('admin totalsRow includes rtgs_amount', () => {
+    const cfg = getBillExcelConfig([bill], undefined, undefined, true)
+    expect('rtgs_amount' in (cfg.totalsRow ?? {})).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4c. getBillPDFConfig — rate columns excluded
+// ---------------------------------------------------------------------------
+
+describe('getBillPDFConfig', () => {
+  const bill = makeBill()
+  const rateDataKeys = ['actual_rate', 'rate_difference', 'rtgs_amount']
+
+  it('non-admin config has no rate columns', () => {
+    const cfg = getBillPDFConfig([bill], undefined, undefined, false)
+    const dataKeys = cfg.columns.map((c) => c.dataKey)
+    for (const k of rateDataKeys) {
+      expect(dataKeys).not.toContain(k)
+    }
+  })
+
+  it('admin config includes all three rate columns', () => {
+    const cfg = getBillPDFConfig([bill], undefined, undefined, true)
+    const dataKeys = cfg.columns.map((c) => c.dataKey)
+    for (const k of rateDataKeys) {
+      expect(dataKeys).toContain(k)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4d. getBillCSVData — rate headers excluded
+// ---------------------------------------------------------------------------
+
+describe('getBillCSVData', () => {
+  const bill = makeBill()
+  const rateKeys = ['actual_rate', 'rate_difference', 'rtgs_amount']
+
+  it('non-admin CSV has no rate header keys', () => {
+    const { headers } = getBillCSVData([bill], false)
+    const keys = headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(keys).not.toContain(k)
+    }
+  })
+
+  it('admin CSV includes all three rate header keys', () => {
+    const { headers } = getBillCSVData([bill], true)
+    const keys = headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(keys).toContain(k)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4e. getPendingRTGSExcelConfig — rate headers excluded
+// ---------------------------------------------------------------------------
+
+describe('getPendingRTGSExcelConfig', () => {
+  const bill = makeBill({ payment_status: 'pending' })
+  const rateKeys = ['actual_rate', 'rate_difference', 'rtgs_amount']
+
+  it('non-admin config has no rate headers', () => {
+    const cfg = getPendingRTGSExcelConfig([bill], false)
+    const keys = cfg.headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(keys).not.toContain(k)
+    }
+  })
+
+  it('admin config includes all three rate headers', () => {
+    const cfg = getPendingRTGSExcelConfig([bill], true)
+    const keys = cfg.headers.map((h) => h.key)
+    for (const k of rateKeys) {
+      expect(keys).toContain(k)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4f. getPendingRTGSPDFConfig — rate columns excluded
+//     (this config uses rate_difference + rtgs_amount only, not actual_rate)
+// ---------------------------------------------------------------------------
+
+describe('getPendingRTGSPDFConfig', () => {
+  const bill = makeBill({ payment_status: 'pending' })
+  const rateDataKeys = ['rate_difference', 'rtgs_amount']
+
+  it('non-admin config has no rate columns', () => {
+    const cfg = getPendingRTGSPDFConfig([bill], false)
+    const keys = cfg.columns.map((c) => c.dataKey)
+    for (const k of rateDataKeys) {
+      expect(keys).not.toContain(k)
+    }
+  })
+
+  it('admin config includes rate_difference and rtgs_amount columns', () => {
+    const cfg = getPendingRTGSPDFConfig([bill], true)
+    const keys = cfg.columns.map((c) => c.dataKey)
+    for (const k of rateDataKeys) {
+      expect(keys).toContain(k)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5. BillEntryForm submit logic — non-admin sends actual_rate = bill_rate
+// ---------------------------------------------------------------------------
+
+interface FormValues {
+  bill_rate: number
+  actual_rate: number
+}
+
+/** Mirrors the onSubmit transformation in BillEntryForm.tsx */
+function buildSubmitPayload(values: FormValues, isAdmin: boolean) {
+  if (!isAdmin) {
+    return { ...values, actual_rate: values.bill_rate }
+  }
+  return { ...values }
+}
+
+describe('BillEntryForm submit — rate isolation', () => {
+  it('non-admin submit sets actual_rate to bill_rate (zero diff)', () => {
+    const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
+    expect(payload.actual_rate).toBe(payload.bill_rate)
+    expect(payload.actual_rate).toBe(38)
+  })
+
+  it('admin submit preserves the actual_rate value as entered', () => {
+    const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, true)
+    expect(payload.actual_rate).toBe(42)
+  })
+
+  it('non-admin submit always produces rate_diff = 0 (actual = bill)', () => {
+    const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
+    expect(payload.actual_rate - payload.bill_rate).toBe(0)
+  })
+})

@@ -12,6 +12,8 @@ export interface BillDetailDrawerProps {
   onEdit?: (entry: BillEntry) => void
   onMarkAsPaid?: (entry: BillEntry) => void
   onDelete?: (entry: BillEntry) => void
+  /** When false, actual_rate, rate_diff, and Pay/Recover text are hidden. */
+  isAdmin?: boolean
 }
 
 const IN = (n: number, d = 2) =>
@@ -29,7 +31,7 @@ function Row({ label, value, strong }: { label: string; value: React.ReactNode; 
 }
 
 /** Right drawer: what the bill is, how the amount is worked out, and where settlement stands. */
-export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, onDelete }: BillDetailDrawerProps) {
+export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, onDelete, isAdmin = false }: BillDetailDrawerProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
 
@@ -99,19 +101,23 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
             <h3 className="text-sm font-semibold text-zinc-900">Calculation</h3>
             <dl className="mt-2 divide-y divide-zinc-100 border-y border-zinc-200">
               <Row label="Quantity" value={`${IN(entry.quantity_mt, 3)} MT × 1,000 = ${IN(kg, 0)} kg`} />
-              <Row label="Agreed rate (₹/kg)" value={IN(entry.actual_rate)} />
+              {isAdmin && <Row label="Agreed rate (₹/kg)" value={IN(entry.actual_rate)} />}
               <Row label="Invoice rate (₹/kg)" value={IN(entry.bill_rate)} />
-              <Row
-                label="Difference (₹/kg)"
-                value={`${isOver ? '−' : ''}${IN(diff)}`}
-              />
-              <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />
+              {isAdmin && (
+                <Row
+                  label="Difference (₹/kg)"
+                  value={`${isOver ? '−' : ''}${IN(diff)}`}
+                />
+              )}
+              {isAdmin && <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />}
             </dl>
-            <p className="mt-2 text-sm text-zinc-700">
-              {isUnder && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
-              {isOver && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
-              {isExact && 'Invoice matches the agreed rate. No adjustment.'}
-            </p>
+            {isAdmin && (
+              <p className="mt-2 text-sm text-zinc-700">
+                {isUnder && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
+                {isOver && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
+                {isExact && 'Invoice matches the agreed rate. No adjustment.'}
+              </p>
+            )}
           </section>
 
           <section aria-label="Settlement">

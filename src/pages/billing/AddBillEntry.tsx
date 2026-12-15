@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '@components/ui/PageHeader'
 import { useBill } from '@hooks/useBill'
+import { useAuth } from '@hooks/useAuth'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
 import { BillSuccessCard } from '@components/billing/BillSuccessCard'
 import type { BillEntry } from '@types'
 
 export function AddBillEntry() {
+  const { user } = useAuth()
   const { createBillEntry, isSaving } = useBill()
   const [savedEntry, setSavedEntry] = useState<BillEntry | null>(null)
   const [formKey, setFormKey] = useState<number>(1)
@@ -57,6 +59,7 @@ export function AddBillEntry() {
           onSubmit={handleCreateBill}
           onCancel={() => window.history.back()}
           isSubmitting={isSaving}
+          isAdmin={user?.role === 'admin'}
         />
       )}
     </div>

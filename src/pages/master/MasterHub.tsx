@@ -64,7 +64,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   // =========================================================================
   const {
     parties,
-    stats: partyStats,
+    stats: _partyStats,
     isLoading: loadingParties,
     createParty,
     updateParty,

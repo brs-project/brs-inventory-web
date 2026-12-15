@@ -4,11 +4,13 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { ArrowLeft, AlertCircle } from 'lucide-react'
 import { useBill } from '@hooks/useBill'
+import { useAuth } from '@hooks/useAuth'
 import { PageHeader } from '@components/ui/PageHeader'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
 import type { BillEntry } from '@types'
 
 export function EditBillEntry() {
+  const { user } = useAuth()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { getBillById, updateBillEntry, isSaving } = useBill()
@@ -89,6 +91,7 @@ export function EditBillEntry() {
         onSubmit={handleUpdate}
         onCancel={() => navigate('/billing/list')}
         isSubmitting={isSaving}
+        isAdmin={user?.role === 'admin'}
       />
 
       {/* AUDIT FOOTER */}

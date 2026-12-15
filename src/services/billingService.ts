@@ -12,11 +12,12 @@ export interface BillSettlementRow {
   bill_date: string;
   quantity_mt: number;
   quantity_kg: number | null;
-  actual_rate: number;
+  /** Absent when row comes from get_bill_settlements_billing (billing tier). */
+  actual_rate?: number | null;
   bill_rate: number;
-  rate_diff: number | null;
-  rtgs_amount: number | null;
-  billing_type: string | null;
+  rate_diff?: number | null;
+  rtgs_amount?: number | null;
+  billing_type?: string | null;
   payment_status: string | null;
   payment_mode: string | null;
   bank_utr: string | null;
@@ -24,6 +25,8 @@ export interface BillSettlementRow {
   settled_at: string | null;
   settled_by: string | null;
   created_at: string | null;
+  amount_paid?: number | null;
+  payment_reference?: string | null;
   parties?: {
     id: string;
     name: string;
@@ -41,6 +44,36 @@ export interface BillSettlementRow {
     id: string;
     name: string;
   } | null;
+}
+
+/** Shape returned by the get_bill_settlements_billing RPC (flat, no rate columns). */
+interface RpcBillingRow {
+  id: string;
+  dispatch_id: string | null;
+  party_id: string;
+  bill_date: string;
+  quantity_mt: number;
+  quantity_kg: number | null;
+  bill_rate: number;
+  payment_status: string | null;
+  bank_utr: string | null;
+  payment_mode: string | null;
+  notes: string | null;
+  settled_at: string | null;
+  settled_by: string | null;
+  created_at: string | null;
+  quality_grade_id: string | null;
+  lorry_no: string | null;
+  amount_paid: number | null;
+  payment_reference: string | null;
+  party_code: string | null;
+  party_name: string | null;
+  party_gstin: string | null;
+  party_city: string | null;
+  quality_name: string | null;
+  outward_bill_no: string | null;
+  dispatch_lorry_no: string | null;
+  dispatch_quality_grade_id: string | null;
 }
 
 export interface CreateBillSettlementInput {
@@ -88,15 +121,26 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
       }
     : undefined;
 
-  const actualRate = Number(row.actual_rate) || 0;
+  // actual_rate is absent when the row comes from the billing-safe RPC; treat it
+  // as null rather than 0 so derived values don't silently compute nonsense.
+  const actualRate = row.actual_rate != null ? Number(row.actual_rate) : null;
   const billRate = Number(row.bill_rate) || 0;
   const quantityMt = Number(row.quantity_mt) || 0;
-  const quantityKg = Number(row.quantity_kg || quantityMt * 1000);
-  const rateDiff = row.rate_diff !== null && row.rate_diff !== undefined ? Number(row.rate_diff) : actualRate - billRate;
-  const rtgsAmount = row.rtgs_amount !== null && row.rtgs_amount !== undefined ? Number(row.rtgs_amount) : Math.round(rateDiff * quantityKg);
+  const quantityKg = Number(row.quantity_kg ?? quantityMt * 1000);
+  const rateDiff =
+    row.rate_diff != null ? Number(row.rate_diff)
+    : actualRate != null ? actualRate - billRate
+    : null;
+  const rtgsAmount =
+    row.rtgs_amount != null ? Number(row.rtgs_amount)
+    : rateDiff != null ? Math.round(rateDiff * quantityKg)
+    : null;
 
   const billingType: 'under' | 'over' | 'exact' =
-    actualRate > billRate ? 'under' : actualRate < billRate ? 'over' : 'exact';
+    actualRate == null ? 'exact'
+    : actualRate > billRate ? 'under'
+    : actualRate < billRate ? 'over'
+    : 'exact';
 
   const statusRaw = (row.payment_status || 'pending').toLowerCase();
   const paymentStatus: 'pending' | 'paid' | 'partial' | 'na' =
@@ -115,9 +159,9 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
     quantity_mt: quantityMt,
     quantity_kg: quantityKg,
     bill_rate: billRate,
-    actual_rate: actualRate,
-    rate_difference: rateDiff,
-    rtgs_amount: rtgsAmount,
+    actual_rate: actualRate ?? 0,
+    rate_difference: rateDiff ?? 0,
+    rtgs_amount: rtgsAmount ?? 0,
     billing_type: billingType,
     payment_status: paymentStatus,
     rtgs_reference: row.bank_utr || undefined,
@@ -127,24 +171,58 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
     updated_at: row.settled_at || row.created_at || new Date().toISOString(),
     parties: party,
     qualities: row.quality_grades
-      ? { quality_name: row.quality_grades.name }
+      ? { quality_name: row.quality_grades.name } as any
       : undefined,
   };
 }
 
-/** Fetch live bill settlements joined with parties and dispatch_records */
+/** Fetch live bill settlements via the billing-safe RPC.
+ *  actual_rate, rate_diff, rtgs_amount and billing_type are intentionally
+ *  absent from the response so they never reach billing-tier callers. */
 export async function fetchBillSettlements(): Promise<BillEntry[]> {
-  const { data, error } = await supabase
-    .from('bill_settlements')
-    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id), quality_grades(id, name)')
-    .order('created_at', { ascending: false });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase.rpc as any)('get_bill_settlements_billing', {});
 
   if (error) {
     console.error('Error fetching bill settlements:', error);
     throw error;
   }
 
-  return ((data as unknown as BillSettlementRow[]) || []).map(mapRowToBillEntry);
+  return ((data as unknown as RpcBillingRow[]) || []).map((row) =>
+    mapRowToBillEntry({
+      id: row.id,
+      dispatch_id: row.dispatch_id,
+      party_id: row.party_id,
+      bill_date: row.bill_date,
+      quantity_mt: row.quantity_mt,
+      quantity_kg: row.quantity_kg,
+      actual_rate: null,
+      bill_rate: row.bill_rate,
+      rate_diff: null,
+      rtgs_amount: null,
+      billing_type: null,
+      payment_status: row.payment_status,
+      payment_mode: row.payment_mode,
+      bank_utr: row.bank_utr,
+      notes: row.notes,
+      settled_at: row.settled_at,
+      settled_by: row.settled_by,
+      created_at: row.created_at,
+      quality_grade_id: row.quality_grade_id,
+      lorry_no: row.lorry_no,
+      amount_paid: row.amount_paid,
+      payment_reference: row.payment_reference,
+      parties: row.party_name
+        ? { id: row.party_id, name: row.party_name, code: row.party_code ?? '', gstin: row.party_gstin, city: row.party_city }
+        : null,
+      quality_grades: row.quality_name && row.quality_grade_id
+        ? { id: row.quality_grade_id, name: row.quality_name }
+        : null,
+      dispatch_records: row.outward_bill_no && row.dispatch_id
+        ? { id: row.dispatch_id, outward_bill_no: row.outward_bill_no, lorry_no: row.dispatch_lorry_no ?? '', quality_grade_id: row.dispatch_quality_grade_id ?? undefined }
+        : null,
+    })
+  );
 }
 
 /**

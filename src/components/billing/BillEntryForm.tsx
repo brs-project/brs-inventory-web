@@ -71,6 +71,8 @@ export interface BillEntryFormProps {
   ) => Promise<void>
   onCancel?: () => void
   isSubmitting?: boolean
+  /** When false, actual_rate field, contract auto-fill, and rate breakdown are hidden. */
+  isAdmin?: boolean
 }
 
 export function BillEntryForm({
@@ -78,6 +80,7 @@ export function BillEntryForm({
   onSubmit,
   onCancel,
   isSubmitting = false,
+  isAdmin = false,
 }: BillEntryFormProps) {
   const formId = useId()
   // Dynamically load party & quality options from live Supabase tables
@@ -270,14 +273,14 @@ export function BillEntryForm({
     if (!contractRate) return
     const isEmpty = (v: unknown) => v === '' || v == null || (typeof v === 'number' && Number.isNaN(v))
     const prev = autoFilled.current
-    if (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual)) {
+    if (isAdmin && (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual))) {
       setValue('actual_rate', contractRate.actual_rate, { shouldValidate: true })
     }
     if (isEmpty(getValues('bill_rate')) || (prev && getValues('bill_rate') === prev.bill)) {
       setValue('bill_rate', contractRate.over_billing_rate, { shouldValidate: true })
     }
     autoFilled.current = { actual: contractRate.actual_rate, bill: contractRate.over_billing_rate }
-  }, [contractRate, getValues, setValue])
+  }, [contractRate, getValues, setValue, isAdmin])
 
   // Find party object
   const matchedParty = useMemo(() => {
@@ -304,11 +307,11 @@ export function BillEntryForm({
     }
   }
 
-  // Auto-populate default rate when quality is selected
+  // Auto-populate default rate when quality is selected (admin only)
   const handleQualitySelect = (id: string) => {
     setValue('quality_id', id, { shouldValidate: true, shouldDirty: true })
     const q = qualities.find((item) => item.id === id)
-    if (q && (!watchedActualRate || watchedActualRate === 0)) {
+    if (isAdmin && q && (!watchedActualRate || watchedActualRate === 0)) {
       setValue('actual_rate', Number(q.default_rate_per_kg || 0), {
         shouldValidate: true,
         shouldDirty: true,
@@ -421,7 +424,7 @@ export function BillEntryForm({
         lorry_no: data.lorry_number.trim().toUpperCase(),
         quantity_mt: data.quantity_mt,
         bill_rate: data.bill_rate,
-        actual_rate: data.actual_rate,
+        actual_rate: isAdmin ? data.actual_rate : data.bill_rate,
         payment_status: data.payment_status,
         rtgs_reference: data.rtgs_reference?.trim() || undefined,
         remarks: data.remarks?.trim() || undefined,
@@ -583,25 +586,27 @@ export function BillEntryForm({
                 <p className="mt-1 text-xs text-slate-500">No rate contract found for this date.</p>
               )}
             </div>
-            <div>
-              <label className={lab} htmlFor={`${formId}-agr`}>Agreed rate (₹/kg)</label>
-              <input
-                id={`${formId}-agr`}
-                type="number"
-                step="0.01"
-                min="0"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
-                onChange={(e) =>
-                  setValue('actual_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
-                }
-                aria-invalid={!!errors.actual_rate}
-                className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
-              />
-              <p className="mt-1 text-sm text-slate-600">Rate you agreed on</p>
-              {err(errors.actual_rate?.message)}
-            </div>
+            {isAdmin && (
+              <div>
+                <label className={lab} htmlFor={`${formId}-agr`}>Agreed rate (₹/kg)</label>
+                <input
+                  id={`${formId}-agr`}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
+                  onChange={(e) =>
+                    setValue('actual_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
+                  }
+                  aria-invalid={!!errors.actual_rate}
+                  className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
+                />
+                <p className="mt-1 text-sm text-slate-600">Rate you agreed on</p>
+                {err(errors.actual_rate?.message)}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -676,23 +681,35 @@ export function BillEntryForm({
 
         <aside aria-label="Calculation" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5 xl:sticky xl:top-4">
           <h3 className="text-sm font-semibold text-slate-900">Calculation</h3>
-          {hasNumbers ? (
-            <>
-              <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
-                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(calculation.quantity_kg).replace('.00', '')} kg</dd></div>
-                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Agreed rate</dt><dd>₹{IN2(numActualRate)}/kg</dd></div>
-                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
-                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Difference</dt><dd>{calculation.billing_type === 'over' ? '−' : ''}₹{IN2(diff)}/kg</dd></div>
-                <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>{IN2(diff)} × {IN2(calculation.quantity_kg).replace('.00', '')} kg</dt><dd>{formatCurrency(amount)}</dd></div>
-              </dl>
-              <p className="mt-2 text-sm text-slate-700">
-                {calculation.billing_type === 'under' && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
-                {calculation.billing_type === 'over' && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
-                {calculation.billing_type === 'exact' && 'Rates match. Nothing to pay.'}
-              </p>
-            </>
+          {isAdmin ? (
+            hasNumbers ? (
+              <>
+                <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(calculation.quantity_kg).replace('.00', '')} kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Agreed rate</dt><dd>₹{IN2(numActualRate)}/kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Difference</dt><dd>{calculation.billing_type === 'over' ? '−' : ''}₹{IN2(diff)}/kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>{IN2(diff)} × {IN2(calculation.quantity_kg).replace('.00', '')} kg</dt><dd>{formatCurrency(amount)}</dd></div>
+                </dl>
+                <p className="mt-2 text-sm text-slate-700">
+                  {calculation.billing_type === 'under' && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
+                  {calculation.billing_type === 'over' && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
+                  {calculation.billing_type === 'exact' && 'Rates match. Nothing to pay.'}
+                </p>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">Enter the weight and both rates to see the amount.</p>
+            )
           ) : (
-            <p className="mt-2 text-sm text-slate-600">Enter the weight and both rates to see the amount.</p>
+            numQty > 0 && numBillRate > 0 ? (
+              <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(numQty * 1000).replace('.00', '')} kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
+                <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>Invoice amount</dt><dd>{formatCurrency(Math.round(numBillRate * numQty * 1000))}</dd></div>
+              </dl>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">Enter the weight and invoice rate to see the amount.</p>
+            )
           )}
         </aside>
       </div>

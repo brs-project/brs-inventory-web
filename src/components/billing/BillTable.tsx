@@ -56,6 +56,7 @@ export function BillTable({
 }: BillTableProps) {
   const { user } = useAuth()
   const canModify = canEditBilling(user?.role)
+  const isAdmin = user?.role === 'admin'
   const [viewMode] = useState<ViewMode>('flat')
   const [sortField, setSortField] = useState<keyof BillEntry>('bill_date')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
@@ -157,6 +158,10 @@ export function BillTable({
   )
   const overallNetRTGS = useMemo(
     () => data.reduce((sum, e) => sum + (e.rtgs_amount || 0), 0),
+    [data]
+  )
+  const overallInvoiceAmt = useMemo(
+    () => data.reduce((sum, e) => sum + Math.round((e.bill_rate || 0) * (e.quantity_kg || 0)), 0),
     [data]
   )
 
@@ -360,41 +365,40 @@ export function BillTable({
                               <span className="text-[10px] text-gray-400 ml-0.5">MT</span>
                             </div>
 
-                            {/* Rate Difference */}
-                            <div className="hidden sm:block text-right w-20">
-                              <span
-                                className={cn(
-                                  'font-mono text-xs font-semibold',
-                                  entry.billing_type === 'under' && 'text-orange-600',
-                                  entry.billing_type === 'over' && 'text-red-500',
-                                  entry.billing_type === 'exact' && 'text-emerald-600'
-                                )}
-                              >
-                                {isAwaitingRate(entry) ? (
-                                  '—'
-                                ) : (
-                                  <>
-                                    {entry.rate_difference > 0 ? '+' : ''}
-                                    ₹{entry.rate_difference.toFixed(2)}
-                                    {entry.billing_type === 'under' && ' ↑'}
-                                    {entry.billing_type === 'over' && ' ↓'}
-                                    {entry.billing_type === 'exact' && ' ✓'}
-                                  </>
-                                )}
-                              </span>
-                            </div>
+                            {/* Rate Difference (admin only) */}
+                            {isAdmin && (
+                              <div className="hidden sm:block text-right w-20">
+                                <span
+                                  className={cn(
+                                    'font-mono text-xs font-semibold',
+                                    entry.billing_type === 'under' && 'text-orange-600',
+                                    entry.billing_type === 'over' && 'text-red-500',
+                                    entry.billing_type === 'exact' && 'text-emerald-600'
+                                  )}
+                                >
+                                  {isAwaitingRate(entry) ? (
+                                    '—'
+                                  ) : (
+                                    <>
+                                      {entry.rate_difference > 0 ? '+' : ''}
+                                      ₹{entry.rate_difference.toFixed(2)}
+                                      {entry.billing_type === 'under' && ' ↑'}
+                                      {entry.billing_type === 'over' && ' ↓'}
+                                      {entry.billing_type === 'exact' && ' ✓'}
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+                            )}
 
-                            {/* RTGS Amount (Hero Figure) */}
+                            {/* Amount column */}
                             <div className="text-right w-24 sm:w-28">
-                              <span
-                                className={cn(
-                                  'font-mono font-bold text-[13px] tabular-nums',
-                                  entry.billing_type === 'under' && 'text-orange-600',
-                                  entry.billing_type === 'over' && 'text-red-600',
-                                  entry.billing_type === 'exact' && 'text-emerald-600'
+                              <span className="font-mono font-bold text-[13px] tabular-nums text-slate-700">
+                                {isAdmin ? renderAmount(entry) : (
+                                  isAwaitingRate(entry)
+                                    ? <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
+                                    : plain(Math.round(entry.bill_rate * entry.quantity_kg))
                                 )}
-                              >
-                                {renderAmount(entry)}
                               </span>
                             </div>
 
@@ -480,9 +484,9 @@ export function BillTable({
                   <th className="px-2 py-2">Lorry no.</th>
                   <th className="px-2 py-2 text-right whitespace-nowrap">Weight (MT)</th>
                   <th className="px-2 py-2 text-right whitespace-nowrap">Invoice (₹/kg)</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">Agreed (₹/kg)</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">Diff (₹/kg)</th>
-                  <th className="px-2 py-2 text-right whitespace-nowrap">To pay (₹)</th>
+                  {isAdmin && <th className="px-2 py-2 text-right whitespace-nowrap">Agreed (₹/kg)</th>}
+                  {isAdmin && <th className="px-2 py-2 text-right whitespace-nowrap">Diff (₹/kg)</th>}
+                  <th className="px-2 py-2 text-right whitespace-nowrap">{isAdmin ? 'To pay (₹)' : 'Invoice amt (₹)'}</th>
                   <th className="px-2 py-2 text-left">Status</th>
                   <th className="px-2 py-2 w-16"></th>
                 </tr>
@@ -514,35 +518,43 @@ export function BillTable({
                     <td className="px-2 py-2 text-right font-mono text-gray-500">
                       {isAwaitingRate(entry) ? '—' : entry.bill_rate.toFixed(2)}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-gray-500">
-                      {entry.actual_rate.toFixed(2)}
-                    </td>
-                    <td
-                      className={cn(
-                        'px-2 py-2 text-right font-mono font-semibold',
-                        entry.billing_type === 'under' && 'text-orange-600',
-                        entry.billing_type === 'over' && 'text-red-500',
-                        entry.billing_type === 'exact' && 'text-emerald-600'
-                      )}
-                    >
-                      {isAwaitingRate(entry) ? (
-                        '—'
-                      ) : (
-                        <>
-                          {entry.rate_difference > 0 ? '+' : ''}
-                          {entry.rate_difference.toFixed(2)}
-                        </>
-                      )}
-                    </td>
+                    {isAdmin && (
+                      <td className="px-2 py-2 text-right font-mono text-gray-500">
+                        {entry.actual_rate.toFixed(2)}
+                      </td>
+                    )}
+                    {isAdmin && (
+                      <td
+                        className={cn(
+                          'px-2 py-2 text-right font-mono font-semibold',
+                          entry.billing_type === 'under' && 'text-orange-600',
+                          entry.billing_type === 'over' && 'text-red-500',
+                          entry.billing_type === 'exact' && 'text-emerald-600'
+                        )}
+                      >
+                        {isAwaitingRate(entry) ? (
+                          '—'
+                        ) : (
+                          <>
+                            {entry.rate_difference > 0 ? '+' : ''}
+                            {entry.rate_difference.toFixed(2)}
+                          </>
+                        )}
+                      </td>
+                    )}
                     <td
                       className={cn(
                         'px-2 py-2 text-right font-mono font-bold',
-                        entry.billing_type === 'under' && 'text-orange-600',
-                        entry.billing_type === 'over' && 'text-red-600',
-                        entry.billing_type === 'exact' && 'text-emerald-600'
+                        isAdmin && entry.billing_type === 'under' && 'text-orange-600',
+                        isAdmin && entry.billing_type === 'over' && 'text-red-600',
+                        isAdmin && entry.billing_type === 'exact' && 'text-emerald-600'
                       )}
                     >
-                      {renderAmount(entry)}
+                      {isAdmin ? renderAmount(entry) : (
+                        isAwaitingRate(entry)
+                          ? <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
+                          : plain(Math.round(entry.bill_rate * entry.quantity_kg))
+                      )}
                     </td>
                     <td className="px-2 py-2 text-left">
                       {renderStatusBadge(entry.payment_status, entry.billing_type)}
@@ -598,7 +610,8 @@ export function BillTable({
           {data.length} bills, <span className="font-mono">{overallTotalMT.toFixed(3)}</span> MT
         </span>
         <span>
-          Amount to pay (₹) <strong className="font-mono">{plain(overallNetRTGS)}</strong>
+          {isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}{' '}
+          <strong className="font-mono">{plain(isAdmin ? overallNetRTGS : overallInvoiceAmt)}</strong>
         </span>
       </div>
     </div>

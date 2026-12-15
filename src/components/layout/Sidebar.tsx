@@ -64,14 +64,14 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Parties', to: '/master?tab=parties', match: '/master', masterTab: 'parties', icon: <Factory className={icon} /> },
       { label: 'Transporters', to: '/master?tab=transporters', match: '/master', masterTab: 'transporters', icon: <Route className={icon} /> },
       { label: 'Quality Grades', to: '/master?tab=grades', match: '/master', masterTab: 'grades', icon: <Layers className={icon} /> },
-      { label: 'Party Rates', to: '/master/party-rates', match: '/master/party-rates', icon: <BadgePercent className={icon} />, moneyOnly: true },
+      { label: 'Party Rates', to: '/master/party-rates', match: '/master/party-rates', icon: <BadgePercent className={icon} />, adminOnly: true },
     ],
   },
   {
     title: 'Setup',
     items: [
-      { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <BarChart3 className={icon} />, moneyOnly: true },
-      { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: <Scale className={icon} />, moneyOnly: true },
+      { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: <BarChart3 className={icon} />, adminOnly: true },
+      { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: <Scale className={icon} />, adminOnly: true },
       { label: 'Users', to: '/settings/users', match: '/settings/users', icon: <ShieldCheck className={icon} />, adminOnly: true },
       { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: <SlidersHorizontal className={icon} />, managerOnly: true },
     ],

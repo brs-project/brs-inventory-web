@@ -79,7 +79,7 @@ function AppRoutes() {
           <Route path="/master/parties" element={<Navigate to="/master?tab=parties" replace />} />
           <Route path="/master/transporters" element={<Navigate to="/master?tab=transporters" replace />} />
           <Route path="/master/qualities" element={<Navigate to="/master?tab=grades" replace />} />
-          <Route path="/master/party-rates" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><PartyRates /></ProtectedRoute>} />
+          <Route path="/master/party-rates" element={<ProtectedRoute allowedRoles={['admin']}><PartyRates /></ProtectedRoute>} />
           <Route path="/master/transports" element={<Transports />} />
           <Route path="/master/vehicles" element={<Transports />} />
 
@@ -104,10 +104,10 @@ function AppRoutes() {
 
           {/* Reports Routes */}
           <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
-          <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
-          <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><SaudaRateReport /></ProtectedRoute>} />
-          <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateVarianceReport /></ProtectedRoute>} />
-          <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><RateDifferenceReport /></ProtectedRoute>} />
+          <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
+          <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
+          <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={['admin']}><RateVarianceReport /></ProtectedRoute>} />
+          <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={['admin']}><RateDifferenceReport /></ProtectedRoute>} />
 
           {/* Account Profile Route */}
           <Route path="/profile" element={<MyProfile />} />

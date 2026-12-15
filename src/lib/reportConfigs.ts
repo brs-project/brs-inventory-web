@@ -684,12 +684,12 @@ export function getDispatchCSVData(dispatches: DispatchEntry[]) {
 // 7. BILL & UNDER BILLING REGISTER AND PENDING RTGS EXPORT CONFIGS
 // ---------------------------------------------------------------------------
 
-export function prepareBillExportRows(bills: BillEntry[]) {
+export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
   return bills.map((b) => {
     const formattedDate = b.bill_date
       ? format(new Date(b.bill_date), 'dd/MM/yyyy')
       : '—'
-    return {
+    const base = {
       date: formattedDate,
       party_code: b.party_code || b.parties?.party_code || '—',
       party_name: b.parties?.party_name || '—',
@@ -697,13 +697,17 @@ export function prepareBillExportRows(bills: BillEntry[]) {
       lorry_number: b.lorry_number,
       quantity_mt: b.quantity_mt,
       bill_rate: b.bill_rate,
-      actual_rate: b.actual_rate,
-      rate_difference: b.rate_difference,
-      rtgs_amount: b.rtgs_amount,
       bill_number: b.bill_number || '—',
       payment_status: b.payment_status.toUpperCase(),
       rtgs_reference: b.rtgs_reference || '—',
       remarks: b.remarks || '—',
+    }
+    if (!isAdmin) return base
+    return {
+      ...base,
+      actual_rate: b.actual_rate,
+      rate_difference: b.rate_difference,
+      rtgs_amount: b.rtgs_amount,
     }
   })
 }
@@ -711,9 +715,10 @@ export function prepareBillExportRows(bills: BillEntry[]) {
 export function getBillExcelConfig(
   bills: BillEntry[],
   summary?: BillSummary,
-  filters?: BillFilters
+  filters?: BillFilters,
+  isAdmin = false
 ): ExcelExportConfig {
-  const data = prepareBillExportRows(bills)
+  const data = prepareBillExportRows(bills, isAdmin)
   const totalQty =
     summary?.totalQuantityMT ??
     bills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0)
@@ -728,10 +733,22 @@ export function getBillExcelConfig(
     ? format(new Date(filters.dateTo), 'dd/MM/yyyy')
     : 'Present'
 
+  const rateHeaders = isAdmin ? [
+    { key: 'actual_rate', label: 'Agreed rate (₹/kg)', width: 14, type: 'number' as const },
+    { key: 'rate_difference', label: 'BILL AMT (₹/kg)', width: 15, type: 'number' as const },
+    { key: 'rtgs_amount', label: 'RTGS/AMT (₹)', width: 16, type: 'number' as const },
+  ] : []
+
+  const rateSummary = isAdmin ? [
+    { label: 'Under Billing Total', value: `₹${(summary?.totalUnderBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    { label: 'Over Billing Total', value: `₹${Math.abs(summary?.totalOverBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    { label: 'Net RTGS Amount', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+  ] : []
+
   return {
-    filename: 'Bill_Under_Billing_Register',
+    filename: 'Bill_Register',
     sheetName: 'Bill Sheet',
-    title: 'BILL & UNDER BILLING REGISTER — BRS METALS',
+    title: 'BILL REGISTER — BRS METALS',
     subtitle: `Period: ${dateFrom} to ${dateTo} | Total Records: ${bills.length}`,
     headers: [
       { key: 'date', label: 'DATE', width: 12, type: 'date' },
@@ -741,9 +758,7 @@ export function getBillExcelConfig(
       { key: 'lorry_number', label: 'LORRY No', width: 16 },
       { key: 'quantity_mt', label: 'qty (MT)', width: 12, type: 'weight' },
       { key: 'bill_rate', label: 'bill rate (₹/kg)', width: 14, type: 'number' },
-      { key: 'actual_rate', label: 'Agreed rate (₹/kg)', width: 14, type: 'number' },
-      { key: 'rate_difference', label: 'BILL AMT (₹/kg)', width: 15, type: 'number' },
-      { key: 'rtgs_amount', label: 'RTGS/AMT (₹)', width: 16, type: 'number' },
+      ...rateHeaders,
       { key: 'bill_number', label: 'Bill No', width: 14 },
       { key: 'payment_status', label: 'Status', width: 12 },
       { key: 'rtgs_reference', label: 'RTGS Ref', width: 20 },
@@ -752,14 +767,12 @@ export function getBillExcelConfig(
     summaryData: [
       { label: 'Total Bills', value: `${bills.length}` },
       { label: 'Total Weight', value: `${totalQty.toFixed(3)} MT` },
-      { label: 'Under Billing Total', value: `₹${(summary?.totalUnderBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-      { label: 'Over Billing Total', value: `₹${Math.abs(summary?.totalOverBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
-      { label: 'Net RTGS Amount', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+      ...rateSummary,
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalQty,
-      rtgs_amount: totalRtgs,
+      ...(isAdmin ? { rtgs_amount: totalRtgs } : {}),
     },
     data,
   }
@@ -768,9 +781,10 @@ export function getBillExcelConfig(
 export function getBillPDFConfig(
   bills: BillEntry[],
   summary?: BillSummary,
-  filters?: BillFilters
+  filters?: BillFilters,
+  isAdmin = false
 ): PDFExportConfig {
-  const data = prepareBillExportRows(bills)
+  const data = prepareBillExportRows(bills, isAdmin)
   const totalQty =
     summary?.totalQuantityMT ??
     bills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0)
@@ -785,9 +799,15 @@ export function getBillPDFConfig(
     ? format(new Date(filters.dateTo), 'dd/MM/yyyy')
     : 'Present'
 
+  const rateColumns = isAdmin ? [
+    { header: 'Agreed rate', dataKey: 'actual_rate', width: 18, align: 'right' as const },
+    { header: 'BILL AMT', dataKey: 'rate_difference', width: 20, align: 'right' as const },
+    { header: 'RTGS/AMT (₹)', dataKey: 'rtgs_amount', width: 24, align: 'right' as const },
+  ] : []
+
   return {
-    filename: 'Bill_Under_Billing_Report',
-    reportTitle: 'Bill & Under Billing Calculation Register',
+    filename: 'Bill_Register',
+    reportTitle: 'Bill Register',
     filterDescription: `Period: ${dateFrom} to ${dateTo} | Consignments: ${bills.length}`,
     orientation: 'landscape',
     columns: [
@@ -798,28 +818,31 @@ export function getBillPDFConfig(
       { header: 'LORRY No', dataKey: 'lorry_number', width: 26 },
       { header: 'qty (MT)', dataKey: 'quantity_mt', width: 20, type: 'weight', align: 'right' },
       { header: 'Invoice rate', dataKey: 'bill_rate', width: 18, align: 'right' },
-      { header: 'Agreed rate', dataKey: 'actual_rate', width: 18, align: 'right' },
-      { header: 'BILL AMT', dataKey: 'rate_difference', width: 20, align: 'right' },
-      { header: 'RTGS/AMT (₹)', dataKey: 'rtgs_amount', width: 24, align: 'right' },
+      ...rateColumns,
       { header: 'Status', dataKey: 'payment_status', width: 18, align: 'center' },
       { header: 'RTGS Ref', dataKey: 'rtgs_reference', width: 26 },
     ],
     summaryItems: [
       { label: 'Total Entries', value: `${bills.length}` },
       { label: 'Total Weight', value: `${totalQty.toFixed(3)} MT` },
-      { label: 'Net RTGS', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+      ...(isAdmin ? [{ label: 'Net RTGS', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalQty,
-      rtgs_amount: totalRtgs,
+      ...(isAdmin ? { rtgs_amount: totalRtgs } : {}),
     },
     data,
   }
 }
 
-export function getBillCSVData(bills: BillEntry[]) {
-  const rows = prepareBillExportRows(bills)
+export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
+  const rows = prepareBillExportRows(bills, isAdmin)
+  const rateHeaders = isAdmin ? [
+    { key: 'actual_rate', label: 'Agreed rate' },
+    { key: 'rate_difference', label: 'BILL AMT' },
+    { key: 'rtgs_amount', label: 'RTGS/AMT' },
+  ] : []
   const headers = [
     { key: 'date', label: 'DATE' },
     { key: 'party_code', label: 'From' },
@@ -828,9 +851,7 @@ export function getBillCSVData(bills: BillEntry[]) {
     { key: 'lorry_number', label: 'LORRY No' },
     { key: 'quantity_mt', label: 'qty' },
     { key: 'bill_rate', label: 'bill rate' },
-    { key: 'actual_rate', label: 'Agreed rate' },
-    { key: 'rate_difference', label: 'BILL AMT' },
-    { key: 'rtgs_amount', label: 'RTGS/AMT' },
+    ...rateHeaders,
     { key: 'bill_number', label: 'Bill No' },
     { key: 'payment_status', label: 'Status' },
     { key: 'rtgs_reference', label: 'RTGS Ref' },
@@ -839,8 +860,8 @@ export function getBillCSVData(bills: BillEntry[]) {
   return { headers, data: rows, filename: `Bill_Sheet_${format(new Date(), 'yyyyMMdd')}` }
 }
 
-export function getPendingRTGSExcelConfig(pendingBills: BillEntry[]): ExcelExportConfig {
-  const data = prepareBillExportRows(pendingBills)
+export function getPendingRTGSExcelConfig(pendingBills: BillEntry[], isAdmin = false): ExcelExportConfig {
+  const data = prepareBillExportRows(pendingBills, isAdmin)
   const totalOutstanding = pendingBills.reduce(
     (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
     0
@@ -849,6 +870,12 @@ export function getPendingRTGSExcelConfig(pendingBills: BillEntry[]): ExcelExpor
     (sum, b) => sum + (b.quantity_mt || 0),
     0
   )
+
+  const rateHeaders = isAdmin ? [
+    { key: 'actual_rate', label: 'Agreed rate', width: 12 },
+    { key: 'rate_difference', label: 'BILL AMT', width: 14 },
+    { key: 'rtgs_amount', label: 'RTGS Payable (₹)', width: 18, type: 'number' as const },
+  ] : []
 
   return {
     filename: 'Pending_RTGS_Payments_Report',
@@ -863,9 +890,7 @@ export function getPendingRTGSExcelConfig(pendingBills: BillEntry[]): ExcelExpor
       { key: 'lorry_number', label: 'LORRY No', width: 16 },
       { key: 'quantity_mt', label: 'qty (MT)', width: 12, type: 'weight' },
       { key: 'bill_rate', label: 'bill rate', width: 12 },
-      { key: 'actual_rate', label: 'Agreed rate', width: 12 },
-      { key: 'rate_difference', label: 'BILL AMT', width: 14 },
-      { key: 'rtgs_amount', label: 'RTGS Payable (₹)', width: 18, type: 'number' },
+      ...rateHeaders,
       { key: 'bill_number', label: 'Bill No', width: 14 },
       { key: 'payment_status', label: 'Status', width: 12 },
       { key: 'remarks', label: 'Remarks', width: 25 },
@@ -873,24 +898,22 @@ export function getPendingRTGSExcelConfig(pendingBills: BillEntry[]): ExcelExpor
     summaryData: [
       { label: 'Pending Records', value: `${pendingBills.length}` },
       { label: 'Total Weight Pending', value: `${totalWeight.toFixed(3)} MT` },
-      {
+      ...(isAdmin ? [{
         label: 'Total Outstanding RTGS',
-        value: `₹${totalOutstanding.toLocaleString('en-IN', {
-          minimumFractionDigits: 2,
-        })}`,
-      },
+        value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+      }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalWeight,
-      rtgs_amount: totalOutstanding,
+      ...(isAdmin ? { rtgs_amount: totalOutstanding } : {}),
     },
     data,
   }
 }
 
-export function getPendingRTGSPDFConfig(pendingBills: BillEntry[]): PDFExportConfig {
-  const data = prepareBillExportRows(pendingBills)
+export function getPendingRTGSPDFConfig(pendingBills: BillEntry[], isAdmin = false): PDFExportConfig {
+  const data = prepareBillExportRows(pendingBills, isAdmin)
   const totalOutstanding = pendingBills.reduce(
     (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
     0
@@ -899,6 +922,11 @@ export function getPendingRTGSPDFConfig(pendingBills: BillEntry[]): PDFExportCon
     (sum, b) => sum + (b.quantity_mt || 0),
     0
   )
+
+  const rateColumns = isAdmin ? [
+    { header: 'BILL AMT', dataKey: 'rate_difference', width: 22, align: 'right' as const },
+    { header: 'RTGS Payable (₹)', dataKey: 'rtgs_amount', width: 30, align: 'right' as const },
+  ] : []
 
   return {
     filename: 'Pending_RTGS_Payments_Report',
@@ -912,25 +940,22 @@ export function getPendingRTGSPDFConfig(pendingBills: BillEntry[]): PDFExportCon
       { header: 'Quality', dataKey: 'quality_name', width: 26 },
       { header: 'LORRY No', dataKey: 'lorry_number', width: 28 },
       { header: 'qty (MT)', dataKey: 'quantity_mt', width: 22, type: 'weight', align: 'right' },
-      { header: 'BILL AMT', dataKey: 'rate_difference', width: 22, align: 'right' },
-      { header: 'RTGS Payable (₹)', dataKey: 'rtgs_amount', width: 30, align: 'right' },
+      ...rateColumns,
       { header: 'Bill No', dataKey: 'bill_number', width: 22 },
       { header: 'Status', dataKey: 'payment_status', width: 20, align: 'center' },
     ],
     summaryItems: [
       { label: 'Pending Bills', value: `${pendingBills.length}` },
       { label: 'Total Weight', value: `${totalWeight.toFixed(3)} MT` },
-      {
+      ...(isAdmin ? [{
         label: 'Total Outstanding',
-        value: `₹${totalOutstanding.toLocaleString('en-IN', {
-          minimumFractionDigits: 2,
-        })}`,
-      },
+        value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+      }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalWeight,
-      rtgs_amount: totalOutstanding,
+      ...(isAdmin ? { rtgs_amount: totalOutstanding } : {}),
     },
     data,
   }

@@ -23,9 +23,10 @@ export interface PendingKPISummary {
 
 export interface PendingKPICardsProps {
   summary: PendingKPISummary
+  isAdmin?: boolean
 }
 
-export function PendingKPICards({ summary }: PendingKPICardsProps) {
+export function PendingKPICards({ summary, isAdmin = false }: PendingKPICardsProps) {
   const fresh = summary.freshCount ?? 0
   const warning = summary.warningCount ?? 0
   const critical = summary.criticalCount ?? 0
@@ -39,8 +40,8 @@ export function PendingKPICards({ summary }: PendingKPICardsProps) {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch">
-      {/* 1. HERO LIABILITY CARD (Col 1-5) */}
-      <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFBEB] via-[#FEF3C7] to-[#FDE68A]/50 border border-[#FDE68A] rounded-2xl p-5 shadow-xs flex flex-col justify-between relative overflow-hidden">
+      {/* 1. HERO LIABILITY CARD (Col 1-5) — admin only */}
+      {isAdmin && <div className="lg:col-span-5 bg-gradient-to-br from-[#FFFBEB] via-[#FEF3C7] to-[#FDE68A]/50 border border-[#FDE68A] rounded-2xl p-5 shadow-xs flex flex-col justify-between relative overflow-hidden">
         {/* Subtle decorative background glow */}
         <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-amber-300/20 rounded-full blur-2xl pointer-events-none" />
 
@@ -83,7 +84,7 @@ export function PendingKPICards({ summary }: PendingKPICardsProps) {
             </span>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* 2. AGING RISK PROFILE CARD (Col 6-9) */}
       <div className="lg:col-span-4 bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs flex flex-col justify-between hover:border-slate-300 transition-colors">
