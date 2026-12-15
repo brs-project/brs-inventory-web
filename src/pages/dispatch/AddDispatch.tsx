@@ -30,29 +30,51 @@ const emptyForm = (): FormDataState => ({
 })
 
 const inputCls =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20'
+  'h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
 
 function Field({
   label,
+  labelRight,
   error,
   help,
   children,
 }: {
   label: string
+  labelRight?: React.ReactNode
   error?: string
   help?: string
   children: React.ReactNode
 }) {
   return (
-    <div>
-      <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="block text-sm font-medium text-slate-800">{label}</label>
+        {labelRight}
+      </div>
       {children}
       {error ? (
-        <p className="mt-1 text-xs text-red-600">{error}</p>
+        <p className="text-xs text-red-600">{error}</p>
       ) : help ? (
-        <p className="mt-1 text-xs text-slate-500">{help}</p>
+        <p className="text-xs text-slate-500">{help}</p>
       ) : null}
     </div>
+  )
+}
+
+function Section({
+  title,
+  children,
+}: {
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="space-y-2.5">
+      <div className="border-b border-slate-100 pb-1.5">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">{title}</h2>
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -67,6 +89,7 @@ export function AddDispatch() {
   const [serverError, setServerError] = useState<string | null>(null)
   const [saved, setSaved] = useState<any | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const lorryInteractedRef = useRef(false)
 
   useEffect(() => {
     async function load() {
@@ -158,6 +181,7 @@ export function AddDispatch() {
       setSaved(data)
       setForm(emptyForm())
       setTouched({})
+      lorryInteractedRef.current = false
     } catch (ex: unknown) {
       setServerError(ex instanceof Error ? ex.message : 'Could not save. Try again.')
     } finally {
@@ -165,29 +189,38 @@ export function AddDispatch() {
     }
   }
 
+  const formattedDate = formatISTDate(form.dispatchDate, '')
+  const weightKg = wt > 0 ? Math.round(wt * 1000) : 0
+
   return (
-    <div className="mx-auto max-w-xl space-y-4 pb-12">
+    <div className="mx-auto max-w-4xl space-y-3 pb-4">
       <PageHeader
         className="print:hidden"
         title="Add dispatch"
+        subtitle="Record outward vehicle dispatch, buyer, grade, and bill weight."
         actions={
-          <Link to="/dispatch/list" className="text-[13px] text-primary hover:underline">
+          <Link to="/inventory?tab=dispatch" className="text-[13px] font-medium text-primary hover:underline">
             All dispatches
           </Link>
         }
       />
 
       {saved && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 print:hidden">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 print:hidden">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-            Saved. Slip ready to print.
+            <span>
+              Saved. Slip ready to print.{' '}
+              <span className="font-mono text-xs text-emerald-800 tabular-nums">
+                {saved.lorry_no} · {formatISTDate(saved.dispatch_date)} · {Number(saved.bill_wt_mt).toFixed(3)} MT
+              </span>
+            </span>
           </span>
           <span className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-700"
             >
               <Printer className="h-4 w-4" />
               Print slip
@@ -205,7 +238,7 @@ export function AddDispatch() {
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-sm text-slate-500 print:hidden">
-          <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-indigo-600" />
+          <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-primary" />
           Loading…
         </div>
       ) : (
@@ -213,132 +246,176 @@ export function AddDispatch() {
           ref={formRef}
           onSubmit={handleSubmit}
           onKeyDown={handleKeyDown}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white shadow-xs p-5 print:hidden"
+          className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
         >
-          <Field label="Lorry no." error={err('lorryNo')}>
-            <input
-              data-seq="1"
-              name="lorryNo"
-              value={form.lorryNo}
-              onChange={(e) => set('lorryNo', e.target.value.toUpperCase())}
-              onBlur={() => touch('lorryNo')}
-              placeholder="MH12AB1234"
-              autoComplete="off"
-              className={`${inputCls} font-mono uppercase`}
-            />
-          </Field>
+          {/* Group 1: Vehicle & Customer */}
+          <Section title="Vehicle & Customer">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+              <Field label="Lorry no." error={err('lorryNo')}>
+                <input
+                  data-seq="1"
+                  name="lorryNo"
+                  value={form.lorryNo}
+                  onPointerDown={() => {
+                    lorryInteractedRef.current = true
+                  }}
+                  onChange={(e) => {
+                    lorryInteractedRef.current = true
+                    set('lorryNo', e.target.value.toUpperCase())
+                  }}
+                  onBlur={() => {
+                    if (lorryInteractedRef.current) touch('lorryNo')
+                  }}
+                  placeholder="MH12AB1234"
+                  autoComplete="off"
+                  className={`${inputCls} font-mono uppercase tracking-wide`}
+                />
+              </Field>
 
-          <Field label="Buyer" error={err('partyId')}>
-            <select
-              data-seq="2"
-              name="partyId"
-              value={form.partyId}
-              onChange={(e) => set('partyId', e.target.value)}
-              onBlur={() => touch('partyId')}
-              className={inputCls}
-            >
-              <option value="">Pick a buyer</option>
-              {buyers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.city ? `, ${p.city}` : ''}
-                </option>
-              ))}
-            </select>
-          </Field>
+              <Field label="Buyer" error={err('partyId')}>
+                <select
+                  data-seq="2"
+                  name="partyId"
+                  value={form.partyId}
+                  onChange={(e) => set('partyId', e.target.value)}
+                  onBlur={() => touch('partyId')}
+                  className={inputCls}
+                >
+                  <option value="">Pick a buyer</option>
+                  {buyers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.city ? `, ${p.city}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </Section>
 
-          <Field label="Grade" error={err('qualityGradeId')}>
-            <select
-              data-seq="3"
-              name="qualityGradeId"
-              value={form.qualityGradeId}
-              onChange={(e) => set('qualityGradeId', e.target.value)}
-              onBlur={() => touch('qualityGradeId')}
-              className={inputCls}
-            >
-              <option value="">Pick a grade</option>
-              {grades.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {/* Group 2: Grade & Weight */}
+          <Section title="Grade & Weight">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+              <Field label="Grade" error={err('qualityGradeId')}>
+                <select
+                  data-seq="3"
+                  name="qualityGradeId"
+                  value={form.qualityGradeId}
+                  onChange={(e) => set('qualityGradeId', e.target.value)}
+                  onBlur={() => touch('qualityGradeId')}
+                  className={inputCls}
+                >
+                  <option value="">Pick a grade</option>
+                  {grades.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-          <Field label="Weight on bill (MT)" error={err('billWtMt')}>
-            <input
-              data-seq="4"
-              name="billWtMt"
-              type="number"
-              inputMode="decimal"
-              step="0.001"
-              min="0"
-              value={form.billWtMt}
-              onChange={(e) => set('billWtMt', e.target.value)}
-              onBlur={() => touch('billWtMt')}
-              placeholder="0.000"
-              className={`${inputCls} text-right font-mono`}
-            />
-          </Field>
+              <Field
+                label="Weight on bill (MT)"
+                labelRight={
+                  weightKg > 0 ? (
+                    <span className="font-mono text-xs text-slate-600 tabular-nums">
+                      {weightKg.toLocaleString('en-IN')} kg
+                    </span>
+                  ) : null
+                }
+                error={err('billWtMt')}
+              >
+                <input
+                  data-seq="4"
+                  name="billWtMt"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.001"
+                  min="0"
+                  value={form.billWtMt}
+                  onChange={(e) => set('billWtMt', e.target.value)}
+                  onBlur={() => touch('billWtMt')}
+                  placeholder="0.000"
+                  className={`${inputCls} text-right font-mono tabular-nums`}
+                />
+              </Field>
+            </div>
+          </Section>
 
-          <Field label="Transporter">
-            <select
-              data-seq="5"
-              name="transporterId"
-              value={form.transporterId}
-              onChange={(e) => set('transporterId', e.target.value)}
-              className={inputCls}
-            >
-              <option value="">Own vehicle</option>
-              {transporters.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.city ? `, ${t.city}` : ''}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {/* Group 3 & 4: Transporter, Bill Reference & Date */}
+          <Section title="Transporter, Bill Reference & Date">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-3">
+              <Field label="Transporter">
+                <select
+                  data-seq="5"
+                  name="transporterId"
+                  value={form.transporterId}
+                  onChange={(e) => set('transporterId', e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Own vehicle</option>
+                  {transporters.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.city ? `, ${t.city}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-          <Field label="Bill no.">
-            <input
-              data-seq="6"
-              name="outwardBillNo"
-              value={form.outwardBillNo}
-              onChange={(e) => set('outwardBillNo', e.target.value)}
-              className={`${inputCls} font-mono`}
-            />
-          </Field>
+              <Field label="Bill no.">
+                <input
+                  data-seq="6"
+                  name="outwardBillNo"
+                  value={form.outwardBillNo}
+                  onChange={(e) => set('outwardBillNo', e.target.value)}
+                  className={`${inputCls} font-mono tabular-nums`}
+                />
+              </Field>
 
-          <Field label="Date" error={err('dispatchDate')}>
-            <input
-              data-seq="7"
-              name="dispatchDate"
-              type="date"
-              max={todayIST()}
-              value={form.dispatchDate}
-              onChange={(e) => set('dispatchDate', e.target.value)}
-              onBlur={() => touch('dispatchDate')}
-              className={inputCls}
-            />
-          </Field>
+              <Field
+                label="Date"
+                labelRight={
+                  formattedDate ? (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
+                      {formattedDate}
+                    </span>
+                  ) : null
+                }
+                error={err('dispatchDate')}
+              >
+                <input
+                  data-seq="7"
+                  name="dispatchDate"
+                  type="date"
+                  max={todayIST()}
+                  value={form.dispatchDate}
+                  onChange={(e) => set('dispatchDate', e.target.value)}
+                  onBlur={() => touch('dispatchDate')}
+                  className={`${inputCls} font-mono tabular-nums`}
+                />
+              </Field>
+            </div>
+          </Section>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
             <button
               type="button"
               onClick={() => {
                 setForm(emptyForm())
                 setTouched({})
+                lorryInteractedRef.current = false
                 setServerError(null)
                 focusSeq(1)
               }}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Clear
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-md bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               Save

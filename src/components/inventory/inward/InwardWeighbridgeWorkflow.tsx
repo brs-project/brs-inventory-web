@@ -7,7 +7,7 @@ import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
-import { getISTTodayDateString, formatISTTime } from '@lib/dateUtils'
+import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
 import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
@@ -145,17 +145,19 @@ export function InwardWeighbridgeWorkflow() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
 
-  const showRate = canSeeMoney(user?.role)
+  const isAdmin = (user?.role || '').toLowerCase() === 'admin'
+  const showBasicRate = canSeeMoney(user?.role)
+  const showAgreedRate = isAdmin
 
-  // Contract rate for this firm on this date. Never looked up for operators and viewers.
+  // Contract rate for this firm on this date. Strictly Admin-only: never queried or auto-filled for non-Admin roles.
   const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
-    showRate ? formData.partyId || undefined : undefined,
+    showAgreedRate ? formData.partyId || undefined : undefined,
     formData.transactionDate
   )
   const rateUnit = useRateUnit()
   const autoRate = useRef<number | ''>('')
   useEffect(() => {
-    if (!showRate) return
+    if (!showAgreedRate) return
     // The field holds ₹ per MT; the contract is in the unit set in Settings.
     const perMt: number | '' = contractRate
       ? Math.round(contractRate.actual_rate * (rateUnit === '₹/MT' ? 1 : 1000) * 100) / 100
@@ -164,18 +166,27 @@ export function InwardWeighbridgeWorkflow() {
       f.saudaRatePerMt === '' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f
     )
     autoRate.current = perMt
-  }, [contractRate, rateUnit, showRate])
+  }, [contractRate, rateUnit, showAgreedRate])
 
-  // Calculations: Net = Gross - Tare - Deduction (deduction typed in kg)
-  const grossNum = typeof formData.grossWeightMt === 'number' ? formData.grossWeightMt : 0
-  const tareNum = typeof formData.tareWeightMt === 'number' ? formData.tareWeightMt : 0
-  const deductionKg = typeof formData.deductionValue === 'number' ? formData.deductionValue : 0
-  const deductionMt = Math.round(deductionKg) / 1000
+  // Calculations: Net = Gross - Tare - (Deduction kg / 1000), exact to 3 decimal places
+  const grossNum =
+    typeof formData.grossWeightMt === 'number' && Number.isFinite(formData.grossWeightMt)
+      ? formData.grossWeightMt
+      : 0
+  const tareNum =
+    typeof formData.tareWeightMt === 'number' && Number.isFinite(formData.tareWeightMt)
+      ? formData.tareWeightMt
+      : 0
+  const deductionKg =
+    typeof formData.deductionValue === 'number' && Number.isFinite(formData.deductionValue)
+      ? Math.max(0, formData.deductionValue)
+      : 0
+  const deductionMt = Math.round((deductionKg / 1000) * 1000) / 1000
 
   const netWeightMt = useMemo(() => {
     if (grossNum <= 0 || tareNum <= 0 || tareNum >= grossNum) return 0
-    return Math.max(0, Math.round((grossNum - tareNum - deductionMt) * 1000) / 1000)
-  }, [grossNum, tareNum, deductionMt])
+    return Math.max(0, Math.round((grossNum - tareNum - deductionKg / 1000) * 1000) / 1000)
+  }, [grossNum, tareNum, deductionKg])
 
   const selectedParty = useMemo(() => parties.find((p) => p.id === formData.partyId), [parties, formData.partyId])
   const selectedQuality = useMemo(
@@ -240,12 +251,13 @@ export function InwardWeighbridgeWorkflow() {
         weight_mt: netWeightMt,
         transaction_type: 'INWARD',
         status: 'Completed',
-        saudaRatePerMt: showRate ? formData.saudaRatePerMt : '',
+        // Agreed rate is strictly Admin-only: never sent from non-Admin sessions.
+        saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : '',
         bill_type: formData.billType,
         bill_to: formData.billTo,
         bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
-        // Rates are money: never sent from an operator's session.
-        basic_rate_per_kg: showRate && formData.basicRatePerKg !== '' && formData.basicRatePerKg != null ? Number(formData.basicRatePerKg) : null,
+        // Basic rate is money: never sent from an operator/viewer session.
+        basic_rate_per_kg: showBasicRate && formData.basicRatePerKg !== '' && formData.basicRatePerKg != null ? Number(formData.basicRatePerKg) : null,
       })
       if (createdTxn.billFieldsSkipped) {
         setSubmitError('Saved, but some bill details (bill type, bill to or basic rate) were not stored. Check that both database migrations have been run.')
@@ -326,8 +338,8 @@ export function InwardWeighbridgeWorkflow() {
           <p className="flex items-center gap-2 text-[13px] text-slate-800">
             <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
             Saved. Slip ready.{' '}
-            <span className="font-id text-slate-500">
-              {savedRecord.lorryNumber} · {savedRecord.netWeightMt.toFixed(3)} MT
+            <span className="font-id text-slate-600 tabular-nums">
+              {savedRecord.lorryNumber} · {formatISTDate(savedRecord.transactionDate)} · {savedRecord.netWeightMt.toFixed(3)} MT
             </span>
           </p>
           <div className="flex items-center gap-2">
@@ -358,8 +370,9 @@ export function InwardWeighbridgeWorkflow() {
           values={formData}
           onChange={updateField}
           netWeightMt={netWeightMt}
-          showRate={showRate}
-          rateHint={noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
+          showRate={showBasicRate}
+          showAgreedRate={showAgreedRate}
+          rateHint={showAgreedRate && noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
           isSubmitting={isSubmitting}
           submitError={submitError}
           tareFilledFromVisit={tareFilledFromVisit}

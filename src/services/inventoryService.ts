@@ -15,6 +15,9 @@ export interface InventoryTransactionRow {
   weight_kg: number | null;
   transaction_type: string;
   status: string;
+  bill_type?: string | null;
+  bill_to?: string | null;
+  bill_to_target?: string | null;
   created_at: string | null;
   updated_at: string | null;
   parties?: {
@@ -132,8 +135,9 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
     updated_at: row.updated_at || new Date().toISOString(),
     lorry_number: row.lorry_number || undefined,
     transporter_id: row.transporter_id ?? null,
+    godown_id: row.bill_to === 'Godown' && row.bill_to_target ? row.bill_to_target : undefined,
     vehicle_in_id: row.lorry_number || undefined,
-    vehicle_out_id: row.lorry_number || undefined,
+    vehicle_out_id: row.transaction_type?.toUpperCase() === 'OUTWARD' ? row.lorry_number || undefined : undefined,
     parties: party,
     qualities: quality,
   };
@@ -412,8 +416,9 @@ export async function createInventoryTransaction(
     created_at: row.created_at || new Date().toISOString(),
     updated_at: row.updated_at || new Date().toISOString(),
     lorry_number: row.lorry_number || undefined,
+    godown_id: row.bill_to === 'Godown' && row.bill_to_target ? row.bill_to_target : undefined,
     vehicle_in_id: row.lorry_number || undefined,
-    vehicle_out_id: row.lorry_number || undefined,
+    vehicle_out_id: row.transaction_type?.toUpperCase() === 'OUTWARD' ? row.lorry_number || undefined : undefined,
     parties: partyObj,
     qualities: qualityObj,
     billFieldsSkipped,

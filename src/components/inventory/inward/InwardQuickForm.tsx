@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
-import { getISTTodayDateString } from '@lib/dateUtils'
+import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
@@ -12,8 +12,10 @@ export interface InwardQuickFormProps {
   values: InwardFormData
   onChange: <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => void
   netWeightMt: number
-  /** Operators and viewers never see or enter the agreed rate. */
+  /** Operators and viewers never see or enter rates. */
   showRate: boolean
+  /** Agreed rate (sauda) is strictly Admin-only. */
+  showAgreedRate?: boolean
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
@@ -75,18 +77,23 @@ const inputClass = (invalid: boolean) =>
 
 function Field({
   label,
+  labelRight,
   error,
   help,
   children,
 }: {
   label: string
+  labelRight?: React.ReactNode
   error?: string
   help?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="space-y-1">
-      <label className="block text-sm font-medium text-slate-800">{label}</label>
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="block text-sm font-medium text-slate-800">{label}</label>
+        {labelRight}
+      </div>
       {children}
       {error ? (
         <p className="text-xs text-red-600">{error}</p>
@@ -97,11 +104,32 @@ function Field({
   )
 }
 
+function Section({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="space-y-4">
+      <div className="border-b border-slate-100 pb-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export function InwardQuickForm({
   values,
   onChange,
   netWeightMt,
   showRate,
+  showAgreedRate = false,
   rateHint,
   isSubmitting,
   submitError,
@@ -113,8 +141,10 @@ export function InwardQuickForm({
   const { qualities } = useQualities()
   const { transporters } = useTransporters()
   const formRef = useRef<HTMLFormElement>(null)
+  const lorryInteractedRef = useRef(false)
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
   const [showMore, setShowMore] = useState(false)
+  const [showRates, setShowRates] = useState(false)
 
   const partyOptions = useMemo(
     () =>
@@ -186,11 +216,15 @@ export function InwardQuickForm({
       focusSeq(SEQ[firstBad])
       return
     }
-    if ((await onSave(printAfter)) === true) setTouched({})
+    if ((await onSave(printAfter)) === true) {
+      setTouched({})
+      lorryInteractedRef.current = false
+    }
   }
 
   // Enter moves to the next field; Enter on the last field saves.
-  const lastSeq = showRate ? 12 : 10
+  const hasRatesPanel = showRate || showAgreedRate
+  const lastSeq = hasRatesPanel && showRates ? (showAgreedRate ? 12 : 11) : 10
   const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const target = e.target as HTMLElement
@@ -204,6 +238,9 @@ export function InwardQuickForm({
   }
 
   const num = (raw: string) => (raw === '' ? '' : Number(raw))
+  const safeDeductionKg = Math.max(0, deductionKg)
+  const deductionMt = Math.round((safeDeductionKg / 1000) * 1000) / 1000
+  const formattedDate = formatISTDate(values.transactionDate, '')
 
   return (
     <form
@@ -214,268 +251,350 @@ export function InwardQuickForm({
         trySave()
       }}
       noValidate
-      className="rounded-xl border border-slate-200 bg-white shadow-xs p-5 sm:p-6"
+      className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6"
     >
-      <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-        <Field label="Lorry no." error={visible('lorry')}>
-          <input
-            data-seq={1}
-            autoFocus
-            value={values.lorryNumber}
-            onChange={(e) => onChange('lorryNumber', e.target.value.toUpperCase().replace(/\s+/g, ' '))}
-            onBlur={() => touch('lorry')}
-            placeholder="MH12AB1234"
-            className={cn(inputClass(!!visible('lorry')), 'font-id tracking-wide')}
-            autoComplete="off"
-          />
-        </Field>
-
-        <Field label="Supplier" error={visible('party')}>
-          <div data-seq={2}>
-            <SearchableSelect
-              options={partyOptions}
-              value={values.partyId}
-              onChange={(v) => {
-                onChange('partyId', v)
-                touch('party')
-              }}
-              onCommit={() => focusSeq(3)}
-              placeholder="Search supplier"
-              searchPlaceholder="Type name, code or city"
-              error={visible('party')}
-            />
-          </div>
-        </Field>
-
-        <Field label="Grade" error={visible('grade')}>
-          <div data-seq={3}>
-            <SearchableSelect
-              options={gradeOptions}
-              value={values.qualityGradeId}
-              onChange={(v) => {
-                onChange('qualityGradeId', v)
-                touch('grade')
-              }}
-              onCommit={() => focusSeq(4)}
-              placeholder="Search grade"
-              searchPlaceholder="Type grade name"
-              error={visible('grade')}
-            />
-          </div>
-        </Field>
-
-        <Field label="Gross weight (MT)" error={visible('gross')}>
-          <input
-            data-seq={4}
-            type="number"
-            inputMode="decimal"
-            step="0.001"
-            min="0"
-            value={values.grossWeightMt}
-            onChange={(e) => onChange('grossWeightMt', num(e.target.value))}
-            onBlur={() => touch('gross')}
-            placeholder="0.000"
-            className={cn(inputClass(!!visible('gross')), 'text-right font-mono')}
-          />
-        </Field>
-
-        <Field
-          label="Tare weight (MT)"
-          error={visible('tare')}
-          help={tareFilledFromVisit && !visible('tare') ? 'Filled from this lorry’s last visit.' : undefined}
-        >
-          <input
-            data-seq={5}
-            type="number"
-            inputMode="decimal"
-            step="0.001"
-            min="0"
-            value={values.tareWeightMt}
-            onChange={(e) => onChange('tareWeightMt', num(e.target.value))}
-            onBlur={() => touch('tare')}
-            placeholder="0.000"
-            className={cn(inputClass(!!visible('tare')), 'text-right font-mono')}
-          />
-        </Field>
-
-        <Field
-          label="Deduction (kg)"
-          error={visible('deduction')}
-          help="Moisture or dirt. Taken off the net weight."
-        >
-          <input
-            data-seq={6}
-            type="number"
-            inputMode="numeric"
-            step="1"
-            min="0"
-            value={values.deductionValue}
-            onChange={(e) => onChange('deductionValue', num(e.target.value))}
-            onBlur={() => touch('deduction')}
-            placeholder="0"
-            className={cn(inputClass(!!visible('deduction')), 'text-right font-mono')}
-          />
-        </Field>
-
-        <Field label="Date" error={visible('date')} help="Defaults to today. Change it to enter an earlier weighment.">
-          <input
-            data-seq={7}
-            type="date"
-            value={values.transactionDate}
-            max={today}
-            onChange={(e) => onChange('transactionDate', e.target.value)}
-            onBlur={() => touch('date')}
-            className={cn(inputClass(!!visible('date')), 'font-mono tabular-nums')}
-          />
-        </Field>
-
-        <Field label="Type of bill">
-          <div data-seq={8}>
-            <Segmented<BillType> name="billType" value={values.billType} options={['NC', 'C']} onChange={(v) => onChange('billType', v)} />
-          </div>
-        </Field>
-
-        <Field label="Bill to">
-          <div data-seq={9}>
-            <Segmented<BillTo> name="billTo" value={values.billTo} options={['Ship to', 'Godown']} onChange={(v) => onChange('billTo', v)} />
-          </div>
-        </Field>
-
-        {values.billTo === 'Godown' ? (
-          <Field label="Godown bay" help="Where this load is unloaded.">
-            <div data-seq={10}>
-              <SearchableSelect
-                options={BAYS.map((b) => ({ value: b, label: b }))}
-                value={values.targetYardLot}
-                onChange={(v) => onChange('targetYardLot', v as YardLot)}
-                placeholder="Search godown bay"
-                searchPlaceholder="Type bay name"
-              />
-            </div>
-          </Field>
-        ) : (
-          <Field label="Ship to" error={visible('shipTo')} help="Consignee name or delivery address.">
+      {/* Section 1: Vehicle & Consignment */}
+      <Section title="Vehicle & Consignment">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+          <Field label="Lorry no." error={visible('lorry')}>
             <input
-              data-seq={10}
-              value={values.shipToAddress}
-              onChange={(e) => onChange('shipToAddress', e.target.value)}
-              onBlur={() => touch('shipTo')}
-              placeholder="Consignee / address"
-              maxLength={200}
-              className={inputClass(!!visible('shipTo'))}
+              data-seq={1}
+              autoFocus
+              value={values.lorryNumber}
+              onPointerDown={() => {
+                lorryInteractedRef.current = true
+              }}
+              onChange={(e) => {
+                lorryInteractedRef.current = true
+                onChange('lorryNumber', e.target.value.toUpperCase().replace(/\s+/g, ' '))
+              }}
+              onBlur={() => {
+                if (lorryInteractedRef.current) touch('lorry')
+              }}
+              placeholder="MH12AB1234"
+              className={cn(inputClass(!!visible('lorry')), 'font-id tracking-wide')}
               autoComplete="off"
             />
           </Field>
-        )}
 
-        {showRate && (
-          <>
-            <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
-              <input
-                data-seq={11}
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min="0"
-                value={values.basicRatePerKg ?? ''}
-                onChange={(e) => onChange('basicRatePerKg', num(e.target.value))}
-                placeholder="0"
-                className={cn(inputClass(false), 'text-right font-mono')}
-              />
-            </Field>
-
-            <Field label="Agreed rate (₹/kg)" help={rateHint ?? 'The price agreed with the supplier. Leave empty if not known yet.'}>
-              <input
-                data-seq={12}
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min="0"
-                value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
-                onChange={(e) => {
-                  const kg = num(e.target.value)
-                  onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
-                }}
-                placeholder="0"
-                className={cn(inputClass(false), 'text-right font-mono')}
-              />
-            </Field>
-          </>
-        )}
-      </div>
-
-      {/* Net weight: always calculated, never typed. Ledger line. */}
-      <p className="mt-5 border-t border-slate-200 pt-3 text-[13px] text-slate-600 tabular-nums" aria-live="polite">
-        Gross {Number(values.grossWeightMt || 0).toFixed(3)} − Tare {Number(values.tareWeightMt || 0).toFixed(3)} − Deduction{' '}
-        {(Math.round(Number(values.deductionValue || 0)) / 1000).toFixed(3)} ={' '}
-        <strong className="text-slate-900">Net {netWeightMt.toFixed(3)} MT</strong>
-      </p>
-
-      {/* Optional extras, kept out of the way */}
-      <div className="mt-4">
-        <button
-          type="button"
-          onClick={() => setShowMore((v) => !v)}
-          className="text-sm font-medium text-primary hover:underline"
-          aria-expanded={showMore}
-        >
-          {showMore ? 'Hide extra details' : 'Add transporter or challan no. (optional)'}
-        </button>
-        {showMore && (
-          <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-            <Field label="Transporter" help="Leave empty for your own lorry.">
+          <Field label="Supplier" error={visible('party')}>
+            <div data-seq={2}>
               <SearchableSelect
-                options={transporterOptions}
-                value={values.transporterName}
-                onChange={(v) => onChange('transporterName', v)}
-                placeholder="Search transporter"
-                searchPlaceholder="Type transporter name"
+                options={partyOptions}
+                value={values.partyId}
+                onChange={(v) => {
+                  onChange('partyId', v)
+                  touch('party')
+                }}
+                onCommit={() => focusSeq(3)}
+                placeholder="Search supplier"
+                searchPlaceholder="Type name, code or city"
+                error={visible('party')}
               />
+            </div>
+          </Field>
+
+          <Field label="Grade" error={visible('grade')}>
+            <div data-seq={3}>
+              <SearchableSelect
+                options={gradeOptions}
+                value={values.qualityGradeId}
+                onChange={(v) => {
+                  onChange('qualityGradeId', v)
+                  touch('grade')
+                }}
+                onCommit={() => focusSeq(4)}
+                placeholder="Search grade"
+                searchPlaceholder="Type grade name"
+                error={visible('grade')}
+              />
+            </div>
+          </Field>
+
+          <Field
+            label="Date"
+            labelRight={
+              formattedDate ? (
+                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
+                  {formattedDate}
+                </span>
+              ) : null
+            }
+            error={visible('date')}
+            help="Defaults to today. Change it for an earlier weighment."
+          >
+            <input
+              data-seq={7}
+              type="date"
+              value={values.transactionDate}
+              max={today}
+              onChange={(e) => onChange('transactionDate', e.target.value)}
+              onBlur={() => touch('date')}
+              className={cn(inputClass(!!visible('date')), 'font-mono tabular-nums')}
+            />
+          </Field>
+        </div>
+      </Section>
+
+      {/* Section 2: Weighment & Live Calculation */}
+      <Section title="Weighment (MT & kg)">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
+          <Field label="Gross weight (MT)" error={visible('gross')}>
+            <input
+              data-seq={4}
+              type="number"
+              inputMode="decimal"
+              step="0.001"
+              min="0"
+              value={values.grossWeightMt}
+              onChange={(e) => onChange('grossWeightMt', num(e.target.value))}
+              onBlur={() => touch('gross')}
+              placeholder="0.000"
+              className={cn(inputClass(!!visible('gross')), 'text-right font-mono tabular-nums')}
+            />
+          </Field>
+
+          <Field
+            label="Tare weight (MT)"
+            error={visible('tare')}
+            help={tareFilledFromVisit && !visible('tare') ? 'Filled from this lorry’s last visit.' : undefined}
+          >
+            <input
+              data-seq={5}
+              type="number"
+              inputMode="decimal"
+              step="0.001"
+              min="0"
+              value={values.tareWeightMt}
+              onChange={(e) => onChange('tareWeightMt', num(e.target.value))}
+              onBlur={() => touch('tare')}
+              placeholder="0.000"
+              className={cn(inputClass(!!visible('tare')), 'text-right font-mono tabular-nums')}
+            />
+          </Field>
+
+          <Field
+            label="Deduction (kg)"
+            labelRight={
+              <span className="font-mono text-xs text-slate-600 tabular-nums">
+                {deductionMt.toFixed(3)} MT
+              </span>
+            }
+            error={visible('deduction')}
+            help="Moisture or dirt. Taken off net weight."
+          >
+            <input
+              data-seq={6}
+              type="number"
+              inputMode="numeric"
+              step="1"
+              min="0"
+              value={values.deductionValue}
+              onChange={(e) => onChange('deductionValue', num(e.target.value))}
+              onBlur={() => touch('deduction')}
+              placeholder="0"
+              className={cn(inputClass(!!visible('deduction')), 'text-right font-mono tabular-nums')}
+            />
+          </Field>
+        </div>
+
+        {/* Live calculation strip: Gross (MT) - Tare (MT) - (Deduction kg / 1000) */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700 tabular-nums"
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Gross <strong className="font-mono font-semibold text-slate-900">{gross.toFixed(3)} MT</strong>
+            </span>
+            <span className="text-slate-400">−</span>
+            <span>
+              Tare <strong className="font-mono font-semibold text-slate-900">{tare.toFixed(3)} MT</strong>
+            </span>
+            <span className="text-slate-400">−</span>
+            <span>
+              Deduction{' '}
+              <strong className="font-mono font-semibold text-slate-900">
+                {safeDeductionKg.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg
+              </strong>{' '}
+              <span className="font-mono text-xs text-slate-600">({deductionMt.toFixed(3)} MT)</span>
+            </span>
+          </div>
+          <div className="flex items-baseline gap-2 rounded-md bg-primary-50 px-3 py-1 text-primary ring-1 ring-primary-200">
+            <span className="text-xs font-semibold uppercase tracking-wide">Net</span>
+            <strong className="font-mono text-base font-bold text-primary-700">
+              {netWeightMt.toFixed(3)} MT
+            </strong>
+            <span className="font-mono text-xs text-primary-600">
+              ({Math.round(netWeightMt * 1000).toLocaleString('en-IN')} kg)
+            </span>
+          </div>
+        </div>
+      </Section>
+
+      {/* Section 3: Allocation & Bill Details */}
+      <Section title="Godown & Bill Details">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+          <Field label="Type of bill">
+            <div data-seq={8}>
+              <Segmented<BillType> name="billType" value={values.billType} options={['NC', 'C']} onChange={(v) => onChange('billType', v)} />
+            </div>
+          </Field>
+
+          <Field label="Bill to">
+            <div data-seq={9}>
+              <Segmented<BillTo> name="billTo" value={values.billTo} options={['Ship to', 'Godown']} onChange={(v) => onChange('billTo', v)} />
+            </div>
+          </Field>
+
+          {values.billTo === 'Godown' ? (
+            <Field label="Godown bay" help="Where this load is unloaded.">
+              <div data-seq={10}>
+                <SearchableSelect
+                  options={BAYS.map((b) => ({ value: b, label: b }))}
+                  value={values.targetYardLot}
+                  onChange={(v) => onChange('targetYardLot', v as YardLot)}
+                  placeholder="Search godown bay"
+                  searchPlaceholder="Type bay name"
+                />
+              </div>
             </Field>
-            <Field label="Challan no.">
+          ) : (
+            <Field label="Ship to" error={visible('shipTo')} help="Consignee name or delivery address.">
               <input
-                value={values.supplierChallanNo}
-                onChange={(e) => onChange('supplierChallanNo', e.target.value)}
-                className={inputClass(false)}
+                data-seq={10}
+                value={values.shipToAddress}
+                onChange={(e) => onChange('shipToAddress', e.target.value)}
+                onBlur={() => touch('shipTo')}
+                placeholder="Consignee / address"
+                maxLength={200}
+                className={inputClass(!!visible('shipTo'))}
                 autoComplete="off"
               />
             </Field>
+          )}
+
+        </div>
+      </Section>
+
+      {/* Section 4: Optional transporter, challan & rates */}
+      <div className="space-y-3 border-t border-slate-100 pt-3">
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowMore((v) => !v)}
+            className="text-sm font-medium text-primary hover:underline"
+            aria-expanded={showMore}
+          >
+            {showMore ? 'Hide transporter & challan details' : 'Add transporter or challan no. (optional)'}
+          </button>
+          {showMore && (
+            <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+              <Field label="Transporter" help="Leave empty for your own lorry.">
+                <SearchableSelect
+                  options={transporterOptions}
+                  value={values.transporterName}
+                  onChange={(v) => onChange('transporterName', v)}
+                  placeholder="Search transporter"
+                  searchPlaceholder="Type transporter name"
+                />
+              </Field>
+              <Field label="Challan no.">
+                <input
+                  value={values.supplierChallanNo}
+                  onChange={(e) => onChange('supplierChallanNo', e.target.value)}
+                  className={cn(inputClass(false), 'font-mono')}
+                  autoComplete="off"
+                />
+              </Field>
+            </div>
+          )}
+        </div>
+
+        {hasRatesPanel && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowRates((v) => !v)}
+              className="text-sm font-medium text-primary hover:underline"
+              aria-expanded={showRates}
+            >
+              {showRates ? 'Hide rates' : 'Add rates (optional)'}
+            </button>
+            {showRates && (
+              <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+                {showRate && (
+                  <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
+                    <input
+                      data-seq={11}
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      value={values.basicRatePerKg ?? ''}
+                      onChange={(e) => onChange('basicRatePerKg', num(e.target.value))}
+                      placeholder="0"
+                      className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+                    />
+                  </Field>
+                )}
+
+                {showAgreedRate && (
+                  <Field label="Agreed rate (₹/kg)" help={rateHint ?? 'The price agreed with the supplier. Leave empty if not known yet.'}>
+                    <input
+                      data-seq={12}
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
+                      onChange={(e) => {
+                        const kg = num(e.target.value)
+                        onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
+                      }}
+                      placeholder="0"
+                      className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {submitError && <p className="mt-4 text-sm text-red-600">{submitError}</p>}
+      {submitError && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{submitError}</p>}
 
-      <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
         <button
           type="button"
           onClick={() => {
             setTouched({})
+            lorryInteractedRef.current = false
+            setShowRates(false)
             onClear()
             focusSeq(1)
           }}
-          className="text-[13px] text-slate-600 hover:text-slate-900"
+          className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Clear
         </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => trySave(true)}
-            className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-          >
-            Save and print slip
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
-          >
-            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{isSubmitting ? 'Saving' : 'Save'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={isSubmitting}
+          onClick={() => trySave(true)}
+          className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+        >
+          Save and print slip
+        </button>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+        >
+          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+          <span>{isSubmitting ? 'Saving' : 'Save'}</span>
+        </button>
       </div>
     </form>
   )

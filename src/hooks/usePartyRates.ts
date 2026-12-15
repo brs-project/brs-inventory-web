@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchAppSettings } from '../services/appSettingsService'
 import { fetchPartyRateUsage, fetchPartyRates, getPartyRate } from '../services/partyRatesService'
 import { useAuthStore } from '@store/authStore'
-import { canSeeMoney } from '@lib/permissions'
 import type { PartyRateLookup } from '../types/partyRates'
 
 export const PARTY_RATES_KEY = ['party-rates'] as const
@@ -29,11 +28,11 @@ export function usePartyRateUsage(id: string | undefined) {
 
 /**
  * Contract rate for a firm on a date, used to fill Inward and Billing.
- * Operators and viewers never call the database for it: it is skipped here and refused there.
+ * Admin-only: non-admin roles never query or receive contract rates.
  */
 export function usePartyRateLookup(partyId: string | undefined, txnDate: string | undefined) {
   const role = useAuthStore((s) => s.user?.role)
-  const allowed = canSeeMoney(role)
+  const allowed = (role || '').toLowerCase() === 'admin'
   const enabled = allowed && Boolean(partyId) && Boolean(txnDate)
   const q = useQuery<PartyRateLookup | null>({
     queryKey: ['party-rate-lookup', partyId, txnDate],

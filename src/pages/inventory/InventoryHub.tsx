@@ -1,12 +1,14 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { format } from 'date-fns'
 import {
   Search,
   Eye,
   Printer,
   Edit3,
   Trash2,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
@@ -19,7 +21,7 @@ import { StatusText } from '@components/ui/StatusDot'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
-import { getISTTodayDateString } from '@lib/dateUtils'
+import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
 import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
@@ -29,6 +31,10 @@ import type { SavedWeighbridgeRecord, YardLot } from '@components/inventory/inwa
 
 const PREDEFINED_BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Open Lot']
 
+type InwardSortKey = 'date' | 'lorry' | 'supplier' | 'grade' | 'inWeight' | 'godown' | 'billNo'
+type DispatchSortKey = 'date' | 'grade' | 'lorry' | 'weight' | 'customer' | 'billNo' | 'transporter'
+type SortDir = 'asc' | 'desc'
+
 function getFirstDayOfMonthIST(): string {
   const now = new Date()
   const year = now.getFullYear()
@@ -36,14 +42,60 @@ function getFirstDayOfMonthIST(): string {
   return `${year}-${month}-01`
 }
 
-function formatDDMMM(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—'
-  try {
-    const d = new Date(dateStr)
-    return isNaN(d.getTime()) ? '—' : format(d, 'dd MMM yyyy')
-  } catch {
-    return '—'
-  }
+function cmpStrings(a: string, b: string) {
+  return a.localeCompare(b, 'en', { sensitivity: 'base' })
+}
+
+function cmpDefaultDesc(
+  aDate: string,
+  bDate: string,
+  aCreated: string | null | undefined,
+  bCreated: string | null | undefined,
+  aId: string,
+  bId: string
+) {
+  if (aDate !== bDate) return bDate.localeCompare(aDate)
+  const ac = aCreated || ''
+  const bc = bCreated || ''
+  if (ac !== bc) return bc.localeCompare(ac)
+  return bId.localeCompare(aId)
+}
+
+function SortHeader<K extends string>({
+  label,
+  sortKey,
+  activeKey,
+  dir,
+  onSort,
+  align = 'left',
+}: {
+  label: string
+  sortKey: K
+  activeKey: K
+  dir: SortDir
+  onSort: (k: K) => void
+  align?: 'left' | 'right'
+}) {
+  const active = activeKey === sortKey
+  return (
+    <th className={cn('py-2.5 px-2.5 select-none', align === 'right' && 'text-right')}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          'inline-flex items-center gap-1 font-semibold transition-colors hover:text-slate-900',
+          active ? 'text-slate-900' : 'text-slate-600'
+        )}
+      >
+        <span>{label}</span>
+        {active ? (
+          dir === 'asc' ? <ArrowUp className="h-3 w-3 text-primary" /> : <ArrowDown className="h-3 w-3 text-primary" />
+        ) : (
+          <ArrowUpDown className="h-3 w-3 opacity-40" />
+        )}
+      </button>
+    </th>
+  )
 }
 
 
@@ -59,11 +111,25 @@ export function InventoryHub() {
 
   // RBAC permissions check
   // Operators and viewers never see rates; only roles that enter weights get the entry buttons.
+  const isAdmin = (user?.role || '').toLowerCase() === 'admin'
   const isOperator = !canSeeMoney(user?.role)
   const canEnter = canEnterWeights(user?.role)
   // Same rules as the database: weighments and dispatches are deleted by admin and manager; bills by admin, manager and accountant.
   const canDeleteWeights = ['admin', 'manager'].includes((user?.role || '').toLowerCase())
   const canDeleteBills = canEditBilling(user?.role)
+
+  // Sort state for Inward & Dispatch tabs (default: newest date / created order first)
+  const [inwardSort, setInwardSort] = useState<{ key: InwardSortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
+  const [dispatchSort, setDispatchSort] = useState<{ key: DispatchSortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
+
+  const toggleInwardSort = (key: InwardSortKey) =>
+    setInwardSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'date' || key === 'inWeight' ? 'desc' : 'asc' }
+    )
+  const toggleDispatchSort = (key: DispatchSortKey) =>
+    setDispatchSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'date' || key === 'weight' ? 'desc' : 'asc' }
+    )
 
   // Tab State: 1 = Inward, 2 = Dispatch, 3 = Bill & Under-Billing
   const [searchParams, setSearchParams] = useSearchParams()
@@ -104,22 +170,55 @@ export function InventoryHub() {
   const loadSettlements = useCallback(async () => {
     setIsSettlementsLoading(true)
     try {
-      const { data, error } = await supabase
-        .from('bill_settlements')
-        .select('*, parties(name, code, gstin, city), quality_grades(name, hsn_code)')
-        .order('bill_date', { ascending: false })
+      if (isAdmin) {
+        const { data, error } = await supabase
+          .from('bill_settlements')
+          .select('*, parties(name, code, gstin, city), quality_grades(name, hsn_code)')
+          .order('bill_date', { ascending: false })
 
-      if (error) {
-        console.error('Error fetching settlements:', error)
+        if (error) {
+          console.error('Error fetching settlements:', error)
+        } else {
+          setBillSettlements((data as unknown as BillSettlementItem[]) || [])
+        }
       } else {
-        setBillSettlements(data as unknown as BillSettlementItem[] || [])
+        // Non-admin billing roles read through the billing-safe RPC (rate fields stay stripped at DB level).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase.rpc as any)('get_bill_settlements_billing', {})
+        if (error) {
+          console.error('Error fetching billing-safe settlements:', error)
+        } else {
+          const rows = (data as Array<Record<string, any>>) || []
+          setBillSettlements(
+            rows.map((row) => ({
+              id: row.id,
+              bill_date: row.bill_date,
+              lorry_no: row.lorry_no || null,
+              party_id: row.party_id,
+              quality_grade_id: row.quality_grade_id || null,
+              quantity_mt: Number(row.quantity_mt || 0),
+              quantity_kg: row.quantity_kg != null ? Number(row.quantity_kg) : null,
+              actual_rate: 0,
+              bill_rate: Number(row.bill_rate || 0),
+              rate_diff: null,
+              rtgs_amount: null,
+              amount_paid: row.amount_paid != null ? Number(row.amount_paid) : null,
+              payment_status: row.payment_status || null,
+              payment_mode: row.payment_mode || null,
+              bank_utr: row.bank_utr || null,
+              notes: row.notes || null,
+              parties: row.party_name ? { name: row.party_name, code: row.party_code ?? null } : null,
+              quality_grades: row.quality_name ? { name: row.quality_name } : null,
+            }))
+          )
+        }
       }
     } catch (err) {
       console.error('Error loading settlements:', err)
     } finally {
       setIsSettlementsLoading(false)
     }
-  }, [])
+  }, [isAdmin])
 
   useEffect(() => {
     if (!isOperator) {
@@ -199,19 +298,23 @@ export function InventoryHub() {
 
     // Status filter
 
-    // Sort chronologically ascending to calculate true running yard balance, then reverse for display
-    const sortedAsc = [...rows].sort((a, b) =>
-      new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime()
-    )
+    // Compute running stock strictly chronologically (date ASC, created_at ASC, id ASC)
+    const sortedAsc = [...rows].sort((a, b) => {
+      if (a.transaction_date !== b.transaction_date) return a.transaction_date.localeCompare(b.transaction_date)
+      const ac = a.created_at || ''
+      const bc = b.created_at || ''
+      if (ac !== bc) return ac.localeCompare(bc)
+      return a.id.localeCompare(b.id)
+    })
 
     const withRunningStock = sortedAsc.reduce<
-      Array<(typeof sortedAsc)[number] & { runningStock: number; assignedBay: YardLot }>
+      Array<(typeof sortedAsc)[number] & { runningStock: number; assignedBay: YardLot | string }>
     >((acc, r, idx) => {
       const prevTotal = acc.length > 0 ? acc[acc.length - 1].runningStock : 0
       const inWt = Number(r.inward_weight || 0)
       const outWt = Number(r.outward_weight || 0)
       const currentTotal = Math.round((prevTotal + inWt - outWt) * 1000) / 1000
-      const bay = PREDEFINED_BAYS[idx % PREDEFINED_BAYS.length]
+      const bay = r.godown_id || PREDEFINED_BAYS[idx % PREDEFINED_BAYS.length]
       acc.push({
         ...r,
         runningStock: currentTotal,
@@ -220,8 +323,36 @@ export function InventoryHub() {
       return acc
     }, [])
 
-    return withRunningStock.reverse()
-  }, [inwardTransactions, dateFrom, dateTo, searchQuery])
+    const factor = inwardSort.dir === 'asc' ? 1 : -1
+    return [...withRunningStock].sort((a, b) => {
+      let cmp = 0
+      switch (inwardSort.key) {
+        case 'date':
+          cmp = a.transaction_date.localeCompare(b.transaction_date)
+          break
+        case 'supplier':
+          cmp = cmpStrings(a.parties?.party_name || '', b.parties?.party_name || '')
+          break
+        case 'grade':
+          cmp = cmpStrings(a.qualities?.quality_name || '', b.qualities?.quality_name || '')
+          break
+        case 'lorry':
+          cmp = cmpStrings(a.lorry_number || a.vehicle_in_id || '', b.lorry_number || b.vehicle_in_id || '')
+          break
+        case 'inWeight':
+          cmp = Number(a.inward_weight || 0) - Number(b.inward_weight || 0)
+          break
+        case 'billNo':
+          cmp = cmpStrings(a.bill_number || '', b.bill_number || '')
+          break
+        case 'godown':
+          cmp = cmpStrings(String(a.assignedBay), String(b.assignedBay)) || a.runningStock - b.runningStock
+          break
+      }
+      if (cmp !== 0) return cmp * factor
+      return cmpDefaultDesc(a.transaction_date, b.transaction_date, a.created_at, b.created_at, a.id, b.id)
+    })
+  }, [inwardTransactions, dateFrom, dateTo, searchQuery, inwardSort])
 
   // =========================================================================
   // 2. FILTERED DISPATCHES DATA
@@ -254,9 +385,36 @@ export function InventoryHub() {
       })
     }
 
-
-    return rows
-  }, [dispatches, dateFrom, dateTo, searchQuery])
+    const factor = dispatchSort.dir === 'asc' ? 1 : -1
+    return [...rows].sort((a, b) => {
+      let cmp = 0
+      switch (dispatchSort.key) {
+        case 'date':
+          cmp = a.dispatch_date.localeCompare(b.dispatch_date)
+          break
+        case 'grade':
+          cmp = cmpStrings(a.qualities?.quality_name || '', b.qualities?.quality_name || '')
+          break
+        case 'lorry':
+          cmp = cmpStrings(a.lorry_number || '', b.lorry_number || '')
+          break
+        case 'weight':
+          cmp = Number(a.bill_weight || 0) - Number(b.bill_weight || 0)
+          break
+        case 'customer':
+          cmp = cmpStrings(a.parties?.party_name || '', b.parties?.party_name || '')
+          break
+        case 'billNo':
+          cmp = cmpStrings(a.dispatch_bill_number || a.bill_number || '', b.dispatch_bill_number || b.bill_number || '')
+          break
+        case 'transporter':
+          cmp = cmpStrings(a.transporter || '', b.transporter || '')
+          break
+      }
+      if (cmp !== 0) return cmp * factor
+      return cmpDefaultDesc(a.dispatch_date, b.dispatch_date, a.created_at, b.created_at, a.id, b.id)
+    })
+  }, [dispatches, dateFrom, dateTo, searchQuery, dispatchSort])
 
   // =========================================================================
   // 3. FILTERED BILL & UNDER-BILLING DATA
@@ -290,7 +448,7 @@ export function InventoryHub() {
     }
 
 
-    return rows
+    return [...rows].sort((a, b) => cmpDefaultDesc(a.bill_date, b.bill_date, null, null, a.id, b.id))
   }, [billSettlements, dateFrom, dateTo, searchQuery])
 
   // Live Count Badges
@@ -302,85 +460,99 @@ export function InventoryHub() {
     ).length
   }, [billSettlements])
 
-  // Export CSV Handler
+  // Export CSV Handler (respects active filters, active sort, and strict rate isolation)
   const handleExportActiveTab = () => {
     if (activeTab === 1) {
       const rows = filteredInwards.map((r) => ({
-        date: formatDDMMM(r.transaction_date),
-        from: r.parties?.party_code || '—',
-        quality: r.qualities?.quality_name || 'Scrap',
-        inward_lorry: r.lorry_number || r.vehicle_in_id || '—',
-        inward_weight: Number(r.inward_weight || 0).toFixed(3),
-        outward_lorry: r.vehicle_out_id || '—',
-        outward_weight: Number(r.outward_weight || 0).toFixed(3),
-        party_name: r.parties?.party_name || '—',
-        bill_no: r.bill_number || '—',
+        date: formatISTDate(r.transaction_date),
+        lorry_no: r.lorry_number || r.vehicle_in_id || '—',
+        supplier: r.parties?.party_name || '—',
+        grade: r.qualities?.quality_name || 'Scrap',
+        net_mt: Number(r.inward_weight || 0).toFixed(3),
         godown_stock: `${r.assignedBay} (${r.runningStock.toFixed(3)} MT)`,
-        status: r.status === 'completed' ? 'Received' : r.status,
+        bill_no: r.bill_number || '—',
+        status: r.vehicle_out_id ? 'Transferred' : r.status === 'completed' ? 'Received' : r.status,
       }))
       exportToCSV(rows, `Inward_Sheet_${todayIST}.csv`, [
         { key: 'date', label: 'Date' },
-        { key: 'from', label: 'From' },
-        { key: 'quality', label: 'Quality' },
-        { key: 'inward_lorry', label: 'Lorry no.' },
-        { key: 'inward_weight', label: 'Inward Weight' },
-        { key: 'outward_lorry', label: 'Out lorry no.' },
-        { key: 'outward_weight', label: 'Outward Weight' },
-        { key: 'party_name', label: 'Party Name' },
-        { key: 'bill_no', label: 'Bill No' },
-        { key: 'godown_stock', label: 'Godown Stock' },
+        { key: 'lorry_no', label: 'Lorry no.' },
+        { key: 'supplier', label: 'Supplier' },
+        { key: 'grade', label: 'Grade' },
+        { key: 'net_mt', label: 'Net (MT)' },
+        { key: 'godown_stock', label: 'Godown (Stock)' },
+        { key: 'bill_no', label: 'Bill no.' },
         { key: 'status', label: 'Status' },
       ])
     } else if (activeTab === 2) {
       const rows = filteredDispatches.map((d) => ({
-        date: formatDDMMM(d.dispatch_date),
-        quality: d.qualities?.quality_name || 'Scrap',
-        outward_lorry: d.lorry_number,
-        bill_weight: Number(d.bill_weight || 0).toFixed(3),
-        party_name: d.parties?.party_name || '—',
+        date: formatISTDate(d.dispatch_date),
+        lorry_no: d.lorry_number,
+        customer: d.parties?.party_name || '—',
+        grade: d.qualities?.quality_name || 'Scrap',
+        weight_mt: Number(d.bill_weight || 0).toFixed(3),
+        transporter: d.transporter || 'Own vehicle',
         bill_no: d.dispatch_bill_number || d.bill_number || '—',
-        transporter_name: d.transporter || '—',
       }))
       exportToCSV(rows, `Dispatch_Sheet_${todayIST}.csv`, [
-        { key: 'date', label: 'DATE' },
-        { key: 'quality', label: 'Quality' },
-        { key: 'outward_lorry', label: 'Out lorry no.' },
-        { key: 'bill_weight', label: 'Bill Weight' },
-        { key: 'party_name', label: 'Party Name' },
-        { key: 'bill_no', label: 'Bill No' },
-        { key: 'transporter_name', label: 'Transporter name' },
+        { key: 'date', label: 'Date' },
+        { key: 'lorry_no', label: 'Lorry no.' },
+        { key: 'customer', label: 'Customer' },
+        { key: 'grade', label: 'Grade' },
+        { key: 'weight_mt', label: 'Weight (MT)' },
+        { key: 'transporter', label: 'Transporter' },
+        { key: 'bill_no', label: 'Bill no.' },
       ])
     } else {
       const rows = filteredSettlements.map((s) => {
         const qty = Number(s.quantity_mt || 0)
         const qtyKg = Number(s.quantity_kg || qty * 1000)
-        const diff = s.bill_rate > 0 ? s.actual_rate - s.bill_rate : 0
-        const amt = s.bill_rate > 0 ? Math.round(diff * qtyKg) : 0
-        return {
-          date: formatDDMMM(s.bill_date),
+        const hasRate = s.bill_rate > 0
+        const base: Record<string, unknown> = {
+          date: formatISTDate(s.bill_date),
           from: s.parties?.code || '—',
           quality: s.quality_grades?.name || 'Melting',
           lorry_no: s.lorry_no || '—',
           quantity: qty.toFixed(3),
-          bill_rate: s.bill_rate > 0 ? s.bill_rate.toFixed(2) : '—',
-          rate_per_kg: s.actual_rate > 0 ? s.actual_rate.toFixed(2) : '—',
-          difference: s.bill_rate > 0 ? diff.toFixed(2) : '—',
-          amount: s.bill_rate > 0 ? amt : '—',
-          payment_status: s.bill_rate <= 0 ? 'Pending Bill' : s.payment_status || 'Pending',
+          bill_rate: hasRate ? s.bill_rate.toFixed(2) : '—',
+          payment_status: !hasRate ? 'Pending Bill' : s.payment_status || 'Pending',
         }
+        if (isAdmin) {
+          const diff = hasRate ? s.actual_rate - s.bill_rate : 0
+          const amt = hasRate ? Math.round(diff * qtyKg) : 0
+          base.rate_per_kg = s.actual_rate > 0 ? s.actual_rate.toFixed(2) : '—'
+          base.difference = hasRate ? diff.toFixed(2) : '—'
+          base.amount = hasRate ? amt : '—'
+        } else {
+          base.invoice_amount = hasRate ? Math.round(s.bill_rate * qtyKg) : '—'
+        }
+        return base
       })
-      exportToCSV(rows, `Bill_UnderBilling_Register_${todayIST}.csv`, [
-        { key: 'date', label: 'DATE' },
-        { key: 'from', label: 'From' },
-        { key: 'quality', label: 'Quality' },
-        { key: 'lorry_no', label: 'Lorry no.' },
-        { key: 'quantity', label: 'Quantity' },
-        { key: 'bill_rate', label: 'Invoice rate' },
-        { key: 'rate_per_kg', label: 'Agreed rate' },
-        { key: 'difference', label: 'Difference' },
-        { key: 'amount', label: 'Amount' },
-        { key: 'payment_status', label: 'Payment Status' },
-      ])
+
+      const headers = isAdmin
+        ? [
+            { key: 'date', label: 'Date' },
+            { key: 'from', label: 'From' },
+            { key: 'quality', label: 'Quality' },
+            { key: 'lorry_no', label: 'Lorry no.' },
+            { key: 'quantity', label: 'Quantity (MT)' },
+            { key: 'bill_rate', label: 'Invoice rate' },
+            { key: 'rate_per_kg', label: 'Agreed rate' },
+            { key: 'difference', label: 'Difference' },
+            { key: 'amount', label: 'Amount' },
+            { key: 'payment_status', label: 'Payment Status' },
+          ]
+        : [
+            { key: 'date', label: 'Date' },
+            { key: 'from', label: 'From' },
+            { key: 'quality', label: 'Quality' },
+            { key: 'lorry_no', label: 'Lorry no.' },
+            { key: 'quantity', label: 'Quantity (MT)' },
+            { key: 'bill_rate', label: 'Invoice rate' },
+            { key: 'invoice_amount', label: 'Invoice amount' },
+            { key: 'payment_status', label: 'Payment Status' },
+          ]
+
+      exportToCSV(rows, `Bill_Register_${todayIST}.csv`, headers)
     }
   }
 
@@ -515,8 +687,7 @@ export function InventoryHub() {
       {/* 4. TAB CONTENTS */}
 
       {/* =========================================================================
-          TAB 1: INWARD SHEET (Exact Excel Columns)
-          Date | From | Quality | Lorry no. | Inward Weight | Out lorry no. | Outward Weight | Party Name | Bill No | Godown Stock | Status | Actions
+          TAB 1: INWARD SHEET
       ========================================================================= */}
       {activeTab === 1 && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
@@ -524,29 +695,27 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-2 px-2">Date</th>
-                  <th className="py-2 px-2">Supplier</th>
-                  <th className="py-2 px-2">Grade</th>
-                  <th className="py-2 px-2">Lorry no.</th>
-                  <th className="py-2 px-2 text-right">In (MT)</th>
-                  <th className="py-2 px-2">Out lorry no.</th>
-                  <th className="py-2 px-2 text-right">Out (MT)</th>
-                  <th className="py-2 px-2">Bill no.</th>
-                  <th className="py-2 px-2">Godown (stock MT)</th>
-                  <th className="py-2 px-2 text-center">Status</th>
-                  <th className="py-2 px-2 text-center"></th>
+                  <SortHeader label="Date" sortKey="date" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Lorry no." sortKey="lorry" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Supplier" sortKey="supplier" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Grade" sortKey="grade" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Net (MT)" sortKey="inWeight" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} align="right" />
+                  <SortHeader label="Godown (Stock)" sortKey="godown" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Bill no." sortKey="billNo" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <th className="py-2.5 px-2.5 text-center">Status</th>
+                  <th className="py-2.5 px-2.5 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {isInwardLoading ? (
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-zinc-400">
+                    <td colSpan={9} className="py-8 text-center text-slate-500">
                       Loading
                     </td>
                   </tr>
                 ) : filteredInwards.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-slate-500">
+                    <td colSpan={9} className="py-8 text-center text-slate-500">
                       <span className="mr-3">No inward entries.</span>
                       {canEnter && (
                         <Link to="/inventory/add" className="font-medium text-primary hover:underline">
@@ -559,55 +728,46 @@ export function InventoryHub() {
                   filteredInwards.map((row) => (
                     <tr key={row.id} className="h-12 hover:bg-slate-50 transition-colors">
                       {/* Date */}
-                      <td className="py-2 px-2 text-slate-700">
-                        {formatDDMMM(row.transaction_date)}
-                      </td>
-
-                      {/* Party Name */}
-                      <td className="py-2 px-2 text-slate-800 max-w-[200px] truncate">
-                        {row.parties?.party_name || 'Supplier'}
-                      </td>
-
-                      {/* Quality */}
-                      <td className="py-2 px-2 text-slate-800">
-                        {row.qualities?.quality_name || 'Scrap'}
+                      <td className="py-2 px-2.5 text-slate-700 tabular-nums">
+                        {formatISTDate(row.transaction_date)}
                       </td>
 
                       {/* Lorry no. */}
-                      <td className="py-2 px-2 font-id text-slate-900">
+                      <td className="py-2 px-2.5 font-id text-slate-900">
                         {row.lorry_number || row.vehicle_in_id || '—'}
                       </td>
 
-                      {/* Inward Weight (0.000 MT) */}
-                      <td className="py-2 px-2 text-right font-mono text-slate-900">
+                      {/* Supplier */}
+                      <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
+                        {row.parties?.party_name || 'Supplier'}
+                      </td>
+
+                      {/* Grade */}
+                      <td className="py-2 px-2.5 text-slate-800">
+                        {row.qualities?.quality_name || 'Scrap'}
+                      </td>
+
+                      {/* Net (MT) */}
+                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-900 tabular-nums">
                         {Number(row.inward_weight || 0).toFixed(3)}
                       </td>
 
-                      {/* Out lorry no. */}
-                      <td className="py-2 px-2 font-mono text-zinc-500">
-                        {row.vehicle_out_id || '—'}
-                      </td>
-
-                      {/* Outward Weight (0.000 MT) */}
-                      <td className="py-2 px-2 text-right font-mono text-zinc-600">
-                        {Number(row.outward_weight || 0).toFixed(3)}
-                      </td>
-
-                      {/* Bill No */}
-                      <td className="py-2 px-2 font-mono text-zinc-700">
-                        {row.bill_number || '—'}
-                      </td>
-
-                      {/* Godown Stock (Bay + Running MT) */}
-                      <td className="py-2 px-2 font-mono text-xs">
-                        <span className="font-semibold text-zinc-800">{row.assignedBay}</span>{' '}
-                        <span className="text-[11px] text-zinc-500">
-                          ({row.runningStock.toFixed(3)})
+                      {/* Godown (Stock) */}
+                      <td className="py-2 px-2.5 text-xs">
+                        <span className="font-medium text-slate-900">{row.assignedBay}</span>
+                        <span className="mx-1.5 text-slate-400">·</span>
+                        <span className="font-mono font-medium text-slate-700 tabular-nums">
+                          {row.runningStock.toFixed(3)} MT
                         </span>
                       </td>
 
-                      {/* Status Badge */}
-                      <td className="py-2 px-2 text-center">
+                      {/* Bill no. */}
+                      <td className="py-2 px-2.5 font-mono text-slate-700 tabular-nums">
+                        {row.bill_number || '—'}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-2 px-2.5 text-center">
                         {row.vehicle_out_id ? (
                           <StatusDot tone="blue" word="Transferred" />
                         ) : row.status === 'completed' ? (
@@ -617,8 +777,8 @@ export function InventoryHub() {
                         )}
                       </td>
 
-                      {/* Actions: View Slip */}
-                      <td className="py-2 px-2 text-center">
+                      {/* Actions */}
+                      <td className="py-2 px-2.5 text-center">
                         <button
                           type="button"
                           onClick={() => handleOpenSlip(row)}
@@ -639,8 +799,7 @@ export function InventoryHub() {
       )}
 
       {/* =========================================================================
-          TAB 2: DISPATCH SHEET (Exact Excel Columns)
-          DATE | Quality | Out lorry no. | Bill Weight | Party Name | Bill No | Transporter name | Actions
+          TAB 2: DISPATCH SHEET
       ========================================================================= */}
       {activeTab === 2 && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
@@ -648,20 +807,20 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-2 px-2">Date</th>
-                  <th className="py-2 px-2">Grade</th>
-                  <th className="py-2 px-2">Out lorry no.</th>
-                  <th className="py-2 px-2 text-right">Weight (MT)</th>
-                  <th className="py-2 px-2">Customer</th>
-                  <th className="py-2 px-2">Bill no.</th>
-                  <th className="py-2 px-2">Transporter</th>
-                  <th className="py-2 px-2 text-center"></th>
+                  <SortHeader label="Date" sortKey="date" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <SortHeader label="Lorry no." sortKey="lorry" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <SortHeader label="Customer" sortKey="customer" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <SortHeader label="Grade" sortKey="grade" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <SortHeader label="Weight (MT)" sortKey="weight" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} align="right" />
+                  <SortHeader label="Transporter" sortKey="transporter" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <SortHeader label="Bill no." sortKey="billNo" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <th className="py-2.5 px-2.5 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {isDispatchLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-zinc-400">
+                    <td colSpan={8} className="py-8 text-center text-slate-500">
                       Loading
                     </td>
                   </tr>
@@ -679,43 +838,43 @@ export function InventoryHub() {
                 ) : (
                   filteredDispatches.map((disp) => (
                     <tr key={disp.id} className="h-12 hover:bg-slate-50 transition-colors">
-                      {/* DATE */}
-                      <td className="py-2 px-2 text-slate-700">
-                        {formatDDMMM(disp.dispatch_date)}
+                      {/* Date */}
+                      <td className="py-2 px-2.5 text-slate-700 tabular-nums">
+                        {formatISTDate(disp.dispatch_date)}
                       </td>
 
-                      {/* Quality */}
-                      <td className="py-2 px-2 text-slate-800">
-                        {disp.qualities?.quality_name || 'Melting Scrap'}
-                      </td>
-
-                      {/* Out lorry no. */}
-                      <td className="py-2 px-2 font-id text-slate-900">
+                      {/* Lorry no. */}
+                      <td className="py-2 px-2.5 font-id text-slate-900">
                         {disp.lorry_number}
                       </td>
 
-                      {/* Bill Weight (0.000 MT) */}
-                      <td className="py-2 px-2 text-right font-mono text-slate-900">
-                        {Number(disp.bill_weight || 0).toFixed(3)}
-                      </td>
-
-                      {/* Party Name */}
-                      <td className="py-2 px-2 text-slate-800 max-w-[200px] truncate">
+                      {/* Customer */}
+                      <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
                         {disp.parties?.party_name || 'Buying Mill'}
                       </td>
 
-                      {/* Bill No */}
-                      <td className="py-2 px-2 font-mono text-zinc-700">
+                      {/* Grade */}
+                      <td className="py-2 px-2.5 text-slate-800">
+                        {disp.qualities?.quality_name || 'Melting Scrap'}
+                      </td>
+
+                      {/* Weight (MT) */}
+                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-900 tabular-nums">
+                        {Number(disp.bill_weight || 0).toFixed(3)}
+                      </td>
+
+                      {/* Transporter */}
+                      <td className="py-2 px-2.5 text-slate-700">
+                        {disp.transporter || 'Own vehicle'}
+                      </td>
+
+                      {/* Bill no. */}
+                      <td className="py-2 px-2.5 font-mono text-slate-700 tabular-nums">
                         {disp.dispatch_bill_number || disp.bill_number || '—'}
                       </td>
 
-                      {/* Transporter name */}
-                      <td className="py-2 px-2 text-zinc-600">
-                        {disp.transporter || 'Self / Own Fleet'}
-                      </td>
-
-                      {/* Actions: Print Gate Pass */}
-                      <td className="py-2 px-2 text-center">
+                      {/* Actions */}
+                      <td className="py-2 px-2.5 text-center">
                         <button
                           type="button"
                           onClick={() => handleOpenGatePass(disp)}
@@ -736,8 +895,7 @@ export function InventoryHub() {
       )}
 
       {/* =========================================================================
-          TAB 3: BILL & UNDER-BILLING (Exact Excel Columns - Subject to RBAC)
-          DATE | From | Quality | Lorry No | Quantity | Bill Rate | Rate/kg | Difference | Amount | Payment Status | Action
+          TAB 3: BILL & UNDER-BILLING (Exact Excel Columns - Subject to RBAC & Rate Isolation)
       ========================================================================= */}
       {activeTab === 3 && !isOperator && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
@@ -745,29 +903,29 @@ export function InventoryHub() {
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
                 <tr>
-                  <th className="py-2 px-2">Date</th>
-                  <th className="py-2 px-2">From</th>
-                  <th className="py-2 px-2">Grade</th>
-                  <th className="py-2 px-2">Lorry no.</th>
-                  <th className="py-2 px-2 text-right">Weight (MT)</th>
-                  <th className="py-2 px-2 text-right">Invoice rate (₹/kg)</th>
-                  <th className="py-2 px-2 text-right">Agreed rate (₹/kg)</th>
-                  <th className="py-2 px-2 text-right">Difference (₹/kg)</th>
-                  <th className="py-2 px-2 text-right">Amount to pay (₹)</th>
-                  <th className="py-2 px-2 text-center">Payment Status</th>
-                  <th className="py-2 px-2 text-center">Action</th>
+                  <th className="py-2.5 px-2.5">Date</th>
+                  <th className="py-2.5 px-2.5">From</th>
+                  <th className="py-2.5 px-2.5">Grade</th>
+                  <th className="py-2.5 px-2.5">Lorry no.</th>
+                  <th className="py-2.5 px-2.5 text-right">Weight (MT)</th>
+                  <th className="py-2.5 px-2.5 text-right">Invoice rate (₹/kg)</th>
+                  {isAdmin && <th className="py-2.5 px-2.5 text-right">Agreed rate (₹/kg)</th>}
+                  {isAdmin && <th className="py-2.5 px-2.5 text-right">Difference (₹/kg)</th>}
+                  <th className="py-2.5 px-2.5 text-right">{isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}</th>
+                  <th className="py-2.5 px-2.5 text-center">Payment Status</th>
+                  <th className="py-2.5 px-2.5 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {isSettlementsLoading ? (
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-zinc-400">
-                      Loading commercial under-billing records...
+                    <td colSpan={isAdmin ? 11 : 9} className="py-8 text-center text-slate-500">
+                      Loading commercial records...
                     </td>
                   </tr>
                 ) : filteredSettlements.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-zinc-400">
+                    <td colSpan={isAdmin ? 11 : 9} className="py-8 text-center text-slate-500">
                       No commercial settlements found.
                     </td>
                   </tr>
@@ -776,38 +934,39 @@ export function InventoryHub() {
                     const qty = Number(item.quantity_mt || 0)
                     const qtyKg = Number(item.quantity_kg || qty * 1000)
                     const isPending = !item.bill_rate || item.bill_rate <= 0
-                    const rateDiff = !isPending ? Math.round((item.actual_rate - item.bill_rate) * 100) / 100 : 0
-                    const amountPayable = !isPending ? Math.round(rateDiff * qtyKg) : 0
+                    const rateDiff = isAdmin && !isPending ? Math.round((item.actual_rate - item.bill_rate) * 100) / 100 : 0
+                    const amountPayable = isAdmin && !isPending ? Math.round(rateDiff * qtyKg) : 0
+                    const invoiceAmount = !isPending ? Math.round(item.bill_rate * qtyKg) : 0
 
                     return (
                       <tr key={item.id} className="h-12 hover:bg-slate-50 transition-colors">
                         {/* DATE */}
-                        <td className="py-2 px-2 text-slate-700">
-                          {formatDDMMM(item.bill_date)}
+                        <td className="py-2 px-2.5 text-slate-700 tabular-nums">
+                          {formatISTDate(item.bill_date)}
                         </td>
 
                         {/* From (Party Code or Ref) */}
-                        <td className="py-2 px-2 font-mono text-zinc-600">
+                        <td className="py-2 px-2.5 font-mono text-slate-700">
                           {item.parties?.code || item.notes || '—'}
                         </td>
 
                         {/* Quality */}
-                        <td className="py-2 px-2 text-slate-800">
+                        <td className="py-2 px-2.5 text-slate-800">
                           {item.quality_grades?.name || 'Melting'}
                         </td>
 
                         {/* Lorry No */}
-                        <td className="py-2 px-2 font-id text-slate-900">
+                        <td className="py-2 px-2.5 font-id text-slate-900">
                           {item.lorry_no || '—'}
                         </td>
 
                         {/* Quantity (MT) */}
-                        <td className="py-2 px-2 text-right font-mono font-bold text-zinc-900">
+                        <td className="py-2 px-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                           {qty.toFixed(3)}
                         </td>
 
                         {/* Bill Rate (₹/kg) */}
-                        <td className="py-2 px-2 text-right font-mono font-semibold">
+                        <td className="py-2 px-2.5 text-right font-mono font-semibold tabular-nums">
                           {!isPending ? (
                             item.bill_rate.toFixed(2)
                           ) : (
@@ -815,33 +974,41 @@ export function InventoryHub() {
                           )}
                         </td>
 
-                        {/* Rate/kg (Sauda Deal Rate) */}
-                        <td className="py-2 px-2 text-right font-mono font-semibold text-zinc-800">
-                          {item.actual_rate > 0 ? item.actual_rate.toFixed(2) : '—'}
-                        </td>
+                        {/* Agreed Rate (₹/kg) - Admin only */}
+                        {isAdmin && (
+                          <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                            {item.actual_rate > 0 ? item.actual_rate.toFixed(2) : '—'}
+                          </td>
+                        )}
 
-                        {/* Difference (₹/kg) */}
-                        <td className="py-2 px-2 text-right font-mono font-bold">
-                          {!isPending ? (
-                            <span className={rateDiff > 0 ? 'text-amber-700' : 'text-zinc-600'}>
-                              {rateDiff > 0 ? `+${rateDiff.toFixed(2)}` : rateDiff.toFixed(2)}
-                            </span>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-
-                        {/* Amount (₹) */}
-                        <td className="py-2 px-2 text-right font-mono font-black">
-                          {!isPending ? (
-                            amountPayable < 0 ? (
-                              <span className="text-red-700" title="Invoice rate is above the agreed rate">
-                                Supplier owes you {Math.abs(amountPayable).toLocaleString('en-IN')}
+                        {/* Difference (₹/kg) - Admin only */}
+                        {isAdmin && (
+                          <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
+                            {!isPending ? (
+                              <span className={rateDiff > 0 ? 'text-amber-700' : 'text-slate-600'}>
+                                {rateDiff > 0 ? `+${rateDiff.toFixed(2)}` : rateDiff.toFixed(2)}
                               </span>
                             ) : (
-                              <span className={amountPayable > 0 ? 'text-blue-900' : 'text-zinc-700'}>
-                                {amountPayable.toLocaleString('en-IN')}
-                              </span>
+                              '—'
+                            )}
+                          </td>
+                        )}
+
+                        {/* Amount (₹) */}
+                        <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
+                          {!isPending ? (
+                            isAdmin ? (
+                              amountPayable < 0 ? (
+                                <span className="text-red-700" title="Invoice rate is above the agreed rate">
+                                  Supplier owes you {Math.abs(amountPayable).toLocaleString('en-IN')}
+                                </span>
+                              ) : (
+                                <span className={amountPayable > 0 ? 'text-primary-800' : 'text-slate-700'}>
+                                  {amountPayable.toLocaleString('en-IN')}
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-slate-900">{invoiceAmount.toLocaleString('en-IN')}</span>
                             )
                           ) : (
                             '—'
@@ -849,7 +1016,7 @@ export function InventoryHub() {
                         </td>
 
                         {/* Payment Status Badge */}
-                        <td className="py-2 px-2 text-center">
+                        <td className="py-2 px-2.5 text-center">
                           {isPending ? (
                             <StatusDot tone="amber" word="Pending" />
                           ) : item.payment_status === 'partial' ? (
@@ -862,12 +1029,12 @@ export function InventoryHub() {
                         </td>
 
                         {/* Action: Edit Rates / Settle — hidden for Auditor and below */}
-                        <td className="py-2 px-2 text-center">
+                        <td className="py-2 px-2.5 text-center">
                           {canDeleteBills && (
                             <button
                               type="button"
                               onClick={() => handleOpenSettle(item)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-50 hover:bg-primary-100 border border-primary-200 text-primary-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Mark settled</span>
@@ -906,6 +1073,7 @@ export function InventoryHub() {
           open={settleModalOpen}
           onClose={() => setSettleModalOpen(false)}
           item={selectedSettlementItem}
+          isAdmin={isAdmin}
           onSuccess={() => loadSettlements()}
         />
       )}

@@ -1,4 +1,5 @@
 import { X, Printer } from 'lucide-react'
+import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet } from '@components/print/SlipSheet'
 
 export interface DispatchGatePassItem {
@@ -61,7 +62,7 @@ export function DispatchGatePassModal({ open, onClose, item }: DispatchGatePassM
             id="printable-dispatch-slip"
             title="Dispatch slip"
             number={item.bill_no}
-            stamp={item.dispatch_date}
+            stamp={formatISTDate(item.dispatch_date)}
             rows={[
               { label: 'Lorry no.', value: item.lorry_no, mono: true },
               { label: 'Buyer', value: item.party_name },

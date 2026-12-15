@@ -35,6 +35,8 @@ export interface QuickSettleModalProps {
   onClose: () => void
   item: BillSettlementItem
   onSuccess: () => void
+  /** Agreed rate and variance math are strictly Admin-only. */
+  isAdmin?: boolean
 }
 
 export function QuickSettleModal({
@@ -42,6 +44,7 @@ export function QuickSettleModal({
   onClose,
   item,
   onSuccess,
+  isAdmin = false,
 }: QuickSettleModalProps) {
   const quantityMt = Number(item.quantity_mt || 0)
   const quantityKg = Number(item.quantity_kg || Math.round(quantityMt * 1000))
@@ -102,22 +105,23 @@ export function QuickSettleModal({
       return
     }
 
-    if (saudaRate === '' || saudaRateNum <= 0) {
+    if (isAdmin && (saudaRate === '' || saudaRateNum <= 0)) {
       toast.error('Agreed rate (₹/kg) is required')
       return
     }
 
     setIsSaving(true)
     try {
-      const finalDiff = Math.round((saudaRateNum - billRateNum) * 100) / 100
+      const effectiveSauda = isAdmin ? saudaRateNum : billRateNum
+      const finalDiff = Math.round((effectiveSauda - billRateNum) * 100) / 100
       const finalAmount = Math.round(finalDiff * quantityKg)
       const paidNum = typeof amountPaid === 'number' ? amountPaid : 0
 
       // Auto-determine status if paid amount equals total
       let finalStatus = paymentStatus
-      if (paidNum >= finalAmount && finalAmount > 0) {
+      if (isAdmin && paidNum >= finalAmount && finalAmount > 0) {
         finalStatus = 'paid'
-      } else if (paidNum > 0 && paidNum < finalAmount) {
+      } else if (isAdmin && paidNum > 0 && paidNum < finalAmount) {
         finalStatus = 'partial'
       }
 
@@ -125,7 +129,7 @@ export function QuickSettleModal({
         .from('bill_settlements')
         .update({
           bill_rate: billRateNum,
-          actual_rate: saudaRateNum,
+          actual_rate: effectiveSauda,
           // rate_diff and rtgs_amount are worked out by the database from the two rates and the
           // weight; sending them is rejected.
           amount_paid: paidNum,
@@ -227,8 +231,8 @@ export function QuickSettleModal({
 
         {/* Editable Form */}
         <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
-          {/* Rates Inputs (Invoice rate vs Agreed rate) */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Rates Inputs (Invoice rate; Agreed rate is strictly Admin-only) */}
+          <div className={isAdmin ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
             <div className="space-y-1">
               <label htmlFor="modal-bill-rate" className="font-bold text-zinc-700 block">
                 Invoice rate (₹/kg) <span className="text-rose-500">*</span>
@@ -245,55 +249,59 @@ export function QuickSettleModal({
                   onChange={(e) =>
                     setBillRate(e.target.value === '' ? '' : Number(e.target.value))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm shadow-2xs focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm tabular-nums shadow-2xs focus:ring-2 focus:ring-primary/30 focus:border-primary"
                 />
               </div>
               <span className="text-[10px] text-zinc-400">Rate printed on invoice</span>
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="modal-sauda-rate" className="font-bold text-zinc-700 block">
-                Agreed rate (₹/kg) <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="modal-sauda-rate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  placeholder="e.g. 35.00"
-                  value={saudaRate}
-                  onChange={(e) =>
-                    setSaudaRate(e.target.value === '' ? '' : Number(e.target.value))
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm shadow-2xs focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-                />
+            {isAdmin && (
+              <div className="space-y-1">
+                <label htmlFor="modal-sauda-rate" className="font-bold text-zinc-700 block">
+                  Agreed rate (₹/kg) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    id="modal-sauda-rate"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    placeholder="e.g. 35.00"
+                    value={saudaRate}
+                    onChange={(e) =>
+                      setSaudaRate(e.target.value === '' ? '' : Number(e.target.value))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm tabular-nums shadow-2xs focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                </div>
+                <span className="text-[10px] text-zinc-400">Agreed procurement deal rate</span>
               </div>
-              <span className="text-[10px] text-zinc-400">Agreed procurement deal rate</span>
-            </div>
+            )}
           </div>
 
-          {/* Live Calculated Variance Banner */}
-          <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200/80 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-blue-900 tracking-wider block">
-                Rate Difference
-              </span>
-              <span className="font-mono text-xs font-bold text-blue-700">
-                ₹{rateDiff.toFixed(2)} / kg
-              </span>
-            </div>
+          {/* Live Calculated Variance Banner (Admin-only) */}
+          {isAdmin && (
+            <div className="p-3.5 rounded-xl bg-primary-50/70 border border-primary-200 flex items-center justify-between tabular-nums">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-primary-900 tracking-wider block">
+                  Rate Difference
+                </span>
+                <span className="font-mono text-xs font-bold text-primary-700">
+                  ₹{rateDiff.toFixed(2)} / kg
+                </span>
+              </div>
 
-            <div className="text-right">
-              <span className="text-[10px] uppercase font-bold text-blue-900 tracking-wider block">
-                Total Payable Under-Billing
-              </span>
-              <span className="font-mono text-base font-black text-blue-950">
-                ₹{calculatedTotalAmount.toLocaleString('en-IN')}
-              </span>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-primary-900 tracking-wider block">
+                  Total Payable Under-Billing
+                </span>
+                <span className="font-mono text-base font-black text-primary-950">
+                  ₹{calculatedTotalAmount.toLocaleString('en-IN')}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Settlement Details */}
           <div className="grid grid-cols-2 gap-3 pt-1">
