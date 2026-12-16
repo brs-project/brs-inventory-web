@@ -129,7 +129,8 @@ export function QuickSettleModal({
         .from('bill_settlements')
         .update({
           bill_rate: billRateNum,
-          actual_rate: effectiveSauda,
+          // Only Admin states an agreed rate. For everyone else the database keeps the linked contract rate.
+          ...(isAdmin ? { actual_rate: effectiveSauda } : {}),
           // rate_diff and rtgs_amount are worked out by the database from the two rates and the
           // weight; sending them is rejected.
           amount_paid: paidNum,
