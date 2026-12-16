@@ -12,7 +12,9 @@ Checks at the last commit (`d273668`): `npm test` 114 passed (7 files), `npx tsc
 | `20261219…` variance view, Admin-only report functions, `settle_bill`, lock-down | Applied, no errors | your message |
 | `20261220…` stock position, opening balances, adjustment trigger | Applied, no errors | your message |
 | `20261221…` over-dispatch guard, corrected stock formula | Applied, no errors | your message |
-| Post-run checks (Admin vs manager, stock unchanged) | **In progress on your side, not seen by me** | your message |
+| `20261222…` column lock on `bill_settlements` rate columns, Admin read function, Admin-only report functions, report views closed | Applied, "Success. No rows returned" | your message |
+| Stock after the SQL | Matches the baseline on all 10 grades | your output |
+| Post-run role checks (Admin vs manager) | **Not yet seen by me** | pending |
 | Code on this branch | Committed, **not deployed, not pushed** | git |
 
 I ran no database query at any point. Every database fact below comes from output you pasted.
@@ -48,7 +50,8 @@ Golden cases untouched and passing: −₹8,000 Over-billed; +₹2,000 Under-bil
 
 ## Known gaps and untested
 
-- **Direct `bill_settlements` reads:** a money role can still read `actual_rate` through the table. Decided to lock in a follow-up step. Phase 2 is not fully sealed until then.
+- **Direct `bill_settlements` reads:** closed by `20261222…` (reported applied). The three report views (`view_rate_difference_details`, `view_party_payable_summary`, `view_item_wise_sauda_summary`) were readable by every signed-in user and are now Admin-only functions. Not yet verified with a manager login.
+- **Writes to `actual_rate`:** a manager can still write the column through the API (it does not disclose it, but can overwrite a linked rate). Needs the policy text for `bill_settlements`.
 - **Melting Scrap:** 70 MT dispatched, none received. Stored 0 (live triggers floor at 0), formula −70 MT. Left visible as a gap. Needs your data decision.
 - **8,500 kg godown chit:** a chit writer I have not seen added stock once. Not in the formula.
 - **Unfinished UI:** Reverse button for adjustments; separate "Entries needing a check" list (the existing Flagged filter covers it); the contract-link toast appears on the billing form only, not on the Inward flow.
