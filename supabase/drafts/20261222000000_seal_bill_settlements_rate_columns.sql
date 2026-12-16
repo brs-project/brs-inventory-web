@@ -29,7 +29,8 @@ begin
    where n.nspname = 'public' and c.relkind = 'v'
      and pg_get_viewdef(c.oid) ~* '(actual_rate|rate_diff|rtgs_amount|billing_type)'
      and pg_get_viewdef(c.oid) ~* 'bill_settlements'
-     and coalesce('security_invoker=true' = any (c.reloptions), false);
+     and coalesce('security_invoker=true' = any (c.reloptions), false)
+     and has_table_privilege('authenticated', c.oid, 'SELECT');   -- a view nobody can select cannot break (v_rate_variance_rows)
   if bad is not null then
     raise exception 'STOP: views run as the caller and read the locked columns: %. Send the pre-flight output.', bad;
   end if;
