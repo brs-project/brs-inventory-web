@@ -40,12 +40,21 @@ create policy stock_opening_balances_insert on public.stock_opening_balances
 revoke all on public.stock_opening_balances from anon, authenticated;
 grant select, insert on public.stock_opening_balances to authenticated;   -- no update/delete: correct by a reversing stock adjustment
 
--- 2. Opening figures: YOU confirm these. Not run. ----------------------------------------------------------------
--- insert into public.stock_opening_balances (grade_id, opening_mt, note)
--- select g.id, v.mt, 'Opening stock confirmed by Admin'
---   from (values ('HMS 1&2', 36.420), ('MS Scrap (Light)', 15.000)) v(name, mt)
---   join public.quality_grades g on g.name = v.name;
--- Melting Scrap, and the grades with no stored figure: decide separately. Nothing is guessed.
+-- 2. Opening figures CONFIRMED by Admin (HMS 1&2 and MS Scrap (Light) only) ---------------------------------------
+-- Equal to the stored stock today, so applying this changes no stock figure. It only makes the formula agree with it.
+-- Fails the whole transaction if either grade name does not match exactly one grade.
+do $$
+declare n int;
+begin
+  insert into public.stock_opening_balances (grade_id, opening_mt, note)
+  select g.id, v.mt, 'Opening stock confirmed by Admin'
+    from (values ('HMS 1&2', 36.420::numeric), ('MS Scrap (Light)', 15.000::numeric)) v(name, mt)
+    join public.quality_grades g on g.name = v.name
+  on conflict (grade_id) do nothing;
+  select count(*) into n from public.stock_opening_balances;
+  if n <> 2 then raise exception 'Expected 2 opening balances, found %. Check the grade names.', n; end if;
+end $$;
+-- Melting Scrap, the empty grades and the 8,500 kg chit are NOT touched: still waiting for your decision.
 
 -- 3. Applying an adjustment to the stored figure -------------------------------------------------------------------
 create or replace function public.stock_adjustments_apply()
