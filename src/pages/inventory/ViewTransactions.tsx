@@ -6,6 +6,7 @@ import { Plus, Download } from 'lucide-react'
 import { TransactionFilters } from '@components/inventory/TransactionFilters'
 import { TransactionTable } from '@components/inventory/TransactionTable'
 import { TransactionDetailModal } from '@components/inventory/TransactionDetailModal'
+import { StockAdjustDialog } from '@components/inventory/StockAdjustDialog'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useInventory, type TransactionFilters as FilterType } from '@hooks/useInventory'
 import { useTransporters } from '@hooks/useMasterData'
@@ -23,6 +24,7 @@ import type { InventoryTransaction } from '@types'
 
 export function ViewTransactions() {
   const { user } = useAuth()
+  const [adjustTxn, setAdjustTxn] = useState<InventoryTransaction | null>(null)
   const {
     transactions,
     isLoading,
@@ -177,6 +179,7 @@ export function ViewTransactions() {
         totalFilteredCount={transactions.length}
         onViewDetail={handleOpenDetail}
         onDeleteTxn={handleOpenDelete}
+        onAdjustStock={user?.role === 'admin' ? setAdjustTxn : undefined}
         onResetFilters={() => setFilters({})}
       />
 
@@ -189,6 +192,17 @@ export function ViewTransactions() {
         transaction={selectedTxn}
         onDelete={handleOpenDelete}
       />
+
+      {adjustTxn && (
+        <StockAdjustDialog
+          open
+          onClose={() => setAdjustTxn(null)}
+          inwardId={adjustTxn.id}
+          gradeId={adjustTxn.quality_id}
+          gradeName={adjustTxn.qualities?.quality_name || 'this grade'}
+          partyId={adjustTxn.party_id}
+        />
+      )}
 
       {/* Delete Confirmation Dialog */}
       <DeleteConfirmDialog

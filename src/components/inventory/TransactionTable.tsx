@@ -39,6 +39,8 @@ export interface TransactionTableProps {
   totalFilteredCount?: number
   onViewDetail: (txn: InventoryTransaction) => void
   onDeleteTxn: (txn: InventoryTransaction) => void
+  /** Admin only: opens the stock adjustment dialog for this inward row. */
+  onAdjustStock?: (txn: InventoryTransaction) => void
   onResetFilters?: () => void
 }
 
@@ -48,6 +50,7 @@ export function TransactionTable({
   totalFilteredCount,
   onViewDetail,
   onDeleteTxn,
+  onAdjustStock,
   onResetFilters,
 }: TransactionTableProps) {
   const { user } = useAuth()
@@ -404,6 +407,17 @@ export function TransactionTable({
                 <Eye className="w-3.5 h-3.5" />
               </button>
 
+              {onAdjustStock && user?.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => onAdjustStock(txn)}
+                  title="Add material / adjust stock"
+                  className="h-7 rounded-md px-1.5 text-xs font-medium text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 transition-colors duration-100 cursor-pointer"
+                >
+                  Adjust
+                </button>
+              )}
+
               {canEdit && (
               <Link
                 to={`/inventory/edit/${txn.id}`}
@@ -430,7 +444,7 @@ export function TransactionTable({
         size: 100,
       },
     ],
-    [canDelete, canEdit, onViewDetail, onDeleteTxn, dupIds]
+    [canDelete, canEdit, onViewDetail, onDeleteTxn, onAdjustStock, user?.role, dupIds]
   )
 
   const table = useReactTable({
