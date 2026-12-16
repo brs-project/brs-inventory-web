@@ -76,8 +76,11 @@ export async function fetchPartyRateUsage(id: string): Promise<PartyRateUsage> {
  * Rate that applies to a firm on a date, or null if no slab covers it.
  * Callers must not call this for operators; the database also returns nothing for them.
  */
-export async function getPartyRate(partyId: string, txnDate: string): Promise<PartyRateLookup | null> {
-  const { data, error } = await supabase.rpc('get_party_rate', { p_party_id: partyId, p_txn_date: txnDate })
+export async function getPartyRate(partyId: string, txnDate: string, gradeId?: string | null): Promise<PartyRateLookup | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('get_party_rate', {
+    p_party_id: partyId, p_txn_date: txnDate, p_grade_id: gradeId || null,
+  })
   if (error) {
     console.warn('[partyRatesService.getPartyRate]', error.message)
     return null

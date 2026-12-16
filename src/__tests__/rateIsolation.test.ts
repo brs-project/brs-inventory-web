@@ -6,10 +6,12 @@
  * 2. Admin-only route configs — the five protected paths must block non-admin
  * 3. Sidebar nav item access flags — Party Rates, Reports, Rate Variance are adminOnly
  * 4. Export column isolation — non-admin exports must never carry rate fields
- * 5. BillEntryForm submit logic — non-admin submits actual_rate = bill_rate
+ * 5. BillEntryForm submit logic — non-admin sends no actual_rate; billingService reads and writes are rate-free
  */
 
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   prepareBillExportRows,
   getBillExcelConfig,
@@ -324,32 +326,44 @@ interface FormValues {
   actual_rate: number
 }
 
-/** Mirrors the onSubmit transformation in BillEntryForm.tsx */
+/** Mirrors the onSubmit transformation in BillEntryForm.tsx: only Admin sends an agreed rate. */
 function buildSubmitPayload(values: FormValues, isAdmin: boolean) {
-  if (!isAdmin) {
-    return { ...values, actual_rate: values.bill_rate }
-  }
-  return { ...values }
+  return { ...values, actual_rate: isAdmin ? values.actual_rate : undefined }
 }
 
 describe('BillEntryForm submit — rate isolation', () => {
-  it('non-admin submit sets actual_rate to bill_rate (zero diff)', () => {
+  it('non-admin submit sends no actual_rate at all (the database links the contract rate)', () => {
     const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
-    expect(payload.actual_rate).toBe(payload.bill_rate)
-    expect(payload.actual_rate).toBe(38)
+    expect(payload.actual_rate).toBeUndefined()
+    expect(payload.bill_rate).toBe(38)
   })
 
   it('admin submit preserves the actual_rate value as entered', () => {
     const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, true)
     expect(payload.actual_rate).toBe(42)
   })
-
-  it('non-admin submit always produces rate_diff = 0 (actual = bill)', () => {
-    const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
-    expect(payload.actual_rate - payload.bill_rate).toBe(0)
-  })
 })
 
+describe('billingService — rate-free reads and writes for non-admin', () => {
+  const src = readFileSync(resolve(__dirname, '../services/billingService.ts'), 'utf8')
+
+  it('the non-admin column list never names a rate or amount derived from the agreed rate', () => {
+    const list = /const RATE_FREE_COLUMNS =\s*'([^']+)'/.exec(src)?.[1] ?? ''
+    expect(list.length).toBeGreaterThan(0)
+    for (const bad of ['actual_rate', 'rate_diff', 'rtgs_amount', 'billing_type', 'contract', 'rate_source']) {
+      expect(list).not.toContain(bad)
+    }
+    expect(list).toContain('bill_rate')
+  })
+
+  it('no write path asks for every column with select(*) outside the Admin helper', () => {
+    expect(src.match(/\.select\('\*/g) ?? []).toHaveLength(0)
+  })
+
+  it('billing roles settle through the settle_bill RPC, never by reading actual_rate', () => {
+    expect(src).toContain("callRpc('settle_bill'")
+  })
+})
 
 // ---------------------------------------------------------------------------
 // 6. Party auto-fill: physical fields only, never overwrites typing

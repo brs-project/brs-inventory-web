@@ -1,4 +1,4 @@
-export type VarianceType = 'OVER' | 'UNDER' | 'MATCHED'
+export type VarianceType = 'OVER' | 'UNDER' | 'MATCHED' | 'UNBILLED' | 'UNRATED'
 export type ContractFlag = 'MATCH' | 'MISMATCH' | 'NO_CONTRACT'
 export type BillTypeFilter = 'all' | 'NC' | 'C'
 export type SettlementFilter = 'all' | 'Pending' | 'Settled'
@@ -33,12 +33,24 @@ export interface RateVarianceRow {
   qty_kg: number
   qty_mt: number
   rate_unit: string
-  actual_rate: number
+  /** Null while no agreed rate is known (UNRATED). */
+  actual_rate: number | null
   bill_rate: number
-  rate_diff: number
-  variance_amount: number
+  /** Null for valued-not-billed and unrated bills: they carry no Over/Under figure. */
+  rate_diff: number | null
+  variance_amount: number | null
   variance_type: VarianceType
   contract_status: ContractFlag
+  /** NC bill with no bill rate: valued, not billed (D1). */
+  valued_not_billed: boolean
+  unbilled_value: number | null
+}
+
+/** The separate "Valued, not billed" bucket (Admin only). */
+export interface UnbilledSummary {
+  row_count: number
+  total_qty_mt: number
+  unbilled_value: number
 }
 
 export interface RateVarianceSummary {

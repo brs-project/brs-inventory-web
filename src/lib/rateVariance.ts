@@ -17,6 +17,8 @@ export const VARIANCE_LABEL: Record<VarianceType, string> = {
   OVER: 'Over-billed',
   UNDER: 'Under-billed',
   MATCHED: 'Matched',
+  UNBILLED: 'Valued, not billed',
+  UNRATED: 'No agreed rate',
 }
 
 export const CONTRACT_LABEL: Record<ContractFlag, string> = {
@@ -149,13 +151,13 @@ export function buildVarianceCsv(args: {
   let mt = 0
   let kg = 0
   for (const r of rows) {
-    total += r.variance_amount
+    total += r.variance_amount ?? 0
     mt += r.qty_mt
     kg += r.qty_kg
     lines.push(
       [
         fmtDate(r.txn_date), r.lorry_no, r.party_code, r.party_name, r.party_city, r.grade_name, r.bill_type,
-        r.qty_mt, r.qty_kg, r.actual_rate, r.bill_rate, r.rate_diff, r.variance_amount,
+        r.qty_mt, r.qty_kg, r.actual_rate ?? '', r.bill_rate, r.rate_diff ?? '', r.variance_amount ?? '',
         VARIANCE_LABEL[r.variance_type], CONTRACT_LABEL[r.contract_status],
       ].map(csvCell).join(',')
     )
@@ -170,5 +172,5 @@ export function buildVarianceCsv(args: {
 
 /** Sum of rounded row values, to 2 decimals: what a footer shows. */
 export function sumRows(rows: Pick<RateVarianceRow, 'variance_amount'>[]): number {
-  return Math.round(rows.reduce((t, r) => t + r.variance_amount, 0) * 100) / 100
+  return Math.round(rows.reduce((t, r) => t + (r.variance_amount ?? 0), 0) * 100) / 100
 }

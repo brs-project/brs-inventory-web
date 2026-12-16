@@ -163,7 +163,8 @@ export function InwardWeighbridgeWorkflow() {
   // Contract rate for this firm on this date. Strictly Admin-only: never queried or auto-filled for non-Admin roles.
   const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
     showAgreedRate ? formData.partyId || undefined : undefined,
-    formData.transactionDate
+    formData.transactionDate,
+    formData.qualityGradeId || null
   )
   const rateUnit = useRateUnit()
   const autoRate = useRef<number | ''>('')

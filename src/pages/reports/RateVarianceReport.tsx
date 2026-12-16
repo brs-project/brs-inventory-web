@@ -32,15 +32,17 @@ const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFr
 const qtyFmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
 
 /** "−₹8,000.00": negatives carry a real minus sign, positives a plus. */
-const money = (n: number): string => `${n < 0 ? '−' : n > 0 ? '+' : ''}₹${inr.format(Math.abs(n))}`
-const rate = (n: number): string => `${n < 0 ? '−' : ''}${inr.format(Math.abs(n))}`
-const amountTone = (n: number): string => (n < 0 ? 'text-red-700' : n > 0 ? 'text-blue-700' : 'text-slate-700')
+const money = (n: number | null): string => n == null ? '—' : `${n < 0 ? '−' : n > 0 ? '+' : ''}₹${inr.format(Math.abs(n))}`
+const rate = (n: number | null): string => n == null ? '—' : `${n < 0 ? '−' : ''}${inr.format(Math.abs(n))}`
+const amountTone = (n: number | null): string => (n == null ? 'text-slate-400' : n < 0 ? 'text-red-700' : n > 0 ? 'text-blue-700' : 'text-slate-700')
 
 const chip = 'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium'
 const VARIANCE_STYLE: Record<VarianceType, string> = {
   OVER: 'border-red-200 bg-red-50 text-red-700',
   UNDER: 'border-blue-200 bg-blue-50 text-blue-700',
   MATCHED: 'border-slate-200 bg-slate-50 text-slate-600',
+  UNBILLED: 'border-amber-200 bg-amber-50 text-amber-800',
+  UNRATED: 'border-slate-300 bg-white text-slate-500',
 }
 const CONTRACT_STYLE: Record<ContractFlag, string> = {
   MATCH: 'border-emerald-200 bg-emerald-50 text-emerald-700',
@@ -218,6 +220,13 @@ export function RateVarianceReport() {
       ) : (
         <>
           <KpiStrip summary={summary} loading={v.summary.isLoading} flagged={flagged} onFlagged={() => v.setFilters({ flaggedOnly: true })} />
+          {v.unbilled.data && v.unbilled.data.row_count > 0 && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Valued, not billed: {v.unbilled.data.row_count} without-bill {v.unbilled.data.row_count === 1 ? 'entry' : 'entries'},{' '}
+              {qtyFmt.format(v.unbilled.data.total_qty_mt)} MT, worth ₹{inr.format(v.unbilled.data.unbilled_value)} at the agreed rate.
+              These are left out of the Over-billed and Under-billed totals above.
+            </p>
+          )}
 
           <div role="tablist" aria-label="Report view" className="no-print inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-sm">
             {(['ledger', 'party'] as const).map((t) => (

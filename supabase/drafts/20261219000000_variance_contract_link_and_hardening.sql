@@ -1,9 +1,9 @@
 -- DRAFT FOR REVIEW. NOT APPLIED. One transaction: any error changes nothing.
 -- Follows 20261218000000_contract_autolink_stock_adjustments.sql (assumed already applied; verified by the schema dump).
 --
--- GATED ON the function and trigger listing from the SQL Editor (queries 1-3 of the last request). If a
--- live function has a different signature from the one dropped below, STOP and send the listing: an extra
--- overload would make the app's RPC calls ambiguous.
+-- RECONCILED against the live listing (Dec 2026): get_party_rate has 2 overloads, each variance function has a legacy
+-- date-range overload; all are dropped below by exact signature. bill_settlements_rate_guard() exists but has no
+-- trigger and is left alone on purpose: attaching it would fail operator inserts, whose RLS needs actual_rate = 0.
 --
 -- Parts
 --   H1  party_rate_contracts: Admin only to read AND write (old is_money_role read policy and the
@@ -14,6 +14,7 @@
 --       match for legacy rows, and splits out NC bills with no bill_rate as "Valued, not billed" (D1, D5).
 --   F1  The three report functions + filter become Admin-only SECURITY DEFINER (empty result for everyone else),
 --       and the view is no longer selectable by users, so rates cannot be read from it directly.
+--   H3  get_party_rate and expire_party_rate_contract become Admin-only; H4 legacy overloads dropped; S1 settle_bill().
 --   F2  get_rate_variance_unbilled(): the separate "Valued, not billed" bucket for Admin.
 --
 -- Totals that must NOT change: every row that has a bill_rate keeps exactly the same rate_diff / variance_amount.
@@ -37,6 +38,84 @@ create policy party_rate_contracts_insert on public.party_rate_contracts
 create policy party_rate_contracts_update on public.party_rate_contracts
   for update to authenticated using (public.app_role() = 'admin') with check (public.app_role() = 'admin');
 -- party_rate_contracts_select (admin only) stays.
+
+-- H3: Admin-only rate lookup and expiry (reconciled with the live listing) ----------------------------------------
+-- Live state: get_party_rate has two overloads. (uuid,date) lets every money role read the rates; (uuid,uuid,date) uses
+-- old column names and cannot run. Both go; one grade-aware Admin-only function replaces them. The grade is optional,
+-- so the two-argument call the app already makes keeps working.
+drop function if exists public.get_party_rate(uuid, date);
+drop function if exists public.get_party_rate(uuid, uuid, date);
+create or replace function public.get_party_rate(p_party_id uuid, p_txn_date date, p_grade_id uuid default null)
+returns table (contract_id uuid, actual_rate numeric, over_billing_rate numeric)
+language sql stable security definer set search_path = public, extensions as $$
+  select c.id, c.actual_rate, c.over_billing_rate
+    from public.party_rate_contracts c
+   where public.app_role() = 'admin'
+     and c.party_id = p_party_id and c.is_active
+     and p_txn_date between c.start_date and c.end_date
+     and (c.grade_id is null or p_grade_id is null or c.grade_id = p_grade_id)
+   order by (c.grade_id is not null and c.grade_id = p_grade_id) desc, c.start_date desc
+   limit 1;
+$$;
+revoke all on function public.get_party_rate(uuid, date, uuid) from public, anon;
+grant execute on function public.get_party_rate(uuid, date, uuid) to authenticated, service_role;
+
+create or replace function public.expire_party_rate_contract(p_id uuid)
+returns setof public.party_rate_contracts
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  c public.party_rate_contracts;
+  today date := public.ist_today();
+begin
+  if public.app_role() is distinct from 'admin' then
+    raise exception 'RATE_FORBIDDEN: Only an admin can expire a slab.' using errcode = '42501';
+  end if;
+  select * into c from public.party_rate_contracts where id = p_id for update;
+  if not found then raise exception 'RATE_NOT_FOUND: Slab not found.' using errcode = 'P0002'; end if;
+  if not c.is_active or c.end_date < today or (c.start_date <= today and c.end_date = today) then
+    raise exception 'RATE_EXPIRED: This slab has already ended, ends today, or is switched off.' using errcode = 'P0001';
+  end if;
+  if c.start_date > today then
+    perform set_config('app.audit_action', 'DEACTIVATE', true);
+    return query update public.party_rate_contracts set is_active = false where id = p_id returning *;
+  else
+    perform set_config('app.audit_action', 'EXPIRE', true);
+    return query update public.party_rate_contracts set end_date = today where id = p_id returning *;
+  end if;
+end;
+$$;
+revoke all on function public.expire_party_rate_contract(uuid) from public, anon;
+grant execute on function public.expire_party_rate_contract(uuid) to authenticated, service_role;
+
+-- H4: old date-range variance overloads. They join columns that no longer exist (quality_id, effective_from), so
+-- they cannot work; the app calls only the jsonb versions. Dropping them removes any chance of an ambiguous call.
+drop function if exists public.get_rate_variance_by_party(date, date, uuid);
+drop function if exists public.get_rate_variance_report(date, date, uuid, uuid);
+drop function if exists public.get_rate_variance_summary(date, date, uuid, uuid);
+
+-- S1: settle a bill without exposing the agreed rate -------------------------------------------------------------
+-- Billing roles mark a bill paid through this function. The amount paid is worked out here, where actual_rate is
+-- visible, and only a yes/no comes back. Same maths as the app's Admin path: MT x 1,000 x |agreed - bill|.
+-- If no agreed rate is linked yet the difference is 0 (nothing to recover or pay), never a guess.
+create or replace function public.settle_bill(p_id uuid, p_utr text default null)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.app_role() not in ('admin', 'manager', 'accountant') then
+    raise exception 'FORBIDDEN: You cannot settle bills.' using errcode = '42501';
+  end if;
+  update public.bill_settlements b
+     set payment_status = 'paid',
+         bank_utr = coalesce(nullif(p_utr, ''), b.bank_utr),
+         amount_paid = abs(round(b.quantity_mt * 1000 * (coalesce(b.actual_rate, b.bill_rate) - b.bill_rate), 2)),
+         settled_at = now()
+   where b.id = p_id;
+  if not found then raise exception 'NOT_FOUND: Bill not found.' using errcode = 'P0002'; end if;
+  return p_id;
+end;
+$$;
+revoke all on function public.settle_bill(uuid, text) from public, anon;
+grant execute on function public.settle_bill(uuid, text) to authenticated;
 
 -- N1 ----------------------------------------------------------------------------------------------------------
 -- rate_diff, rtgs_amount and billing_type are generated from actual_rate; they become NULL / their ELSE branch
@@ -241,6 +320,8 @@ notify pgrst, 'reload schema';
 -- ROLLBACK
 --   The previous functions' bodies are in your live database: save them before running (query 2 of the listing).
 --   begin;
+--   drop function if exists public.settle_bill(uuid, text);
+--   -- restore get_party_rate(uuid,date) and expire_party_rate_contract from supabase/migrations/20261213000000_party_rate_contracts.sql
 --   drop function if exists public.get_rate_variance_unbilled(jsonb);
 --   drop function if exists public.get_rate_variance_by_party(jsonb), public.get_rate_variance_summary(jsonb),
 --                           public.get_rate_variance_report(jsonb, int, int, text, text), public.rate_variance_filtered(jsonb);
