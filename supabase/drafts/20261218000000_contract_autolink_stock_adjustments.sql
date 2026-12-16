@@ -25,20 +25,12 @@ begin
 end $$;
 
 -- 0. audit_logs ---------------------------------------------------------------------------------------
-do $$
-declare def text; vals text[];
-begin
-  select pg_get_constraintdef(oid) into def from pg_constraint
-   where conname = 'audit_logs_action_check' and conrelid = 'public.audit_logs'::regclass;
-  if def is not null then
-    select array_agg(distinct v) into vals from (
-      select m[1] as v from regexp_matches(def, '''([^'']+)''', 'g') as m
-      union select unnest(array['AUTO_LINK', 'OVERRIDE', 'ADJUST'])
-    ) s;
-    execute 'alter table public.audit_logs drop constraint audit_logs_action_check';
-    execute format('alter table public.audit_logs add constraint audit_logs_action_check check (action = any (%L::text[]))', vals);
-  end if;
-end $$;
+-- The live constraint stores its list as one text-array literal, so it is not parsed here. The list below is
+-- the live list (CREATE, DEACTIVATE, DELETE, EXPIRE, INSERT, OVERRIDE, UPDATE, VOID) plus AUTO_LINK and ADJUST.
+-- Existing rows only use CREATE, UPDATE, DEACTIVATE and EXPIRE, so every row still passes.
+alter table public.audit_logs drop constraint if exists audit_logs_action_check;
+alter table public.audit_logs add constraint audit_logs_action_check
+  check (action in ('CREATE', 'DEACTIVATE', 'DELETE', 'EXPIRE', 'INSERT', 'OVERRIDE', 'UPDATE', 'VOID', 'AUTO_LINK', 'ADJUST'));
 
 -- Replaces ONLY audit_logs_read. If Q-policies shows other SELECT policies on audit_logs, drop them too,
 -- because policies add up and an old open one would keep these rows readable.
