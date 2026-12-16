@@ -55,14 +55,27 @@ export interface ItemWiseSaudaSummaryRow {
 }
 
 /**
+ * The three report views carry agreed (sauda) rates, so they are read through Admin-only functions
+ * (20261222). Until that file is applied the function is missing and this reads the view instead.
+ */
+async function readReportView(fn: string, view: string, orderBy?: { column: string; ascending: boolean }) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any
+  const order = (q: any) => (orderBy ? q.order(orderBy.column, { ascending: orderBy.ascending }) : q)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let res: { data: any[] | null; error: { code?: string; message: string } | null } = await order(sb.rpc(fn).select('*'))
+  if (res.error && (res.error.code === 'PGRST202' || /could not find the function/i.test(res.error.message))) {
+    res = await order(sb.from(view).select('*'))
+  }
+  return res
+}
+
+/**
  * Fetches granular transaction-level rate difference details.
  * Directly queries view: public.view_rate_difference_details
  */
 export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetailRow[]> {
-  const { data, error } = await supabase
-    .from('view_rate_difference_details')
-    .select('*')
-    .order('bill_date', { ascending: false })
+  const { data, error } = await readReportView('get_rate_difference_details', 'view_rate_difference_details', { column: 'bill_date', ascending: false })
 
   if (error) {
     console.error('Error fetching view_rate_difference_details:', error)
@@ -107,10 +120,7 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
  * Directly queries view: public.view_party_payable_summary
  */
 export async function fetchPartyPayableSummary(): Promise<PartyPayableSummaryRow[]> {
-  const { data, error } = await supabase
-    .from('view_party_payable_summary')
-    .select('*')
-    .order('net_balance', { ascending: false })
+  const { data, error } = await readReportView('get_party_payable_summary', 'view_party_payable_summary', { column: 'net_balance', ascending: false })
 
   if (error) {
     console.error('Error fetching view_party_payable_summary:', error)
@@ -137,9 +147,7 @@ export async function fetchPartyPayableSummary(): Promise<PartyPayableSummaryRow
  * Directly queries analytical view: public.view_item_wise_sauda_summary
  */
 export async function fetchItemWiseSaudaSummary(): Promise<ItemWiseSaudaSummaryRow[]> {
-  const { data, error } = await supabase
-    .from('view_item_wise_sauda_summary')
-    .select('*')
+  const { data, error } = await readReportView('get_item_wise_sauda_summary', 'view_item_wise_sauda_summary')
 
   if (error) {
     console.error('Error fetching view_item_wise_sauda_summary:', error)

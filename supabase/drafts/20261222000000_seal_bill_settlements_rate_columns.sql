@@ -5,7 +5,7 @@
 -- and row-level security cannot hide a column). After this file nobody reads those four columns from the table:
 --   * Admin reads them through get_bill_settlements_admin() (new, Admin only, returns bill rows with every column).
 --   * Everyone else keeps get_bill_settlements_billing() and explicit column lists, which never name them.
---   * Report views and functions keep working only if they run with the owner's rights (checked below; this file STOPS if not).
+--   * The three report views become Admin-only functions and are closed to users (section 0); other views/functions are checked and this file STOPS if one would break.
 --
 -- What this does NOT change: who may INSERT or UPDATE rows. Writing actual_rate does not disclose it; it is covered by the
 -- app (non-admin never sends it) and the link trigger. Locking writes needs the live insert/update policy text first.
@@ -17,6 +17,45 @@
 -- (grant select (new_column) on public.bill_settlements to authenticated;).
 
 begin;
+
+-- 0. The three report views (confirmed by the pre-flight: each runs as the caller and every signed-in user can select it) -----
+-- They carry agreed rates (sauda_rate, weighted_avg_sauda_rate, payable, balance), so today any money role could read them
+-- directly. They become Admin-only functions, exactly like the variance report, and the views are closed to users.
+-- The functions run as the owner, so the column lock below does not affect them.
+create or replace function public.get_rate_difference_details()
+returns setof public.view_rate_difference_details
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.app_role() is distinct from 'admin' then return; end if;
+  return query select * from public.view_rate_difference_details;
+end;
+$$;
+create or replace function public.get_party_payable_summary()
+returns setof public.view_party_payable_summary
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.app_role() is distinct from 'admin' then return; end if;
+  return query select * from public.view_party_payable_summary;
+end;
+$$;
+create or replace function public.get_item_wise_sauda_summary()
+returns setof public.view_item_wise_sauda_summary
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.app_role() is distinct from 'admin' then return; end if;
+  return query select * from public.view_item_wise_sauda_summary;
+end;
+$$;
+do $$
+declare f text;
+begin
+  foreach f in array array['get_rate_difference_details()', 'get_party_payable_summary()', 'get_item_wise_sauda_summary()'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke all on public.view_rate_difference_details, public.view_party_payable_summary, public.view_item_wise_sauda_summary
+  from public, anon, authenticated;
 
 do $$
 declare bad text;
@@ -82,7 +121,9 @@ notify pgrst, 'reload schema';
 -- ROLLBACK
 --   begin;
 --   grant select on public.bill_settlements to authenticated;
---   drop function if exists public.get_bill_settlements_admin();
+--   drop function if exists public.get_bill_settlements_admin(), public.get_rate_difference_details(),
+--     public.get_party_payable_summary(), public.get_item_wise_sauda_summary();
+--   grant select on public.view_rate_difference_details, public.view_party_payable_summary, public.view_item_wise_sauda_summary to authenticated;
 --   commit;
 --
 -- ============================ PRE-FLIGHT (read-only, run first, paste the output) ============================
