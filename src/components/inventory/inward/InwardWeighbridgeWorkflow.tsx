@@ -9,6 +9,8 @@ import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
 import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
+import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
+import { computeAutofillPatch } from '@lib/partyAutofill'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -16,6 +18,15 @@ import type {
   KnownVehicle,
   SavedWeighbridgeRecord,
 } from './types'
+
+/** Starting values of the fields a party's last entry may pre-fill. */
+const AUTOFILL_DEFAULTS: Partial<InwardFormData> = {
+  qualityGradeId: '',
+  billType: 'C',
+  billTo: 'Godown',
+  targetYardLot: 'Main Yard',
+  transporterName: '',
+}
 
 export function InwardWeighbridgeWorkflow() {
   const queryClient = useQueryClient()
@@ -194,10 +205,35 @@ export function InwardWeighbridgeWorkflow() {
     [qualities, formData.qualityGradeId]
   )
 
+  // Fields the person has typed or picked: auto-fill never overwrites these.
+  const touchedRef = useRef<Set<keyof InwardFormData>>(new Set())
+  const autoRef = useRef<Partial<InwardFormData>>({})
+  const invalidateAutofill = useInvalidatePartyAutofill()
+
   const updateField = <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => {
     if (key === 'tareWeightMt') setTareFilledFromVisit(false)
+    touchedRef.current.add(key)
     setFormData((prev) => ({ ...prev, [key]: value }))
   }
+
+  // Pre-fill grade, godown, bill type and transporter from this supplier's last entry.
+  const suggestion = usePartyAutofill('inward', formData.partyId || undefined)
+  useEffect(() => {
+    if (!suggestion) return
+    const mapped: Partial<InwardFormData> = {}
+    if (suggestion.qualityGradeId) mapped.qualityGradeId = suggestion.qualityGradeId
+    if (suggestion.billType) mapped.billType = suggestion.billType
+    if (suggestion.billTo) mapped.billTo = suggestion.billTo
+    if (suggestion.targetYardLot) mapped.targetYardLot = suggestion.targetYardLot
+    const tName = suggestion.transporterId ? transporters.find((t) => t.id === suggestion.transporterId)?.name : undefined
+    if (tName) mapped.transporterName = tName
+    setFormData((prev) => {
+      const patch = computeAutofillPatch(prev, mapped, touchedRef.current, autoRef.current, AUTOFILL_DEFAULTS)
+      if (Object.keys(patch).length === 0) return prev
+      autoRef.current = { ...autoRef.current, ...patch }
+      return { ...prev, ...patch }
+    })
+  }, [suggestion, transporters])
 
   // A lorry seen before brings back its usual tare and transporter, unless already filled in.
   const matchedVehicle = useMemo(() => {
@@ -231,7 +267,13 @@ export function InwardWeighbridgeWorkflow() {
     return m ? `${m[1]}${parseInt(m[2], 10) + 1}` : generateNextSlipNumber()
   }
 
+  const resetAutofillState = () => {
+    touchedRef.current = new Set()
+    autoRef.current = {}
+  }
+
   const handleClear = () => {
+    resetAutofillState()
     setFormData(emptyForm(formData.slipNumber))
     setTareFilledFromVisit(false)
     setSubmitError(null)
@@ -315,6 +357,8 @@ export function InwardWeighbridgeWorkflow() {
       if (printAfter) setTimeout(() => window.print(), 200)
 
       // Ready for the next truck straight away
+      invalidateAutofill()
+      resetAutofillState()
       setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
       setTareFilledFromVisit(false)
       setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 50)
