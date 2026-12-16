@@ -1,11 +1,13 @@
 import { PageHeader } from '@components/ui/PageHeader'
 import { useState, useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Plus, Download } from 'lucide-react'
 import { TransactionFilters } from '@components/inventory/TransactionFilters'
 import { TransactionTable } from '@components/inventory/TransactionTable'
 import { TransactionDetailModal } from '@components/inventory/TransactionDetailModal'
+import supabase from '@/services/supabaseClient'
+import { availableMt } from '@lib/dispatchGuard'
 import { StockAdjustDialog } from '@components/inventory/StockAdjustDialog'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useInventory, type TransactionFilters as FilterType } from '@hooks/useInventory'
@@ -25,6 +27,13 @@ import type { InventoryTransaction } from '@types'
 export function ViewTransactions() {
   const { user } = useAuth()
   const [adjustTxn, setAdjustTxn] = useState<InventoryTransaction | null>(null)
+  const navigate = useNavigate()
+  // Stock is per grade (D4): this is never "the lot on this row".
+  const dispatchNext = async (txn: InventoryTransaction) => {
+    const { data } = await supabase.from('inventory_stocks').select('current_stock_kg').eq('quality_grade_id', txn.quality_id).maybeSingle()
+    const qty = availableMt(Number(data?.current_stock_kg ?? 0))
+    navigate(`/dispatch/add?grade=${encodeURIComponent(txn.quality_id)}${qty > 0 ? `&qty=${qty}` : ''}`)
+  }
   const {
     transactions,
     isLoading,
@@ -180,6 +189,7 @@ export function ViewTransactions() {
         onViewDetail={handleOpenDetail}
         onDeleteTxn={handleOpenDelete}
         onAdjustStock={user?.role === 'admin' ? setAdjustTxn : undefined}
+        onDispatchNext={user?.role === 'admin' ? dispatchNext : undefined}
         onResetFilters={() => setFilters({})}
       />
 

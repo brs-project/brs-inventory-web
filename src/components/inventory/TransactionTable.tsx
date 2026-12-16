@@ -41,6 +41,8 @@ export interface TransactionTableProps {
   onDeleteTxn: (txn: InventoryTransaction) => void
   /** Admin only: opens the stock adjustment dialog for this inward row. */
   onAdjustStock?: (txn: InventoryTransaction) => void
+  /** Admin only: opens Add dispatch with this row's grade and the grade's available quantity. */
+  onDispatchNext?: (txn: InventoryTransaction) => void
   onResetFilters?: () => void
 }
 
@@ -51,6 +53,7 @@ export function TransactionTable({
   onViewDetail,
   onDeleteTxn,
   onAdjustStock,
+  onDispatchNext,
   onResetFilters,
 }: TransactionTableProps) {
   const { user } = useAuth()
@@ -407,6 +410,17 @@ export function TransactionTable({
                 <Eye className="w-3.5 h-3.5" />
               </button>
 
+              {onDispatchNext && user?.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => onDispatchNext(txn)}
+                  title="Dispatch next: opens Add dispatch with this grade and the quantity in stock"
+                  className="h-7 rounded-md px-1.5 text-xs font-medium text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors duration-100 cursor-pointer"
+                >
+                  Dispatch next
+                </button>
+              )}
+
               {onAdjustStock && user?.role === 'admin' && (
                 <button
                   type="button"
@@ -444,7 +458,7 @@ export function TransactionTable({
         size: 100,
       },
     ],
-    [canDelete, canEdit, onViewDetail, onDeleteTxn, onAdjustStock, user?.role, dupIds]
+    [canDelete, canEdit, onViewDetail, onDeleteTxn, onAdjustStock, onDispatchNext, user?.role, dupIds]
   )
 
   const table = useReactTable({
