@@ -1,6 +1,7 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
+import { agreedRateField, agreedRateProblem } from '@lib/billFormRules'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -39,10 +40,7 @@ const billFormSchema = z.object({
     .number({ error: 'Enter the invoice rate' })
     .nonnegative('Rate cannot be negative')
     .max(1000, 'Rate looks too high. Check it is per kg.'),
-  actual_rate: z
-    .number({ error: 'Enter the agreed rate' })
-    .nonnegative('Rate cannot be negative')
-    .max(1000, 'Rate looks too high. Check it is per kg.'),
+  actual_rate: agreedRateField,
   payment_status: z.enum(['pending', 'paid', 'partial', 'na']),
   rtgs_reference: z.string().optional(),
   remarks: z.string().max(300, 'Remarks cannot exceed 300 characters').optional(),
@@ -184,6 +182,7 @@ export function BillEntryForm({
     getValues,
     watch,
     reset,
+    setError,
     formState: { errors, isDirty },
   } = useForm<BillFormData>({
     resolver: zodResolver(billFormSchema),
@@ -385,6 +384,12 @@ export function BillEntryForm({
     if (data.bill_date > today || new Date(data.bill_date) > new Date(today)) {
       toast.error('Future dates are not allowed. Please select today or a past date.');
       return;
+    }
+    // Only Admin enters the agreed rate; for everyone else the field is hidden and optional.
+    const rateMsg = agreedRateProblem(isAdmin, data.actual_rate)
+    if (rateMsg) {
+      setError('actual_rate', { type: 'required', message: rateMsg })
+      return
     }
     const partyId = (data.party_id || '').trim();
     const qualityGradeId = (data.quality_id || '').trim();

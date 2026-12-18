@@ -1,0 +1,24 @@
+import { z } from 'zod'
+
+/**
+ * The agreed rate on the billing form. Only Admin sees and enters it; for everyone else the field is hidden and the
+ * database links the contract rate. So it must be OPTIONAL in the form schema (an empty hidden field used to block Save
+ * for managers and accountants without any message), and required only for Admin, checked at submit.
+ */
+const agreedRateSchema = z.preprocess(
+  (v) => (v === '' || v == null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
+  z
+    .number({ error: 'Enter the agreed rate' })
+    .nonnegative('Rate cannot be negative')
+    .max(1000, 'Rate looks too high. Check it is per kg.')
+    .optional()
+)
+
+/** Typed as an optional number so the form's value type stays simple; at run time an empty value becomes undefined first. */
+export const agreedRateField = agreedRateSchema as unknown as z.ZodOptional<z.ZodNumber>
+
+/** Message to show for the agreed rate, or null when the form may be saved. */
+export function agreedRateProblem(isAdmin: boolean, value: unknown): string | null {
+  if (!isAdmin) return null
+  return typeof value === 'number' && Number.isFinite(value) ? null : 'Enter the agreed rate'
+}
