@@ -13,6 +13,7 @@ Checks at the last commit (`d273668`): `npm test` 114 passed (7 files), `npx tsc
 | `20261220…` stock position, opening balances, adjustment trigger | Applied, no errors | your message |
 | `20261221…` over-dispatch guard, corrected stock formula | Applied, no errors | your message |
 | `20261222…` column lock on `bill_settlements` rate columns, Admin read function, Admin-only report functions, report views closed | Applied, "Success. No rows returned" | your message |
+| `20261223…` revoke default PUBLIC/anon execute on `get_bill_settlements_billing` and five trigger functions | Applied, "Success. No rows returned" (reported); CHECK query output **not yet seen** | your message |
 | Stock after the SQL | Matches the baseline on all 10 grades | your output |
 | Post-run role checks (Admin vs manager) | **Not yet seen by me** | pending |
 | Code on this branch | Committed, **not deployed, not pushed** | git |
