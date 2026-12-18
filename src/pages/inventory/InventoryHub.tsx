@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
+import { fetchAdminBills } from '@/services/billingService'
 import { deleteBillSettlement } from '@/services/billingService'
 import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { useAuth } from '@hooks/useAuth'
@@ -171,10 +172,7 @@ export function InventoryHub() {
     setIsSettlementsLoading(true)
     try {
       if (isAdmin) {
-        const { data, error } = await supabase
-          .from('bill_settlements')
-          .select('*, parties(name, code, gstin, city), quality_grades(name, hsn_code)')
-          .order('bill_date', { ascending: false })
+        const { data, error } = await fetchAdminBills('*, parties(name, code, gstin, city), quality_grades(name, hsn_code)', { orderBy: 'bill_date' })
 
         if (error) {
           console.error('Error fetching settlements:', error)

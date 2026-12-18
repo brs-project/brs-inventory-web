@@ -2,6 +2,8 @@ import { useState, useCallback } from 'react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 import supabase from '@/services/supabaseClient'
+import { fetchAdminBills, RATE_FREE_COLUMNS } from '@/services/billingService'
+import { useAuthStore } from '@/store/authStore'
 import type {
   AppSettingsState,
   CompanySettings,
@@ -145,7 +147,10 @@ export function useSettings() {
       const { data: qualities } = await supabase.from('quality_grades').select('*')
       const { data: transactions } = await supabase.from('inventory_transactions').select('*')
       const { data: dispatches } = await supabase.from('dispatch_records').select('*')
-      const { data: bills } = await supabase.from('bill_settlements').select('*')
+      // Rates are included for Admin only; everyone else backs up the rate-free columns.
+      const { data: bills } = (useAuthStore.getState().user?.role || '').toLowerCase() === 'admin'
+        ? await fetchAdminBills('*')
+        : await supabase.from('bill_settlements').select(RATE_FREE_COLUMNS)
 
       const backupData = {
         timestamp: new Date().toISOString(),

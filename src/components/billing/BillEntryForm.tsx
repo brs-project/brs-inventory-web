@@ -267,7 +267,7 @@ export function BillEntryForm({
 
   // Contract rates for this firm on this bill date. Filled only into empty fields, or fields this
   // lookup filled earlier, so anything typed by hand is kept.
-  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(watchedPartyId || undefined, watchedBillDate)
+  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(watchedPartyId || undefined, watchedBillDate, watch('quality_id') || null)
   const autoFilled = useRef<{ actual: number; bill: number } | null>(null)
   useEffect(() => {
     if (!contractRate) return
@@ -424,7 +424,8 @@ export function BillEntryForm({
         lorry_no: data.lorry_number.trim().toUpperCase(),
         quantity_mt: data.quantity_mt,
         bill_rate: data.bill_rate,
-        actual_rate: isAdmin ? data.actual_rate : data.bill_rate,
+        // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
+        actual_rate: isAdmin ? data.actual_rate : undefined,
         payment_status: data.payment_status,
         rtgs_reference: data.rtgs_reference?.trim() || undefined,
         remarks: data.remarks?.trim() || undefined,

@@ -10,6 +10,7 @@ import {
   fetchVarianceByParty,
   fetchVarianceRows,
   fetchVarianceSummary,
+  fetchUnbilledSummary,
 } from '../services/rateVarianceService'
 import type { RateVarianceFilters, ReportTab, SortColumn } from '../types/rateVariance'
 
@@ -65,6 +66,7 @@ export function useRateVariance() {
   const enabled = allowed && settled.filters.dateFrom <= settled.filters.dateTo
 
   const summary = useQuery({ queryKey: ['rv-summary', settled.filters], queryFn: () => fetchVarianceSummary(settled.filters), enabled })
+  const unbilled = useQuery({ queryKey: ['rv-unbilled', settled.filters], queryFn: () => fetchUnbilledSummary(settled.filters), enabled })
   const byParty = useQuery({
     queryKey: ['rv-party', settled.filters],
     queryFn: () => fetchVarianceByParty(settled.filters),
@@ -89,6 +91,7 @@ export function useRateVariance() {
     setSort,
     reset,
     summary,
+    unbilled,
     byParty,
     ledger,
     lookups,

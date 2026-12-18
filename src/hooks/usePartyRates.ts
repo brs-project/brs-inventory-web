@@ -30,13 +30,13 @@ export function usePartyRateUsage(id: string | undefined) {
  * Contract rate for a firm on a date, used to fill Inward and Billing.
  * Admin-only: non-admin roles never query or receive contract rates.
  */
-export function usePartyRateLookup(partyId: string | undefined, txnDate: string | undefined) {
+export function usePartyRateLookup(partyId: string | undefined, txnDate: string | undefined, gradeId?: string | null) {
   const role = useAuthStore((s) => s.user?.role)
   const allowed = (role || '').toLowerCase() === 'admin'
   const enabled = allowed && Boolean(partyId) && Boolean(txnDate)
   const q = useQuery<PartyRateLookup | null>({
-    queryKey: ['party-rate-lookup', partyId, txnDate],
-    queryFn: () => getPartyRate(partyId as string, txnDate as string),
+    queryKey: ['party-rate-lookup', partyId, txnDate, gradeId || null],
+    queryFn: () => getPartyRate(partyId as string, txnDate as string, gradeId),
     enabled,
     staleTime: 60_000,
   })

@@ -5,6 +5,7 @@ import {
   createBillSettlement as apiCreateBill,
   updateBillSettlement as apiUpdateBill,
   settleBillPayment as apiSettleBill,
+  fetchLinkedContractId,
   deleteBillSettlement as apiDeleteBill,
 } from '@/services/billingService'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
@@ -212,6 +213,10 @@ export function useBill() {
 
       setEntries((prev) => [created, ...prev])
       toast.success('Bill settlement recorded successfully!')
+      // Admin only: say which contract the database linked. Other roles are never told.
+      void fetchLinkedContractId(created.id).then((cid) => {
+        if (cid) toast.info(`Linked to contract #${cid.slice(0, 8)}`)
+      })
       return created
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to save bill entry'

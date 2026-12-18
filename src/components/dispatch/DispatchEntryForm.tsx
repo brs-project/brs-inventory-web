@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   RotateCcw,
   Save,
@@ -19,6 +19,7 @@ import { DispatchDatePicker } from './form/DispatchDatePicker'
 import { DispatchStatusControl, type DispatchStatus } from './form/DispatchStatusControl'
 import { DispatchPreviewPanel } from './preview/DispatchPreviewPanel'
 import { useDispatch } from '@hooks/useDispatch'
+import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { useParties, useQualities, useVehicles, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import type { DispatchEntry } from '@types'
@@ -111,6 +112,23 @@ export function DispatchEntryForm({
   const [status, setStatus] = useState<DispatchStatus>(
     initialData?.status || 'dispatched'
   )
+
+  // Pre-fill grade and transporter from this buyer's last dispatch. Never overwrites typing.
+  const touchedRef = useRef<Set<'quality' | 'transporter'>>(new Set())
+  const invalidateAutofill = useInvalidatePartyAutofill()
+  const suggestion = usePartyAutofill('dispatch', partyId || undefined, !isEdit)
+  useEffect(() => {
+    if (isEdit || !suggestion) return
+    if (suggestion.qualityGradeId && !touchedRef.current.has('quality')) {
+      setQualityId((cur) => cur || suggestion.qualityGradeId!)
+    }
+    const tName = suggestion.transporterId
+      ? masterTransporters.find((t) => t.id === suggestion.transporterId)?.name
+      : undefined
+    if (tName && !touchedRef.current.has('transporter')) {
+      setTransporter((cur) => cur || tName)
+    }
+  }, [suggestion, masterTransporters, isEdit])
 
   // Validation errors
   const [errors, setErrors] = useState<Partial<Record<keyof DispatchFormData, string>>>({})
@@ -287,6 +305,7 @@ export function DispatchEntryForm({
     setRemarks('')
     setStatus('dispatched')
     setErrors({})
+    touchedRef.current = new Set()
     localStorage.removeItem(LOCAL_STORAGE_DRAFT_KEY)
     setClearDialogOpen(false)
     toast.info('Form cleared')
@@ -348,6 +367,7 @@ export function DispatchEntryForm({
         onSuccess?.(updated)
       } else {
         const created = await createDispatch({ ...payload, transporterId } as any)
+        invalidateAutofill()
         localStorage.removeItem(LOCAL_STORAGE_DRAFT_KEY)
         onSuccess?.(created)
       }
@@ -517,6 +537,7 @@ export function DispatchEntryForm({
                     options={qualityOptions}
                     value={qualityId}
                     onChange={(val) => {
+                      touchedRef.current.add('quality')
                       setQualityId(val)
                       if (errors.quality_id) setErrors((prev) => ({ ...prev, quality_id: undefined }))
                     }}
@@ -676,6 +697,7 @@ export function DispatchEntryForm({
                     options={transporterOptions}
                     value={transporter}
                     onChange={(val) => {
+                      touchedRef.current.add('transporter')
                       setTransporter(val)
                       if (errors.transporter) setErrors((prev) => ({ ...prev, transporter: undefined }))
                     }}

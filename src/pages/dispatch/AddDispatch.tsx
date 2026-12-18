@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet } from '@components/print/SlipSheet'
 import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
+import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
+import { availableMt, overDispatchMessage } from '@lib/dispatchGuard'
 
 interface FormDataState {
   dispatchDate: string
@@ -88,6 +90,11 @@ export function AddDispatch() {
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [serverError, setServerError] = useState<string | null>(null)
   const [saved, setSaved] = useState<any | null>(null)
+  const [stockKg, setStockKg] = useState<Record<string, number>>({})
+  // Fields the person has set themselves (or that came from "Dispatch Next"): auto-fill never overwrites these.
+  const touchedRef = useRef<Set<string>>(new Set())
+  const [params] = useSearchParams()
+  const invalidateAutofill = useInvalidatePartyAutofill()
   const formRef = useRef<HTMLFormElement>(null)
   const lorryInteractedRef = useRef(false)
 
@@ -102,6 +109,10 @@ export function AddDispatch() {
         if (pRes.data) setParties(pRes.data)
         if (gRes.data) setGrades(gRes.data)
         if (tRes.data) setTransporters(tRes.data)
+        const sRes = await supabase.from('inventory_stocks').select('quality_grade_id, current_stock_kg')
+        if (sRes.data) {
+          setStockKg(Object.fromEntries(sRes.data.map((s) => [s.quality_grade_id, Number(s.current_stock_kg ?? 0)])))
+        }
       } finally {
         setLoading(false)
       }
@@ -113,12 +124,35 @@ export function AddDispatch() {
     if (!loading) formRef.current?.querySelector<HTMLElement>('[data-seq="1"]')?.focus()
   }, [loading, saved])
 
+  // "Dispatch Next" (Admin) arrives with ?grade=<id>&qty=<MT>. Used once, then it behaves like typing.
+  useEffect(() => {
+    const g = params.get('grade')
+    const q = Number(params.get('qty'))
+    if (!g && !(q > 0)) return
+    setForm((f) => ({ ...f, qualityGradeId: g ?? f.qualityGradeId, billWtMt: q > 0 ? String(Math.round(q * 1000) / 1000) : f.billWtMt }))
+    if (g) touchedRef.current.add('qualityGradeId')
+    if (q > 0) touchedRef.current.add('billWtMt')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Pre-fill grade and transporter from this buyer's last dispatch. Never overwrites typing.
+  const suggestion = usePartyAutofill('dispatch', form.partyId || undefined)
+  useEffect(() => {
+    if (!suggestion) return
+    setForm((f) => ({
+      ...f,
+      qualityGradeId: !touchedRef.current.has('qualityGradeId') && !f.qualityGradeId && suggestion.qualityGradeId ? suggestion.qualityGradeId : f.qualityGradeId,
+      transporterId: !touchedRef.current.has('transporterId') && !f.transporterId && suggestion.transporterId ? suggestion.transporterId : f.transporterId,
+    }))
+  }, [suggestion])
+
   const buyers = useMemo(() => {
     const b = parties.filter((p) => (Array.isArray(p?.types) ? p.types.includes('BUYER') : p?.types === 'BUYER'))
     return b.length > 0 ? b : parties
   }, [parties])
 
   const set = (k: keyof FormDataState, v: string) => {
+    touchedRef.current.add(k)
     setForm((f) => ({ ...f, [k]: v }))
     if (serverError) setServerError(null)
   }
@@ -130,6 +164,9 @@ export function AddDispatch() {
   if (!form.partyId) errors.partyId = 'Pick a buyer.'
   if (!form.qualityGradeId) errors.qualityGradeId = 'Pick a grade.'
   if (!form.billWtMt || !(wt > 0)) errors.billWtMt = 'Enter the weight on the bill.'
+  // Convenience only. The database refuses an over-dispatch whatever this form says.
+  const availMt = form.qualityGradeId && form.qualityGradeId in stockKg ? availableMt(stockKg[form.qualityGradeId]) : null
+  if (!errors.billWtMt && availMt != null && wt > availMt) errors.billWtMt = overDispatchMessage(availMt)
   if (form.dispatchDate > todayIST()) errors.dispatchDate = 'Date cannot be in the future.'
   const err = (k: keyof FormDataState) => (touched[k] ? errors[k] : undefined)
 
@@ -175,9 +212,12 @@ export function AddDispatch() {
         .select('*, parties!party_id(id, name, code, city), transporter:transporters!transporter_id(id, name), quality_grades(id, name)')
         .single()
       if (error) {
-        setServerError(error.message || 'Could not save. Try again.')
+        setServerError(overDispatchMessage(null, error.message) || 'Could not save. Try again.')
         return
       }
+      invalidateAutofill()
+      setStockKg((s) => ({ ...s, [form.qualityGradeId]: Math.max(0, (s[form.qualityGradeId] ?? 0) - Math.round(wt * 1000)) }))
+      touchedRef.current = new Set()
       setSaved(data)
       setForm(emptyForm())
       setTouched({})
@@ -315,6 +355,7 @@ export function AddDispatch() {
               </Field>
 
               <Field
+                help={availMt != null ? `In stock for this grade: ${availMt.toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT` : undefined}
                 label="Weight on bill (MT)"
                 labelRight={
                   weightKg > 0 ? (

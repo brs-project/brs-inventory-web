@@ -1,4 +1,5 @@
 import supabase from './supabaseClient';
+import { useAuthStore } from '../store/authStore';
 import type { BillEntry, Party } from '../types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,6 +75,67 @@ interface RpcBillingRow {
   outward_bill_no: string | null;
   dispatch_lorry_no: string | null;
   dispatch_quality_grade_id: string | null;
+}
+
+const isAdminSession = () => (useAuthStore.getState().user?.role || '').toLowerCase() === 'admin';
+
+/** RPC call that keeps `this` (the client), unlike pulling supabase.rpc out as a bare function. */
+const callRpc = (fn: string, args: Record<string, unknown>) =>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (supabase as any).rpc(fn, args) as Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+
+const BILL_RELATIONS =
+  'parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id), quality_grades(id, name)';
+/** What a non-admin write may read back. No actual_rate, rate_diff, rtgs_amount or billing_type. */
+export const RATE_FREE_COLUMNS =
+  'id, dispatch_id, party_id, bill_date, quantity_mt, quantity_kg, bill_rate, payment_status, payment_mode, bank_utr, notes, settled_at, settled_by, created_at, quality_grade_id, lorry_no, amount_paid, payment_reference';
+const rowSelect = (admin: boolean): string => (admin ? `*, ${BILL_RELATIONS}` : `${RATE_FREE_COLUMNS}, ${BILL_RELATIONS}`);
+
+/**
+ * Admin only. Reads bills WITH the agreed rate through get_bill_settlements_admin(), because the table itself no longer
+ * lets anyone select actual_rate, rate_diff, rtgs_amount or billing_type once 20261222 is applied.
+ * Until it is applied the function does not exist, so this falls back to the table (and stops needing to after).
+ */
+export async function fetchAdminBills(select: string, opts: { id?: string; orderBy?: string } = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  const run = (q: any) => {
+    let r = q;
+    if (opts.id) r = r.eq('id', opts.id);
+    if (opts.orderBy) r = r.order(opts.orderBy, { ascending: false });
+    return r;
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let res: { data: any; error: { code?: string; message: string } | null } = await run(sb.rpc('get_bill_settlements_admin').select(select));
+  if (res.error && (res.error.code === 'PGRST202' || /could not find the function/i.test(res.error.message))) {
+    res = await run(sb.from('bill_settlements').select(select));
+  }
+  return res;
+}
+
+/** One bill, read back with the columns this session may see. */
+async function fetchBillRow(id: string, admin: boolean): Promise<BillEntry> {
+  if (admin) {
+    const { data, error } = await fetchAdminBills(rowSelect(true), { id });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Bill not found');
+    return mapRowToBillEntry(row as BillSettlementRow);
+  }
+  const { data, error } = await supabase.from('bill_settlements').select(rowSelect(false)).eq('id', id).single();
+  if (error) throw error;
+  return mapRowToBillEntry(data as unknown as BillSettlementRow);
+}
+
+/**
+ * Admin only. Which contract the database linked to a bill, or null. Anyone else gets nothing
+ * (the table is Admin-only), so this is also safe to call by mistake.
+ */
+export async function fetchLinkedContractId(billId: string): Promise<string | null> {
+  if (!isAdminSession()) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data } = await (supabase as any).from('inward_rate_links').select('contract_id').eq('bill_settlement_id', billId).maybeSingle();
+  return (data?.contract_id as string | null | undefined) ?? null;
 }
 
 export interface CreateBillSettlementInput {
@@ -180,8 +242,17 @@ export function mapRowToBillEntry(row: BillSettlementRow): BillEntry {
  *  actual_rate, rate_diff, rtgs_amount and billing_type are intentionally
  *  absent from the response so they never reach billing-tier callers. */
 export async function fetchBillSettlements(): Promise<BillEntry[]> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase.rpc as any)('get_bill_settlements_billing', {});
+  if (isAdminSession()) {
+    // Admin sees the agreed rate, difference and RTGS amount, so it reads the table itself.
+    const { data: adminData, error: adminErr } = await fetchAdminBills(rowSelect(true), { orderBy: 'created_at' });
+    if (adminErr) {
+      console.error('Error fetching bill settlements:', adminErr);
+      throw adminErr;
+    }
+    return ((adminData as unknown as BillSettlementRow[]) || []).map(mapRowToBillEntry);
+  }
+
+  const { data, error } = await callRpc('get_bill_settlements_billing', {});
 
   if (error) {
     console.error('Error fetching bill settlements:', error);
@@ -287,21 +358,26 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
     }
   }
 
+  // Admin may state the agreed rate. Everyone else never sends it: the database links the contract rate itself,
+  // and a paid bill is settled by settle_bill() so the amount is worked out where the agreed rate is visible.
+  const admin = isAdminSession();
+  const insertStatus = admin ? payment_status : (payment_status === 'paid' ? 'pending' : payment_status);
+
   // Build requested insert payload
   const insertPayload: Record<string, any> = {
     party_id,
     quality_grade_id,
     bill_date,
     quantity_mt,
-    actual_rate,
     bill_rate,
     lorry_no,
-    payment_status,
+    payment_status: insertStatus,
   };
+  if (admin) insertPayload.actual_rate = actual_rate;
   if (bank_utr) insertPayload.bank_utr = bank_utr;
   if (payment_mode) insertPayload.payment_mode = payment_mode;
   if (notes) insertPayload.notes = notes;
-  if (payment_status === 'paid') Object.assign(insertPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
+  if (admin && payment_status === 'paid') Object.assign(insertPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
   let resultData: any = null;
 
@@ -309,7 +385,7 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
   const { data, error } = await supabase
     .from('bill_settlements')
     .insert(insertPayload as any)
-    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
+    .select('id')
     .single();
 
   if (error) {
@@ -342,20 +418,20 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
         party_id,
         bill_date,
         quantity_mt,
-        actual_rate,
         bill_rate,
-        payment_status,
+        payment_status: insertStatus,
         dispatch_id: dispData ? dispData.id : null,
         notes: notes ? `${notes} (Lorry: ${lorry_no})` : `Lorry: ${lorry_no}`,
       };
+      if (admin) fallbackPayload.actual_rate = actual_rate;
       if (bank_utr) fallbackPayload.bank_utr = bank_utr;
       if (payment_mode) fallbackPayload.payment_mode = payment_mode;
-      if (payment_status === 'paid') Object.assign(fallbackPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
+      if (admin && payment_status === 'paid') Object.assign(fallbackPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
       const { data: fbData, error: fbErr } = await supabase
         .from('bill_settlements')
         .insert(fallbackPayload as any)
-        .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
+        .select('id')
         .single();
 
       if (fbErr) {
@@ -371,7 +447,10 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
     resultData = data;
   }
 
-  return mapRowToBillEntry(resultData as unknown as BillSettlementRow);
+  if (!admin && payment_status === 'paid' && resultData?.id) {
+    return settleBillPayment(resultData.id, bank_utr || '');
+  }
+  return fetchBillRow(resultData.id, admin);
 }
 
 /** Update bill settlement */
@@ -380,6 +459,7 @@ export async function updateBillSettlement(
   formData: Partial<CreateBillSettlementInput>
 ): Promise<BillEntry> {
   const updateData: Record<string, any> = {};
+  const admin = isAdminSession();
 
   if (formData.dispatchId !== undefined || formData.dispatch_id !== undefined) {
     updateData.dispatch_id = formData.dispatchId ?? formData.dispatch_id;
@@ -393,7 +473,7 @@ export async function updateBillSettlement(
   if (formData.quantityMt !== undefined || formData.quantity_mt !== undefined) {
     updateData.quantity_mt = Number(formData.quantityMt ?? formData.quantity_mt);
   }
-  if (formData.actualRate !== undefined || formData.actual_rate !== undefined) {
+  if (admin && (formData.actualRate !== undefined || formData.actual_rate !== undefined)) {
     updateData.actual_rate = Number(formData.actualRate ?? formData.actual_rate);
   }
   if (formData.billRate !== undefined || formData.bill_rate !== undefined) {
@@ -412,7 +492,11 @@ export async function updateBillSettlement(
     updateData.notes = formData.notes ?? formData.remarks;
   }
 
-  if (updateData.payment_status === 'paid') {
+  // A non-admin marks a bill paid through settle_bill(), after the other fields are saved.
+  const settleAfter = !admin && updateData.payment_status === 'paid';
+  if (settleAfter) delete updateData.payment_status;
+
+  if (admin && updateData.payment_status === 'paid') {
     // Use the saved numbers for anything the form did not send.
     const { data: current } = await supabase
       .from('bill_settlements')
@@ -430,50 +514,50 @@ export async function updateBillSettlement(
     );
   }
 
-  const { data, error } = await supabase
-    .from('bill_settlements')
-    .update(updateData as any)
-    .eq('id', id)
-    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
-    .single();
-
-  if (error) {
-    console.error('Error updating bill settlement:', error);
-    throw error;
+  if (Object.keys(updateData).length > 0) {
+    const { error } = await supabase.from('bill_settlements').update(updateData as any).eq('id', id);
+    if (error) {
+      console.error('Error updating bill settlement:', error);
+      throw error;
+    }
   }
 
-  return mapRowToBillEntry(data as unknown as BillSettlementRow);
+  if (settleAfter) return settleBillPayment(id, String(updateData.bank_utr ?? formData.bank_utr ?? formData.bankUtr ?? formData.rtgs_reference ?? ''));
+  return fetchBillRow(id, admin);
 }
 
 /** Settle a bill with bank UTR: marks it paid and records the full amount as paid */
 export async function settleBillPayment(id: string, utrNumber: string): Promise<BillEntry> {
-  const { data: current, error: readErr } = await supabase
-    .from('bill_settlements')
-    .select('quantity_mt, actual_rate, bill_rate')
-    .eq('id', id)
-    .single();
-  if (readErr) {
-    console.error('Error reading bill before settling:', readErr);
-    throw readErr;
+  if (isAdminSession()) {
+    const { data: currentRows, error: readErr } = await fetchAdminBills('quantity_mt, actual_rate, bill_rate', { id });
+    if (readErr) {
+      console.error('Error reading bill before settling:', readErr);
+      throw readErr;
+    }
+    const current = (Array.isArray(currentRows) ? currentRows[0] : currentRows) as { quantity_mt: number; actual_rate: number | null; bill_rate: number };
+    if (!current) throw new Error('Bill not found');
+    const { error } = await supabase
+      .from('bill_settlements')
+      .update({
+        payment_status: 'paid',
+        bank_utr: utrNumber || null,
+        ...paidInFull(Number(current.quantity_mt), Number(current.actual_rate ?? current.bill_rate), Number(current.bill_rate)),
+      })
+      .eq('id', id);
+    if (error) {
+      console.error('Error settling bill payment:', error);
+      throw error;
+    }
+    return fetchBillRow(id, true);
   }
 
-  const { data, error } = await supabase
-    .from('bill_settlements')
-    .update({
-      payment_status: 'paid',
-      bank_utr: utrNumber || null,
-      ...paidInFull(Number(current.quantity_mt), Number(current.actual_rate), Number(current.bill_rate)),
-    })
-    .eq('id', id)
-    .select('*, parties(id, name, code, gstin, city), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)')
-    .single();
-
+  // Billing tier: the database works out the amount; nothing about the agreed rate comes back.
+  const { error } = await callRpc('settle_bill', { p_id: id, p_utr: utrNumber || null });
   if (error) {
     console.error('Error settling bill payment:', error);
-    throw error;
+    throw new Error(error.message);
   }
-
-  return mapRowToBillEntry(data as unknown as BillSettlementRow);
+  return fetchBillRow(id, false);
 }
 
 /** Delete bill settlement */

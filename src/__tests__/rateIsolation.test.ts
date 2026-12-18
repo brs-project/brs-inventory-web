@@ -6,10 +6,12 @@
  * 2. Admin-only route configs — the five protected paths must block non-admin
  * 3. Sidebar nav item access flags — Party Rates, Reports, Rate Variance are adminOnly
  * 4. Export column isolation — non-admin exports must never carry rate fields
- * 5. BillEntryForm submit logic — non-admin submits actual_rate = bill_rate
+ * 5. BillEntryForm submit logic — non-admin sends no actual_rate; billingService reads and writes are rate-free
  */
 
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   prepareBillExportRows,
   getBillExcelConfig,
@@ -19,6 +21,16 @@ import {
   getPendingRTGSPDFConfig,
 } from '@lib/reportConfigs'
 import type { BillEntry } from '@types'
+import {
+  INWARD_AUTOFILL_COLUMNS,
+  DISPATCH_AUTOFILL_COLUMNS,
+  INWARD_SKIPPED_STATUSES,
+  DISPATCH_SKIPPED_STATUSES,
+  columnsAreFinancialFree,
+  computeAutofillPatch,
+  toDispatchSuggestion,
+  toInwardSuggestion,
+} from '@lib/partyAutofill'
 
 // ---------------------------------------------------------------------------
 // 1. Route guard predicate (mirrors ProtectedRoute.tsx lines 43-45)
@@ -314,28 +326,115 @@ interface FormValues {
   actual_rate: number
 }
 
-/** Mirrors the onSubmit transformation in BillEntryForm.tsx */
+/** Mirrors the onSubmit transformation in BillEntryForm.tsx: only Admin sends an agreed rate. */
 function buildSubmitPayload(values: FormValues, isAdmin: boolean) {
-  if (!isAdmin) {
-    return { ...values, actual_rate: values.bill_rate }
-  }
-  return { ...values }
+  return { ...values, actual_rate: isAdmin ? values.actual_rate : undefined }
 }
 
 describe('BillEntryForm submit — rate isolation', () => {
-  it('non-admin submit sets actual_rate to bill_rate (zero diff)', () => {
+  it('non-admin submit sends no actual_rate at all (the database links the contract rate)', () => {
     const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
-    expect(payload.actual_rate).toBe(payload.bill_rate)
-    expect(payload.actual_rate).toBe(38)
+    expect(payload.actual_rate).toBeUndefined()
+    expect(payload.bill_rate).toBe(38)
   })
 
   it('admin submit preserves the actual_rate value as entered', () => {
     const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, true)
     expect(payload.actual_rate).toBe(42)
   })
+})
 
-  it('non-admin submit always produces rate_diff = 0 (actual = bill)', () => {
-    const payload = buildSubmitPayload({ bill_rate: 38, actual_rate: 42 }, false)
-    expect(payload.actual_rate - payload.bill_rate).toBe(0)
+describe('billingService — rate-free reads and writes for non-admin', () => {
+  const src = readFileSync(resolve(__dirname, '../services/billingService.ts'), 'utf8')
+
+  it('the non-admin column list never names a rate or amount derived from the agreed rate', () => {
+    const list = /const RATE_FREE_COLUMNS =\s*'([^']+)'/.exec(src)?.[1] ?? ''
+    expect(list.length).toBeGreaterThan(0)
+    for (const bad of ['actual_rate', 'rate_diff', 'rtgs_amount', 'billing_type', 'contract', 'rate_source']) {
+      expect(list).not.toContain(bad)
+    }
+    expect(list).toContain('bill_rate')
+  })
+
+  it('no write path asks for every column with select(*) outside the Admin helper', () => {
+    expect(src.match(/\.select\('\*/g) ?? []).toHaveLength(0)
+  })
+
+  it('billing roles settle through the settle_bill RPC, never by reading actual_rate', () => {
+    expect(src).toContain("callRpc('settle_bill'")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. Party auto-fill: physical fields only, never overwrites typing
+// ---------------------------------------------------------------------------
+
+describe('party auto-fill queries', () => {
+  it('request no rate, amount or contract column', () => {
+    expect(columnsAreFinancialFree(INWARD_AUTOFILL_COLUMNS)).toBe(true)
+    expect(columnsAreFinancialFree(DISPATCH_AUTOFILL_COLUMNS)).toBe(true)
+    expect(INWARD_AUTOFILL_COLUMNS).not.toContain('*')
+    expect(DISPATCH_AUTOFILL_COLUMNS).not.toContain('*')
+  })
+
+  it('the guard itself catches money columns', () => {
+    expect(columnsAreFinancialFree('quality_grade_id, actual_rate')).toBe(false)
+    expect(columnsAreFinancialFree('contract_id')).toBe(false)
+  })
+
+  it('skip drafts and cancelled rows', () => {
+    expect(INWARD_SKIPPED_STATUSES).toContain('Draft')
+    expect(DISPATCH_SKIPPED_STATUSES).toEqual(expect.arrayContaining(['draft', 'cancelled']))
+  })
+})
+
+describe('toInwardSuggestion', () => {
+  it('leaves a NULL bill type unset', () => {
+    const s = toInwardSuggestion({ quality_grade_id: 'g1', bill_type: null, bill_to: 'Godown', bill_to_target: 'Bay 1', transporter_id: 't1' })
+    expect('billType' in s).toBe(false)
+    expect(s.qualityGradeId).toBe('g1')
+    expect(s.targetYardLot).toBe('Bay 1')
+    expect(s.transporterId).toBe('t1')
+  })
+  it('keeps NC and C', () => {
+    expect(toInwardSuggestion({ quality_grade_id: null, bill_type: 'NC', bill_to: null, bill_to_target: null, transporter_id: null }).billType).toBe('NC')
+    expect(toInwardSuggestion({ quality_grade_id: null, bill_type: 'C', bill_to: null, bill_to_target: null, transporter_id: null }).billType).toBe('C')
+  })
+  it('does not carry a ship-to address into the godown bay', () => {
+    const s = toInwardSuggestion({ quality_grade_id: null, bill_type: null, bill_to: 'Ship to', bill_to_target: '12 Some Road, Pune', transporter_id: null })
+    expect(s.targetYardLot).toBeUndefined()
+    expect(s.billTo).toBe('Ship to')
+  })
+  it('returns nothing for a party with no history', () => {
+    expect(toInwardSuggestion(null)).toEqual({})
+    expect(toDispatchSuggestion(undefined)).toEqual({})
+  })
+  it('dispatch carries grade and transporter only', () => {
+    expect(toDispatchSuggestion({ quality_grade_id: 'g1', transporter_id: 't1' })).toEqual({ qualityGradeId: 'g1', transporterId: 't1' })
+  })
+})
+
+describe('computeAutofillPatch', () => {
+  type F = { grade: string; billType: string; transporter: string }
+  const defaults: Partial<F> = { grade: '', billType: 'C', transporter: '' }
+
+  it('fills fields still at their starting value', () => {
+    const patch = computeAutofillPatch<F>({ grade: '', billType: 'C', transporter: '' }, { grade: 'g1', billType: 'NC', transporter: 'T' }, new Set(), {}, defaults)
+    expect(patch).toEqual({ grade: 'g1', billType: 'NC', transporter: 'T' })
+  })
+  it('never overwrites a field the user touched', () => {
+    const patch = computeAutofillPatch<F>({ grade: 'typed', billType: 'C', transporter: '' }, { grade: 'g1', transporter: 'T' }, new Set<keyof F>(['grade']), {}, defaults)
+    expect(patch).toEqual({ transporter: 'T' })
+  })
+  it('never overwrites a non-default value it did not put there (for example a vehicle-set transporter)', () => {
+    const patch = computeAutofillPatch<F>({ grade: '', billType: 'C', transporter: 'From lorry' }, { transporter: 'T' }, new Set(), {}, defaults)
+    expect(patch).toEqual({})
+  })
+  it('updates a value an earlier auto-fill set when the party changes', () => {
+    const patch = computeAutofillPatch<F>({ grade: 'g1', billType: 'C', transporter: '' }, { grade: 'g2' }, new Set(), { grade: 'g1' }, defaults)
+    expect(patch).toEqual({ grade: 'g2' })
+  })
+  it('pre-fills nothing when there is no suggestion', () => {
+    expect(computeAutofillPatch<F>({ grade: '', billType: 'C', transporter: '' }, {}, new Set(), {}, defaults)).toEqual({})
   })
 })

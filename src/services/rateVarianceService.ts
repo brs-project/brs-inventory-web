@@ -7,6 +7,8 @@ import type {
   RateVarianceSummary,
   SortColumn,
   SortDir,
+  UnbilledSummary,
+  VarianceType,
 } from '../types/rateVariance'
 
 const EMPTY_SUMMARY: RateVarianceSummary = {
@@ -21,6 +23,9 @@ function fail(error: { message?: string; code?: string }): never {
 }
 
 const num = (v: unknown): number => Number(v ?? 0)
+const numOrNull = (v: unknown): number | null => (v == null ? null : Number(v))
+const toVarianceType = (v: unknown): VarianceType =>
+  v === 'OVER' || v === 'UNDER' || v === 'UNBILLED' || v === 'UNRATED' ? v : 'MATCHED'
 
 const toRow = (r: Record<string, unknown>): RateVarianceRow => ({
   id: String(r.id),
@@ -37,11 +42,13 @@ const toRow = (r: Record<string, unknown>): RateVarianceRow => ({
   qty_kg: num(r.qty_kg),
   qty_mt: num(r.qty_mt),
   rate_unit: String(r.rate_unit ?? '₹/kg'),
-  actual_rate: num(r.actual_rate),
+  actual_rate: numOrNull(r.actual_rate),
   bill_rate: num(r.bill_rate),
-  rate_diff: num(r.rate_diff),
-  variance_amount: num(r.variance_amount),
-  variance_type: r.variance_type === 'OVER' || r.variance_type === 'UNDER' ? r.variance_type : 'MATCHED',
+  rate_diff: numOrNull(r.rate_diff),
+  variance_amount: numOrNull(r.variance_amount),
+  variance_type: toVarianceType(r.variance_type),
+  valued_not_billed: r.valued_not_billed === true,
+  unbilled_value: numOrNull(r.unbilled_value),
   contract_status: r.contract_status === 'MATCH' || r.contract_status === 'MISMATCH' ? r.contract_status : 'NO_CONTRACT',
 })
 
@@ -77,6 +84,15 @@ export async function fetchVarianceSummary(filters: RateVarianceFilters): Promis
     under_billed_total: num(r.under_billed_total), no_contract_count: num(r.no_contract_count),
     mismatch_count: num(r.mismatch_count),
   }
+}
+
+/** Valued-not-billed bucket: NC bills with no bill rate, kept out of every Over/Under total. */
+export async function fetchUnbilledSummary(filters: RateVarianceFilters): Promise<UnbilledSummary> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('get_rate_variance_unbilled', { p_filters: toRpcFilters(filters) })
+  if (error) fail(error)
+  const r = (data as Record<string, unknown>[] | null)?.[0]
+  return { row_count: num(r?.row_count), total_qty_mt: num(r?.total_qty_mt), unbilled_value: num(r?.unbilled_value) }
 }
 
 export async function fetchVarianceByParty(filters: RateVarianceFilters): Promise<RateVariancePartyRow[]> {
