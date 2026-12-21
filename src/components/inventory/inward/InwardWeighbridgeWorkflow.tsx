@@ -8,6 +8,8 @@ import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
+import { BILL_ROW_FAILED_MESSAGE, canEnterBillRate, inwardBillRatePayload } from '@lib/billRate'
+import { toast } from 'sonner'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
 import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
@@ -138,6 +140,7 @@ export function InwardWeighbridgeWorkflow() {
     basicRatePerKg: '',
     billType: INITIAL_BILL_TYPE,
     billTo: 'Godown',
+    billRate: '',
     shipToAddress: '',
     grossWeightMt: '',
     tareWeightMt: '',
@@ -160,6 +163,7 @@ export function InwardWeighbridgeWorkflow() {
   const isAdmin = (user?.role || '').toLowerCase() === 'admin'
   const showBasicRate = canSeeMoney(user?.role)
   const showAgreedRate = isAdmin
+  const showBillRate = canEnterBillRate(user?.role)
 
   // Contract rate for this firm on this date. Strictly Admin-only: never queried or auto-filled for non-Admin roles.
   const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
@@ -299,13 +303,21 @@ export function InwardWeighbridgeWorkflow() {
         saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : '',
         bill_type: formData.billType ?? undefined, // not set stays NULL: never guessed
         bill_to: formData.billTo,
+        // Bill rate (per kg) is billing-tier only: null for every other role, so nothing is sent.
+        bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit),
         bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
         // Basic rate is money: never sent from an operator/viewer session.
         basic_rate_per_kg: showBasicRate && formData.basicRatePerKg !== '' && formData.basicRatePerKg != null ? Number(formData.basicRatePerKg) : null,
       })
+      const notices: string[] = []
       if (createdTxn.billFieldsSkipped) {
-        setSubmitError('Saved, but some bill details (bill type, bill to or basic rate) were not stored. Check that both database migrations have been run.')
+        notices.push('Saved, but some bill details (bill type, bill to or basic rate) were not stored. Check that both database migrations have been run.')
       }
+      if (createdTxn.billRowFailed) {
+        notices.push(BILL_ROW_FAILED_MESSAGE)
+        toast.warning(BILL_ROW_FAILED_MESSAGE, { duration: 12000 })
+      }
+      if (notices.length) setSubmitError(notices.join(' '))
 
       // Remember this lorry's tare for next time (not critical if it fails)
       try {
@@ -418,6 +430,8 @@ export function InwardWeighbridgeWorkflow() {
           netWeightMt={netWeightMt}
           showRate={showBasicRate}
           showAgreedRate={showAgreedRate}
+          showBillRate={showBillRate}
+          rateUnit={rateUnit}
           rateHint={showAgreedRate && noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
           isSubmitting={isSubmitting}
           submitError={submitError}

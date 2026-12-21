@@ -31,6 +31,8 @@ export interface InwardFormData {
   /** null = not set. Never defaulted. */
   billType: BillType | null
   billTo: BillTo
+  /** Bill rate in the screen unit (Admin and Manager only). */
+  billRate: number | ''
   /** Consignee / address when billTo is 'Ship to'. */
   shipToAddress: string
 

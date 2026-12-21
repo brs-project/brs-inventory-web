@@ -4,6 +4,7 @@ import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
+import { BILL_RATE_HELP, billRateLabel } from '@lib/billRate'
 import {
   BILL_TO_HELP,
   BILL_TO_LABEL,
@@ -25,6 +26,10 @@ export interface InwardQuickFormProps {
   showRate: boolean
   /** Agreed rate (sauda) is strictly Admin-only. */
   showAgreedRate?: boolean
+  /** Bill rate (Admin and Manager only). */
+  showBillRate?: boolean
+  /** Rate unit from Settings, for example ₹/kg or ₹/MT. */
+  rateUnit?: string
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
@@ -152,6 +157,8 @@ export function InwardQuickForm({
   netWeightMt,
   showRate,
   showAgreedRate = false,
+  showBillRate = false,
+  rateUnit = '₹/kg',
   rateHint,
   isSubmitting,
   submitError,
@@ -246,7 +253,11 @@ export function InwardQuickForm({
 
   // Enter moves to the next field; Enter on the last field saves.
   const hasRatesPanel = showRate || showAgreedRate
-  const lastSeq = hasRatesPanel && showRates ? (showAgreedRate ? 12 : 11) : 10
+  // Tab order after the bill section: Bill rate (when shown), then Basic rate, then Agreed rate.
+  const billRateSeq = showBillRate ? 11 : 0
+  const basicSeq = 10 + (showBillRate ? 1 : 0) + 1
+  const agreedSeq = basicSeq + (showRate ? 1 : 0)
+  const lastSeq = hasRatesPanel && showRates ? (showAgreedRate ? agreedSeq : basicSeq) : showBillRate ? billRateSeq : 10
   const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const target = e.target as HTMLElement
@@ -513,6 +524,22 @@ export function InwardQuickForm({
             </Field>
           )}
 
+          {showBillRate && (
+            <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
+              <input
+                id="inward-bill-rate"
+                data-seq={billRateSeq}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={values.billRate ?? ''}
+                onChange={(e) => onChange('billRate', num(e.target.value))}
+                placeholder="0"
+                className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+              />
+            </Field>
+          )}
         </div>
       </Section>
 
@@ -567,7 +594,7 @@ export function InwardQuickForm({
                 {showRate && (
                   <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
                     <input
-                      data-seq={11}
+                      data-seq={basicSeq}
                       type="number"
                       inputMode="decimal"
                       step="any"
@@ -583,7 +610,7 @@ export function InwardQuickForm({
                 {showAgreedRate && (
                   <Field label="Agreed rate (₹/kg)" help={rateHint ?? 'The price agreed with the supplier. Leave empty if not known yet.'}>
                     <input
-                      data-seq={12}
+                      data-seq={agreedSeq}
                       type="number"
                       inputMode="decimal"
                       step="any"
