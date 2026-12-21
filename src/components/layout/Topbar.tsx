@@ -4,6 +4,7 @@ import { Menu, Search } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { useLogout } from '@hooks/useLogout'
 import { HowItWorksPanel } from '@components/layout/HowItWorksPanel'
+import { displayName, initialsOf } from '@lib/navConfig'
 
 export interface TopbarProps {
   onMenuClick: () => void
@@ -16,7 +17,8 @@ function getTrail(pathname: string, search: string): Array<{ label: string; to?:
   const tab = new URLSearchParams(search).get('tab')
   const home = { label: 'Home', to: '/dashboard' }
   const ops = { label: 'Operations', to: '/inventory?tab=inward' }
-  if (pathname.startsWith('/dashboard')) return [home, { label: 'Dashboard' }]
+  // The Dashboard has its own heading, so a trail there only repeats it.
+  if (pathname.startsWith('/dashboard')) return []
   if (pathname.startsWith('/inventory/add')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Add entry' }]
   if (pathname.startsWith('/inventory/edit')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'Edit entry' }]
   if (pathname.startsWith('/inventory/list')) return [home, ops, { label: 'Inward', to: '/inventory?tab=inward' }, { label: 'All entries' }]
@@ -72,6 +74,8 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
   }, [userMenuOpen])
 
   const trail = getTrail(location.pathname, location.search)
+  const accountName = displayName(user?.full_name, user?.role)
+  const initials = initialsOf(accountName)
   const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const istDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
   const itemCls = 'block w-full px-3 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-100'
@@ -129,17 +133,19 @@ export function Topbar({ onMenuClick, onOpenSearch, onOpenHelp }: TopbarProps) {
             onClick={() => setUserMenuOpen((o) => !o)}
             aria-haspopup="menu"
             aria-expanded={userMenuOpen}
-            className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-slate-800 hover:bg-slate-100"
+            aria-label={`Account menu: ${accountName}, ${user?.role || 'user'}`}
+            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
           >
-            <span className="font-medium">{user?.full_name || 'Account'}</span>
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#135E46] text-[11px] font-semibold text-white"
+            >
+              {initials || '?'}
+            </span>
           </button>
 
           {userMenuOpen && (
             <div role="menu" className="absolute right-0 z-50 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
-              <div className="border-b border-slate-100 px-3 py-2">
-                <p className="truncate text-[13px] font-medium text-slate-900">{user?.full_name}</p>
-                <p className="text-xs capitalize text-slate-500">{user?.role}</p>
-              </div>
               <Link role="menuitem" to="/profile" onClick={() => setUserMenuOpen(false)} className={itemCls}>
                 My profile
               </Link>

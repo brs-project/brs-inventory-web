@@ -10,6 +10,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['/', 'Search'],
   ['Ctrl K', 'Search'],
   ['Ctrl D', 'Go to Dashboard'],
+  ['Ctrl B', 'Collapse or expand the menu'],
   ['?', 'Show this list'],
   ['Esc', 'Close dialog or panel'],
 ]
