@@ -28,8 +28,11 @@ export interface InwardFormData {
   targetYardLot: YardLot
   saudaRatePerMt?: number | ''
   basicRatePerKg?: number | ''
-  billType: BillType
+  /** null = not set. Never defaulted. */
+  billType: BillType | null
   billTo: BillTo
+  /** Bill rate in the screen unit (Admin and Manager only). */
+  billRate: number | ''
   /** Consignee / address when billTo is 'Ship to'. */
   shipToAddress: string
 
@@ -68,7 +71,7 @@ export interface SavedWeighbridgeRecord {
   saudaRatePerMt?: number
   basicRatePerKg?: number
   /** Missing on slips reprinted from older records. */
-  billType?: BillType
+  billType?: BillType | null
   billTo?: BillTo
   shipToAddress?: string
   grossWeightMt: number

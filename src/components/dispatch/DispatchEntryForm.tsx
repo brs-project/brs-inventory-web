@@ -688,12 +688,13 @@ export function DispatchEntryForm({
                 {/* Transporter */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                    <label htmlFor="dispatch-transporter" className="text-xs font-medium text-slate-500 uppercase tracking-wide">
                       TRANSPORTER <span className="text-red-500">*</span>
                     </label>
                     <span className="text-xs text-slate-400">Select or custom</span>
                   </div>
                   <SearchableSelect
+                    id="dispatch-transporter"
                     options={transporterOptions}
                     value={transporter}
                     onChange={(val) => {

@@ -438,3 +438,71 @@ describe('computeAutofillPatch', () => {
     expect(computeAutofillPatch<F>({ grade: '', billType: 'C', transporter: '' }, {}, new Set(), {}, defaults)).toEqual({})
   })
 })
+
+// ── 7. Inward Bill rate: billing tier only, never the admin-only rate fields ─────────────────────
+
+describe('Inward Bill rate — role gate, unit, isolation', () => {
+  const src = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8')
+  const quickForm = src('components/inventory/inward/InwardQuickForm.tsx')
+  const workflow = src('components/inventory/inward/InwardWeighbridgeWorkflow.tsx')
+  const service = src('services/inventoryService.ts')
+  const adminOnlyKeys = ['actual_rate', 'rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']
+
+  it('Operator, Viewer and Auditor payloads carry no bill rate, even when a value was typed', async () => {
+    const { inwardBillRatePayload } = await import('../lib/billRate')
+    for (const role of ['operator', 'viewer', 'auditor', undefined, null, '']) {
+      expect(inwardBillRatePayload(role, 42, '₹/kg')).toBeNull()
+    }
+  })
+
+  it('Admin and Manager payloads carry the bill rate in ₹ per kg', async () => {
+    const { inwardBillRatePayload } = await import('../lib/billRate')
+    expect(inwardBillRatePayload('manager', 42.5, '₹/kg')).toBe(42.5)
+    expect(inwardBillRatePayload('Admin', 42.5, '₹/kg')).toBe(42.5)
+    expect(inwardBillRatePayload('manager', '', '₹/kg')).toBeNull()
+  })
+
+  it('follows the rate unit from Settings: ₹/MT input is stored per kg', async () => {
+    const { billRateToPerKg, billRateLabel } = await import('../lib/billRate')
+    expect(billRateToPerKg(42500, '₹/MT')).toBe(42.5)
+    expect(billRateToPerKg(42.5, '₹/kg')).toBe(42.5)
+    expect(billRateToPerKg(-1, '₹/kg')).toBeNull()
+    expect(billRateToPerKg('', '₹/MT')).toBeNull()
+    expect(billRateLabel('₹/MT')).toBe('Bill rate (₹/MT)')
+  })
+
+  it('the Inward form never names an admin-only rate field', () => {
+    for (const k of adminOnlyKeys) expect(quickForm).not.toContain(k)
+  })
+
+  it('the Inward save flow names no admin-only field except the Admin-gated contract lookup', () => {
+    for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(workflow).not.toContain(k)
+    // actual_rate appears only as the contract result, read behind the Admin gate.
+    expect(workflow.match(/actual_rate/g)).toHaveLength(1)
+    expect(workflow).toContain('showAgreedRate ? formData.partyId')
+    expect(workflow).not.toMatch(/actual_rate\s*:/)
+  })
+
+  it('the Bill rate field is gated on the billing permission and sent through the role-checked helper', () => {
+    expect(workflow).toContain('canEnterBillRate(user?.role)')
+    expect(workflow).toContain('bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit)')
+    expect(quickForm).toContain('{showBillRate && (')
+  })
+
+  it('without a bill rate the bill row keeps bill_rate 0, and the service sends no admin-only field of its own', () => {
+    expect(service).toContain('payload.bill_rate != null && payload.bill_rate >= 0 ? payload.bill_rate : 0')
+    const insert = service.slice(service.indexOf("from('bill_settlements').insert({"), service.indexOf("from('bill_settlements').insert({") + 600)
+    for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(insert).not.toContain(k)
+  })
+
+  it('a failed bill row is shown to the user, not only logged', () => {
+    expect(service).toContain('billRowFailed = true')
+    expect(workflow).toContain('createdTxn.billRowFailed')
+    expect(workflow).toContain('toast.warning(BILL_ROW_FAILED_MESSAGE')
+  })
+
+  it('the printed slip carries no bill rate', () => {
+    expect(src('components/inventory/inward/PrintableWeighbridgeSlip.tsx').toLowerCase()).not.toContain('bill rate')
+    expect(src('components/inventory/inward/PrintableWeighbridgeSlip.tsx')).not.toContain('billRate')
+  })
+})

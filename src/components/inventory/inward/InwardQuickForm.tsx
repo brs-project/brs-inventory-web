@@ -4,6 +4,16 @@ import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
+import { BILL_RATE_HELP, billRateLabel } from '@lib/billRate'
+import {
+  BILL_TO_HELP,
+  BILL_TO_LABEL,
+  BILL_TYPE_HELP,
+  BILL_TYPE_LABEL,
+  CHALLAN_LABEL,
+  NOT_SET,
+  TRANSPORTER_LABEL,
+} from '@lib/inwardBillFields'
 import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
@@ -16,6 +26,10 @@ export interface InwardQuickFormProps {
   showRate: boolean
   /** Agreed rate (sauda) is strictly Admin-only. */
   showAgreedRate?: boolean
+  /** Bill rate (Admin and Manager only). */
+  showBillRate?: boolean
+  /** Rate unit from Settings, for example ₹/kg or ₹/MT. */
+  rateUnit?: string
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
@@ -36,14 +50,17 @@ function Segmented<T extends string>({
   value,
   options,
   onChange,
+  labelledBy,
 }: {
   name: string
-  value: T
+  value: T | null
   options: T[]
   onChange: (v: T) => void
+  /** id of the element that names this group */
+  labelledBy?: string
 }) {
   return (
-    <div role="radiogroup" className="inline-flex h-10 w-full overflow-hidden rounded-md border border-slate-300">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex h-10 w-full overflow-hidden rounded-md border border-slate-300">
       {options.map((o) => (
         <label
           key={o}
@@ -77,12 +94,18 @@ const inputClass = (invalid: boolean) =>
 
 function Field({
   label,
+  htmlFor,
+  labelId,
   labelRight,
   error,
   help,
   children,
 }: {
   label: string
+  /** id of the input this label belongs to: makes it a real, clickable label. */
+  htmlFor?: string
+  /** For a group of radio buttons, which has no single input: the id the group points at with aria-labelledby. */
+  labelId?: string
   labelRight?: React.ReactNode
   error?: string
   help?: string
@@ -91,7 +114,11 @@ function Field({
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <label className="block text-sm font-medium text-slate-800">{label}</label>
+        {labelId ? (
+          <span id={labelId} className="block text-sm font-medium text-slate-800">{label}</span>
+        ) : (
+          <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-800">{label}</label>
+        )}
         {labelRight}
       </div>
       {children}
@@ -130,6 +157,8 @@ export function InwardQuickForm({
   netWeightMt,
   showRate,
   showAgreedRate = false,
+  showBillRate = false,
+  rateUnit = '₹/kg',
   rateHint,
   isSubmitting,
   submitError,
@@ -224,7 +253,11 @@ export function InwardQuickForm({
 
   // Enter moves to the next field; Enter on the last field saves.
   const hasRatesPanel = showRate || showAgreedRate
-  const lastSeq = hasRatesPanel && showRates ? (showAgreedRate ? 12 : 11) : 10
+  // Tab order after the bill section: Bill rate (when shown), then Basic rate, then Agreed rate.
+  const billRateSeq = showBillRate ? 11 : 0
+  const basicSeq = 10 + (showBillRate ? 1 : 0) + 1
+  const agreedSeq = basicSeq + (showRate ? 1 : 0)
+  const lastSeq = hasRatesPanel && showRates ? (showAgreedRate ? agreedSeq : basicSeq) : showBillRate ? billRateSeq : 10
   const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const target = e.target as HTMLElement
@@ -435,15 +468,32 @@ export function InwardQuickForm({
       {/* Section 3: Allocation & Bill Details */}
       <Section title="Godown & Bill Details">
         <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-          <Field label="Type of bill">
+          <Field
+            label={BILL_TYPE_LABEL}
+            labelId="inward-bill-type-label"
+            help={BILL_TYPE_HELP}
+            labelRight={
+              values.billType ? (
+                <button
+                  type="button"
+                  onClick={() => onChange('billType', null)}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Clear
+                </button>
+              ) : (
+                <span className="text-xs font-medium text-slate-500">{NOT_SET}</span>
+              )
+            }
+          >
             <div data-seq={8}>
-              <Segmented<BillType> name="billType" value={values.billType} options={['NC', 'C']} onChange={(v) => onChange('billType', v)} />
+              <Segmented<BillType> name="billType" labelledBy="inward-bill-type-label" value={values.billType} options={['NC', 'C']} onChange={(v) => onChange('billType', v)} />
             </div>
           </Field>
 
-          <Field label="Bill to">
+          <Field label={BILL_TO_LABEL} labelId="inward-bill-to-label" help={BILL_TO_HELP}>
             <div data-seq={9}>
-              <Segmented<BillTo> name="billTo" value={values.billTo} options={['Ship to', 'Godown']} onChange={(v) => onChange('billTo', v)} />
+              <Segmented<BillTo> name="billTo" labelledBy="inward-bill-to-label" value={values.billTo} options={['Ship to', 'Godown']} onChange={(v) => onChange('billTo', v)} />
             </div>
           </Field>
 
@@ -474,6 +524,22 @@ export function InwardQuickForm({
             </Field>
           )}
 
+          {showBillRate && (
+            <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
+              <input
+                id="inward-bill-rate"
+                data-seq={billRateSeq}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={values.billRate ?? ''}
+                onChange={(e) => onChange('billRate', num(e.target.value))}
+                placeholder="0"
+                className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+              />
+            </Field>
+          )}
         </div>
       </Section>
 
@@ -490,8 +556,9 @@ export function InwardQuickForm({
           </button>
           {showMore && (
             <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-              <Field label="Transporter" help="Leave empty for your own lorry.">
+              <Field label={TRANSPORTER_LABEL} htmlFor="inward-transporter" help="Leave empty for your own lorry.">
                 <SearchableSelect
+                  id="inward-transporter"
                   options={transporterOptions}
                   value={values.transporterName}
                   onChange={(v) => onChange('transporterName', v)}
@@ -499,8 +566,9 @@ export function InwardQuickForm({
                   searchPlaceholder="Type transporter name"
                 />
               </Field>
-              <Field label="Challan no.">
+              <Field label={CHALLAN_LABEL} htmlFor="inward-challan-no">
                 <input
+                  id="inward-challan-no"
                   value={values.supplierChallanNo}
                   onChange={(e) => onChange('supplierChallanNo', e.target.value)}
                   className={cn(inputClass(false), 'font-mono')}
@@ -526,7 +594,7 @@ export function InwardQuickForm({
                 {showRate && (
                   <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
                     <input
-                      data-seq={11}
+                      data-seq={basicSeq}
                       type="number"
                       inputMode="decimal"
                       step="any"
@@ -542,7 +610,7 @@ export function InwardQuickForm({
                 {showAgreedRate && (
                   <Field label="Agreed rate (₹/kg)" help={rateHint ?? 'The price agreed with the supplier. Leave empty if not known yet.'}>
                     <input
-                      data-seq={12}
+                      data-seq={agreedSeq}
                       type="number"
                       inputMode="decimal"
                       step="any"

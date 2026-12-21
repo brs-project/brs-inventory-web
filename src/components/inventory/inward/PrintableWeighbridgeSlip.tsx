@@ -1,3 +1,4 @@
+import { billTypeText } from '@lib/inwardBillFields'
 import { X, Printer } from 'lucide-react'
 import type { SavedWeighbridgeRecord } from './types'
 import { formatISTDate } from '@lib/dateUtils'
@@ -81,7 +82,7 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
     { label: 'Grade', value: record.qualityName },
     { label: 'Transporter', value: record.transporterName || 'Own vehicle' },
     { label: 'Challan no.', value: record.supplierChallanNo, mono: true },
-    { label: 'Type of bill', value: record.billType },
+    { label: 'Type of bill', value: billTypeText(record.billType) },
     record.billTo === 'Ship to'
       ? { label: 'Ship to', value: record.shipToAddress || 'Ship to' }
       : { label: 'Godown bay', value: record.targetYardLot },

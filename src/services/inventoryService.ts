@@ -79,6 +79,8 @@ export interface CreateInventoryTransactionInput {
   bill_type?: 'NC' | 'C';
   bill_to?: 'Ship to' | 'Godown';
   bill_to_target?: string;
+  /** Bill rate, INR per kg. Billing tier only (Admin, Manager); leave out for every other role. */
+  bill_rate?: number | null;
   /**
    * Basic rate, INR per kg. Stored in inventory_transaction_rates, which the database hides from
    * operators and viewers (migration 20261211010000). Pass it only for roles that may see money.
@@ -220,7 +222,7 @@ export async function fetchInventoryTransactions(
 /** Create a live inventory transaction in Supabase */
 export async function createInventoryTransaction(
   payload: CreateInventoryTransactionInput
-): Promise<InventoryTransaction & { billFieldsSkipped?: boolean }> {
+): Promise<InventoryTransaction & { billFieldsSkipped?: boolean; billRowFailed?: boolean }> {
   const transaction_date =
     payload.transactionDate ||
     (payload.transaction_date instanceof Date
@@ -328,6 +330,7 @@ export async function createInventoryTransaction(
   }
 
   // Auto-sync inward entry into public.bill_settlements for commercial under-billing
+  let billRowFailed = false;
   if (transaction_type === 'INWARD') {
     try {
       const saudaKgRate = payload.saudaRatePerMt
@@ -345,18 +348,21 @@ export async function createInventoryTransaction(
         lorry_no: lorry_number,
         quantity_mt: weight_mt,
         actual_rate: saudaKgRate,
-        bill_rate: 0,
+        // Only the billing tier sends a bill rate; everyone else leaves it at 0 (the database enforces it for operators).
+        bill_rate: payload.bill_rate != null && payload.bill_rate >= 0 ? payload.bill_rate : 0,
         payment_status: 'pending',
         notes: invoice_no ? `Inward Slip: ${invoice_no}` : null,
       });
       if (billErr) {
         // The weighment itself is saved; the bill row can be added later from Billing.
         console.warn('[inventoryService] Bill row not created for this inward entry:', billErr.message);
+        billRowFailed = true;
       } else {
         console.log('[inventoryService] Successfully auto-synced inward consignment to bill_settlements.');
       }
     } catch (syncErr) {
       console.warn('[inventoryService] Notice: auto-sync to bill_settlements warning:', syncErr);
+      billRowFailed = true;
     }
   }
 
@@ -422,6 +428,7 @@ export async function createInventoryTransaction(
     parties: partyObj,
     qualities: qualityObj,
     billFieldsSkipped,
+    billRowFailed,
   };
 }
 
