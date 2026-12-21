@@ -8,7 +8,10 @@
 import {
   BadgePercent,
   BarChart3,
+  Cog,
+  Database,
   Factory,
+  FileText,
   Gauge,
   Layers,
   PackageOpen,
@@ -18,6 +21,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Truck,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import { canSeeMoney } from './permissions'
@@ -46,6 +50,8 @@ export interface NavGroup {
   title?: string
   /** Closed until opened, unless it holds the page being viewed. */
   defaultOpen: boolean
+  /** Shown for the group on the narrow rail. */
+  icon?: LucideIcon
   items: NavItem[]
 }
 
@@ -57,6 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'operations',
+    icon: Workflow,
     title: 'Operations',
     defaultOpen: true,
     items: [
@@ -67,6 +74,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'reports',
+    icon: FileText,
     title: 'Reports',
     defaultOpen: true,
     items: [
@@ -76,6 +84,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'masters',
+    icon: Database,
     title: 'Masters',
     defaultOpen: false,
     items: [
@@ -87,6 +96,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'admin',
+    icon: Cog,
     title: 'Admin',
     defaultOpen: false,
     items: [
@@ -151,6 +161,28 @@ export function initialsOf(name: string): string {
     .join('')
 }
 
+/** Rail: a titled group with several items opens a flyout. A single item, or an untitled group, is a plain link. */
+export function isFlyoutGroup(group: NavGroup): boolean {
+  return Boolean(group.title) && group.items.length > 1
+}
+
+/** Every string the sidebar draws from this config: titles, labels, tooltips, flyout titles and aria-labels. */
+export const groupToggleLabel = (g: NavGroup) => `${g.title} group`
+export const flyoutLabel = (g: NavGroup) => `${g.title} menu`
+export const GROUP_ACTIVE_NOTE = 'contains the current page'
+export const FIXED_UI_TEXT = [
+  'Sidebar', 'Main', 'Collapse menu', 'Expand menu', 'Close menu', 'Sign out', 'Account menu',
+] as const
+
+export function navTexts(roleRaw: string | null | undefined): string[] {
+  const out: string[] = [...FIXED_UI_TEXT, GROUP_ACTIVE_NOTE]
+  for (const g of visibleNavGroups(roleRaw)) {
+    if (g.title) out.push(g.title, groupToggleLabel(g), flyoutLabel(g))
+    for (const i of g.items) out.push(i.label)
+  }
+  return out
+}
+
 // ---- remembered sidebar state -------------------------------------------------------------------------------
 export const RAIL_KEY = 'brs.sidebar.rail'
 export const GROUPS_KEY = 'brs.sidebar.groups'
@@ -174,4 +206,42 @@ export function readOpenGroups(raw: string | null): Record<string, boolean> {
     /* damaged value: keep the defaults */
   }
   return base
+}
+
+// ---- version 2 of the remembered open/closed state -----------------------------------------------------------
+// Version 1 saved the whole map, including values that were only defaults or automatic opens, so a saved value
+// could not be told from a real choice. Version 2 saves only groups the person opened or closed by hand.
+// A version 1 value is therefore ignored (and removed once): it holds no choice we can trust.
+export const GROUPS_KEY_V2 = 'brs.sidebar.groups.v2'
+export const LEGACY_GROUPS_KEY = GROUPS_KEY
+
+/** Reads the hand-made choices. Anything that is not the version 2 format, or is damaged, gives no choices. */
+export function readChoices(raw: string | null): Record<string, boolean> {
+  if (!raw) return {}
+  try {
+    const saved = JSON.parse(raw) as { v?: unknown; groups?: unknown }
+    if (!saved || saved.v !== 2 || !saved.groups || typeof saved.groups !== 'object') return {}
+    const known = defaultOpenGroups()
+    const out: Record<string, boolean> = {}
+    for (const [k, v] of Object.entries(saved.groups as Record<string, unknown>)) {
+      if (k in known && typeof v === 'boolean') out[k] = v
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function serializeChoices(choices: Record<string, boolean>): string {
+  return JSON.stringify({ v: 2, groups: choices })
+}
+
+/** What is open on first paint: the defaults, with the person's own choices on top. */
+export function resolveOpenGroups(choices: Record<string, boolean>): Record<string, boolean> {
+  return { ...defaultOpenGroups(), ...choices }
+}
+
+/** Opening because the page being viewed is inside the group. This is not a choice and is never saved. */
+export function withActiveOpen(open: Record<string, boolean>, activeId: string | null): Record<string, boolean> {
+  return activeId && !open[activeId] ? { ...open, [activeId]: true } : open
 }
