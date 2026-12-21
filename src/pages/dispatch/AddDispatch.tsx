@@ -36,12 +36,15 @@ const inputCls =
 
 function Field({
   label,
+  htmlFor,
   labelRight,
   error,
   help,
   children,
 }: {
   label: string
+  /** id of the control this label belongs to */
+  htmlFor?: string
   labelRight?: React.ReactNode
   error?: string
   help?: string
@@ -50,7 +53,7 @@ function Field({
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <label className="block text-sm font-medium text-slate-800">{label}</label>
+        <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-800">{label}</label>
         {labelRight}
       </div>
       {children}
@@ -386,8 +389,9 @@ export function AddDispatch() {
           {/* Group 3 & 4: Transporter, Bill Reference & Date */}
           <Section title="Transporter, Bill Reference & Date">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-3">
-              <Field label="Transporter">
+              <Field label="Transporter" htmlFor="dispatch-transporter">
                 <select
+                  id="dispatch-transporter"
                   data-seq="5"
                   name="transporterId"
                   value={form.transporterId}

@@ -1,3 +1,4 @@
+import { INITIAL_BILL_TYPE } from '@lib/inwardBillFields'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Printer } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,7 +23,7 @@ import type {
 /** Starting values of the fields a party's last entry may pre-fill. */
 const AUTOFILL_DEFAULTS: Partial<InwardFormData> = {
   qualityGradeId: '',
-  billType: 'C',
+  billType: INITIAL_BILL_TYPE,
   billTo: 'Godown',
   targetYardLot: 'Main Yard',
   transporterName: '',
@@ -135,7 +136,7 @@ export function InwardWeighbridgeWorkflow() {
     targetYardLot: 'Main Yard',
     saudaRatePerMt: '',
     basicRatePerKg: '',
-    billType: 'C',
+    billType: INITIAL_BILL_TYPE,
     billTo: 'Godown',
     shipToAddress: '',
     grossWeightMt: '',
@@ -296,7 +297,7 @@ export function InwardWeighbridgeWorkflow() {
         status: 'Completed',
         // Agreed rate is strictly Admin-only: never sent from non-Admin sessions.
         saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : '',
-        bill_type: formData.billType,
+        bill_type: formData.billType ?? undefined, // not set stays NULL: never guessed
         bill_to: formData.billTo,
         bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
         // Basic rate is money: never sent from an operator/viewer session.
