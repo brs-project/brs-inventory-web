@@ -91,3 +91,47 @@ Use ZZSEED- data. Never test writes on live grades.
 - [ ] Dispatch next: opens Add dispatch with the grade and the grade's stock quantity; the form never says it is lot-specific.
 - [ ] `select * from get_stock_position()` as Admin: every grade shows opening, inward, dispatch, adjustments, closing, stored and gap; gaps only where explained above.
 - [ ] Two dispatches of the same grade at the same moment (test grade): one succeeds, the other is refused.
+
+## Update after merge (2026-12-18)
+
+- Branch merged to `main` as PR #2 (`aa894ce`) and deployed (GitHub Pages run #33). Reported by the owner.
+- `20261224000000_lock_actual_rate_writes.sql` (BEFORE trigger: only Admin can set or change `actual_rate`) applied on production. Reported; **no backup was taken first**. Rollback: `drop trigger if exists bill_settlements_rate_guard on public.bill_settlements;`
+- Also fixed in `904747d`: managers and accountants could not save a bill from `/billing/add` because the hidden agreed-rate field was required (bug since `cf205a4`).
+- The 404 on `/billing/add` is a GitHub Pages direct-load fallback, not a database call.
+
+### Live verification status (owner runs these; none had results when this was written)
+
+| Check | Result |
+| --- | --- |
+| Admin screens on the deployed build (Billing, Rate Variance, Settings, CSV) | Reported passing |
+| `authenticated` role cannot select `actual_rate`; can select `bill_rate` | Reported passing |
+| 3 Operator inward save still creates the bill row | **Not run** |
+| 1 Manager Save bill fires POST 201; saved `actual_rate` is the contract rate | **Not run** |
+| 2 Manager edit leaves `actual_rate` unchanged | **Not run** |
+| 5 Manager PATCH `{"actual_rate": 1}` is ignored | **Not run** |
+| 4 Admin manual rate kept after editing quantity | **Not run** |
+| Manager read check (Billing list loads, rate screens blocked) | **Not run** |
+| `20261223` grant check query output | **Not seen** |
+
+Cleanup needed after the checks: the ZZSEED rows created by the checks, the two temporary test accounts (Auth and `user_profiles`), and the ZZSEED grades and rows already in production.
+
+### Database-level results for `20261224` (owner ran `supabase/drafts/zzseed_write_lock_test_rollback.sql`)
+
+Run in the SQL Editor, one transaction, rolled back, impersonating the three real test users with `SET LOCAL ROLE authenticated`. Result reported by the owner: 36 checks, 0 failed. A first run had 8 failures, all because the operator test account had no linked `user_profiles` row (`app_role()` returned NULL). Once linked, the same script passed unchanged.
+
+| Check | Level | Result |
+| --- | --- | --- |
+| 3 Operator inward-style insert creates the bill row (contract date, no contract, and an attempted rate of 9 never stored) | Database | Pass (reported) |
+| 1 Manager insert sends `actual_rate = bill_rate`; stored value is the contract rate; NULL when no contract | Database | Pass (reported) |
+| 2 Manager edit of quantity and bill rate leaves `actual_rate` unchanged | Database | Pass (reported) |
+| 5 Manager direct write of `actual_rate` (1, NULL, 99) is ignored | Database | Pass (reported) |
+| 4 Admin manual rate kept and recorded MANUAL, through later admin and manager edits; admin insert with typed rate wins | Database | Pass (reported) |
+| Audit rows for link and override contain no `actual_rate` value | Database | Pass (reported) |
+
+Still **not run**, because they need the live screens:
+- Manager Save bill on `/billing/add` fires POST 201 (the `904747d` fix) and the autofill and contract-link UI.
+- Operator inward save in the app, including the stock change. The inward screen swallows a failed bill insert with a console warning, so watch the console.
+- Manager read check (Billing list loads, rate screens blocked) and the `20261223` grant check output.
+- The compact sidebar (`5cabc6e`) on the deployed build.
+
+Rollback of the write lock stays: `drop trigger if exists bill_settlements_rate_guard on public.bill_settlements;`
