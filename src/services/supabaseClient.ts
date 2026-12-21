@@ -60,7 +60,7 @@ export type Database = {
       }
       bill_settlements: {
         Row: {
-          actual_rate: number
+          actual_rate: number | null
           amount_paid: number | null
           bank_utr: string | null
           bill_date: string
@@ -84,7 +84,7 @@ export type Database = {
           settled_by: string | null
         }
         Insert: {
-          actual_rate: number
+          actual_rate?: number | null
           amount_paid?: number | null
           bank_utr?: string | null
           bill_date?: string
@@ -108,7 +108,7 @@ export type Database = {
           settled_by?: string | null
         }
         Update: {
-          actual_rate?: number
+          actual_rate?: number | null
           amount_paid?: number | null
           bank_utr?: string | null
           bill_date?: string

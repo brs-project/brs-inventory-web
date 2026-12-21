@@ -347,7 +347,8 @@ export async function createInventoryTransaction(
         quality_grade_id,
         lorry_no: lorry_number,
         quantity_mt: weight_mt,
-        actual_rate: saudaKgRate,
+        // Agreed rate: only when one was entered (Admin). Every other role sends no actual_rate at all.
+        ...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {}),
         // Only the billing tier sends a bill rate; everyone else leaves it at 0 (the database enforces it for operators).
         bill_rate: payload.bill_rate != null && payload.bill_rate >= 0 ? payload.bill_rate : 0,
         payment_status: 'pending',
