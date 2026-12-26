@@ -1,7 +1,8 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
-import { agreedRateField, agreedRateProblem } from '@lib/billFormRules'
+import { agreedRateField, agreedRateProblem, agreedRateToSend, mayAutofillAgreedRate } from '@lib/billFormRules'
+import { NOT_RATED, isUnrated, settleProblem, toRateOrNull } from '@lib/agreedRate'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -81,6 +82,9 @@ export function BillEntryForm({
   isAdmin = false,
 }: BillEntryFormProps) {
   const formId = useId()
+  /** An existing bill with no agreed rate. It opens blank and stays unrated unless a rate is typed in. */
+  const editingUnrated = isAdmin && !!initialData && isUnrated(initialData)
+  const autofillAgreed = mayAutofillAgreedRate(isAdmin, editingUnrated)
   // Dynamically load party & quality options from live Supabase tables
   const [parties, setParties] = useState<
     { id: string; code: string; name: string; types: string[]; gstin: string | null }[]
@@ -272,14 +276,14 @@ export function BillEntryForm({
     if (!contractRate) return
     const isEmpty = (v: unknown) => v === '' || v == null || (typeof v === 'number' && Number.isNaN(v))
     const prev = autoFilled.current
-    if (isAdmin && (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual))) {
+    if (autofillAgreed && (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual))) {
       setValue('actual_rate', contractRate.actual_rate, { shouldValidate: true })
     }
     if (isEmpty(getValues('bill_rate')) || (prev && getValues('bill_rate') === prev.bill)) {
       setValue('bill_rate', contractRate.over_billing_rate, { shouldValidate: true })
     }
     autoFilled.current = { actual: contractRate.actual_rate, bill: contractRate.over_billing_rate }
-  }, [contractRate, getValues, setValue, isAdmin])
+  }, [contractRate, getValues, setValue, autofillAgreed])
 
   // Find party object
   const matchedParty = useMemo(() => {
@@ -310,8 +314,9 @@ export function BillEntryForm({
   const handleQualitySelect = (id: string) => {
     setValue('quality_id', id, { shouldValidate: true, shouldDirty: true })
     const q = qualities.find((item) => item.id === id)
-    if (isAdmin && q && (!watchedActualRate || watchedActualRate === 0)) {
-      setValue('actual_rate', Number(q.default_rate_per_kg || 0), {
+    // Only a blank field is filled, and only with a real default: no default must not become a rate of 0.
+    if (autofillAgreed && q && toRateOrNull(watchedActualRate) === null && Number(q.default_rate_per_kg) > 0) {
+      setValue('actual_rate', Number(q.default_rate_per_kg), {
         shouldValidate: true,
         shouldDirty: true,
       })
@@ -386,7 +391,9 @@ export function BillEntryForm({
       return;
     }
     // Only Admin enters the agreed rate; for everyone else the field is hidden and optional.
-    const rateMsg = agreedRateProblem(isAdmin, data.actual_rate)
+    const rateMsg =
+      agreedRateProblem(isAdmin, data.actual_rate, editingUnrated) ??
+      (isAdmin ? settleProblem(toRateOrNull(data.actual_rate), data.payment_status, initialData?.payment_status) : null)
     if (rateMsg) {
       setError('actual_rate', { type: 'required', message: rateMsg })
       return
@@ -430,7 +437,7 @@ export function BillEntryForm({
         quantity_mt: data.quantity_mt,
         bill_rate: data.bill_rate,
         // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
-        actual_rate: isAdmin ? data.actual_rate : undefined,
+        actual_rate: agreedRateToSend(isAdmin, data.actual_rate),
         payment_status: data.payment_status,
         rtgs_reference: data.rtgs_reference?.trim() || undefined,
         remarks: data.remarks?.trim() || undefined,
@@ -609,7 +616,9 @@ export function BillEntryForm({
                   aria-invalid={!!errors.actual_rate}
                   className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
                 />
-                <p className="mt-1 text-sm text-slate-600">Rate you agreed on</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {editingUnrated ? `${NOT_RATED} yet. Leave blank to keep it that way.` : 'Rate you agreed on'}
+                </p>
                 {err(errors.actual_rate?.message)}
               </div>
             )}

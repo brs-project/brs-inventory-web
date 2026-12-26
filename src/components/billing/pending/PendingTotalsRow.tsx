@@ -1,10 +1,14 @@
 import { formatCurrency } from '@lib/billCalculations'
+import { excludedNote } from '@lib/agreedRate'
 
 export interface PendingTotalsRowProps {
   totalEntries: number
   totalQuantityMT: number
-  avgRateDiff: number
+  /** Null when no bill in the list has an agreed rate. */
+  avgRateDiff: number | null
   netRtgsAmount: number
+  /** Bills left out of the average and the amount because they have no agreed rate. */
+  unratedCount?: number
 }
 
 export function PendingTotalsRow({
@@ -12,6 +16,7 @@ export function PendingTotalsRow({
   totalQuantityMT,
   avgRateDiff,
   netRtgsAmount,
+  unratedCount = 0,
 }: PendingTotalsRowProps) {
   return (
     <tfoot className="bg-[#F8F9FA] border-t-2 border-[#E5E7EB] select-none text-xs">
@@ -43,7 +48,7 @@ export function PendingTotalsRow({
         {/* 6. Rate Spread */}
         <td className="w-44 px-3 py-3 text-right">
           <div className="font-mono text-xs font-semibold text-[#4B5563] tabular-nums">
-            {avgRateDiff >= 0 ? '+' : ''}₹{avgRateDiff.toFixed(2)}
+            {avgRateDiff === null ? '—' : `${avgRateDiff >= 0 ? '+' : ''}₹${avgRateDiff.toFixed(2)}`}
             <span className="text-[10px] font-normal text-slate-400 ml-1 uppercase">
               /kg avg
             </span>
@@ -59,6 +64,7 @@ export function PendingTotalsRow({
             <div className="font-mono font-bold text-amber-950 text-base tabular-nums">
               {formatCurrency(Math.abs(netRtgsAmount))}
             </div>
+            {unratedCount > 0 && <div className="text-[11px] text-slate-500">{excludedNote(unratedCount)}</div>}
           </div>
         </td>
 

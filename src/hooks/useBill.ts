@@ -8,6 +8,7 @@ import {
   fetchLinkedContractId,
   deleteBillSettlement as apiDeleteBill,
 } from '@/services/billingService'
+import { SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
 
 export function useDispatchPartyLookup() {
@@ -156,6 +157,7 @@ export function useBill() {
         underCount,
         overCount,
         exactCount,
+        unratedCount: filtered.filter(isUnrated).length,
       }
     },
     [getBillEntries]
@@ -283,6 +285,8 @@ export function useBill() {
   ): Promise<void> => {
     setIsSaving(true)
     try {
+      // Checked before the first one is settled, so a mixed selection is refused as a whole.
+      if (entries.some((e) => ids.includes(e.id) && isUnrated(e))) throw new Error(SETTLE_NEEDS_RATE)
       for (const id of ids) {
         await apiSettleBill(id, utrNumber)
       }

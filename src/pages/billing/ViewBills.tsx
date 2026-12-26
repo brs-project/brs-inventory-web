@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { PageHeader } from '@components/ui/PageHeader'
 import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
@@ -11,6 +12,7 @@ import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { getBillCSVData, getPendingRTGSExcelConfig } from '@lib/reportConfigs'
 import { exportToExcel } from '@lib/exportExcel'
+import { SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
 import { exportToCSV } from '@lib/exportCSV'
 import type { BillEntry, BillFilters as BillFiltersType } from '@types'
 
@@ -62,6 +64,10 @@ export function ViewBills() {
   }
 
   const handlePayClick = (entry: BillEntry) => {
+    if (isUnrated(entry)) {
+      toast.error(SETTLE_NEEDS_RATE)
+      return
+    }
     setPayEntry(entry)
     setIsPayOpen(true)
   }

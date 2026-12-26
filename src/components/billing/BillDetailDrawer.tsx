@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { formatCurrency } from '@lib/billCalculations'
+import { NOT_RATED, isUnrated } from '@lib/agreedRate'
 import { StatusText } from '@components/ui/StatusDot'
 import type { BillEntry } from '@types'
 
@@ -54,14 +55,15 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
   const isUnder = entry.billing_type === 'under'
   const isOver = entry.billing_type === 'over'
   const isExact = entry.billing_type === 'exact'
+  const unrated = isUnrated(entry)
   const kg = entry.quantity_kg || entry.quantity_mt * 1000
-  const diff = Math.abs(entry.rate_difference)
+  const diff = Math.abs(entry.rate_difference ?? 0)
   const amount = Math.abs(entry.rtgs_amount)
   const supplier = entry.parties?.party_name || '—'
 
   const settled = entry.payment_status === 'paid'
   const partial = entry.payment_status === 'partial'
-  const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact
+  const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact && !unrated
   const statusLabel = isExact ? 'Nothing to pay' : settled ? 'Settled' : partial ? 'Part paid' : 'Pending'
   const statusTone = isExact ? 'neutral' : settled ? 'success' : partial ? 'warning' : 'warning'
   const utr = entry.rtgs_reference || entry.bank_utr || entry.bankUtr
@@ -101,21 +103,22 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
             <h3 className="text-sm font-semibold text-zinc-900">Calculation</h3>
             <dl className="mt-2 divide-y divide-zinc-100 border-y border-zinc-200">
               <Row label="Quantity" value={`${IN(entry.quantity_mt, 3)} MT × 1,000 = ${IN(kg, 0)} kg`} />
-              {isAdmin && <Row label="Agreed rate (₹/kg)" value={IN(entry.actual_rate)} />}
+              {isAdmin && <Row label="Agreed rate (₹/kg)" value={entry.actual_rate === null ? NOT_RATED : IN(entry.actual_rate)} />}
               <Row label="Invoice rate (₹/kg)" value={IN(entry.bill_rate)} />
               {isAdmin && (
                 <Row
                   label="Difference (₹/kg)"
-                  value={`${isOver ? '−' : ''}${IN(diff)}`}
+                  value={unrated ? NOT_RATED : `${isOver ? '−' : ''}${IN(diff)}`}
                 />
               )}
-              {isAdmin && <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />}
+              {isAdmin && !unrated && <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />}
             </dl>
             {isAdmin && (
               <p className="mt-2 text-sm text-zinc-700">
                 {isUnder && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
                 {isOver && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
                 {isExact && 'Invoice matches the agreed rate. No adjustment.'}
+                {unrated && 'This bill has no agreed rate yet. Enter it to work out the amount and settle the bill.'}
               </p>
             )}
           </section>
