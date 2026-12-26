@@ -19,6 +19,7 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8')
 const ROLES = ['admin', 'manager', 'accountant', 'auditor', 'operator', 'viewer'] as const
 const who = (pred: (r: string) => boolean) => ROLES.filter(pred)
 const QUICK = read('src/components/inventory/inward/InwardQuickForm.tsx')
+const ADMIN_LABELS = read('src/lib/adminFieldLabels.ts')
 const FLOW = read('src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx')
 const SERVICE = read('src/services/inventoryService.ts')
 const BILLING = read('src/components/billing/BillEntryForm.tsx')
@@ -46,7 +47,7 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
   it('Agreed rate (ACTUAL): state saudaRatePerMt -> payload saudaRatePerMt -> bill_settlements.actual_rate; Admin only; auto-filled from a contract, Admin can overwrite', () => {
     expect(FLOW).toContain('const showAgreedRate = isAdmin')
     expect(FLOW).toContain("saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : ''")
-    expect(QUICK).toContain('label="Agreed rate (₹/kg)"')
+    expect(ADMIN_LABELS).toContain("AGREED_RATE_LABEL = 'Agreed rate (₹/kg)'")
     expect(FLOW).toContain('f.saudaRatePerMt === \'\' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f')
     expect(SERVICE).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
   })
@@ -71,11 +72,11 @@ describe('Bill-number map, keyed by COLUMN', () => {
   const add = read('src/pages/dispatch/AddDispatch.tsx')
   const edit = read('src/components/dispatch/DispatchEntryForm.tsx')
   const svc = read('src/services/dispatchService.ts')
-  it('Dispatch add: visible "Bill no." (outwardBillNo) writes dispatch_records.outward_bill_no; purchase_bill_no is a generated PB-xxxx', () => {
+  it('Dispatch add: visible "Dispatch bill no." (outwardBillNo) writes dispatch_records.outward_bill_no; purchase_bill_no is a generated PB-xxxx', () => {
     expect(add).toContain('outward_bill_no: form.outwardBillNo.trim() || newBillNo()')
     expect(add).toContain('purchase_bill_no: `PB-${Date.now().toString().slice(-4)}`')
   })
-  it('Dispatch edit: BILL NO (billNumber) -> purchase_bill_no; DISPATCH BILL NO (dispatchBillNumber) -> outward_bill_no', () => {
+  it('Dispatch edit: Purchase ref. (billNumber) -> purchase_bill_no; Dispatch bill no. (dispatchBillNumber) -> outward_bill_no', () => {
     expect(edit).toContain('bill_number: billNumber.trim()')
     expect(edit).toContain('dispatch_bill_number: dispatchBillNumber.trim() || nextSuggestedDB')
     expect(svc).toContain("formData.purchaseBillNo ?? formData.purchase_bill_no ?? formData.bill_number")
@@ -100,7 +101,7 @@ describe('Rate unit: CURRENT fallbacks (recorded, not changed in Phase 1)', () =
     expect(settings.match(/rate_unit: data\.rate_unit \|\| '₹\/kg'/g)).toHaveLength(2)
     expect(QUICK).toContain("rateUnit = '₹/kg',")
     expect(QUICK).toContain('label="Basic rate (₹/kg)"')
-    expect(QUICK).toContain('label="Agreed rate (₹/kg)"')
+    expect(ADMIN_LABELS).toContain("AGREED_RATE_LABEL = 'Agreed rate (₹/kg)'")
   })
   it('components that call the unit hook or take it as a prop', () => {
     const users = ['src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx', 'src/components/inventory/inward/InwardQuickForm.tsx']

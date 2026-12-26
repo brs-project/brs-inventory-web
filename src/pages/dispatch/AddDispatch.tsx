@@ -2,11 +2,14 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
+import { FormSection } from '@components/inventory/transaction-form/FormSection'
 import { SlipSheet } from '@components/print/SlipSheet'
+import { Field } from '@components/ui/Field'
 import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { availableMt, overDispatchMessage } from '@lib/dispatchGuard'
+import { FIELD_LABELS } from '@lib/fieldLabels'
 
 interface FormDataState {
   dispatchDate: string
@@ -33,55 +36,6 @@ const emptyForm = (): FormDataState => ({
 
 const inputCls =
   'h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
-
-function Field({
-  label,
-  htmlFor,
-  labelRight,
-  error,
-  help,
-  children,
-}: {
-  label: string
-  /** id of the control this label belongs to */
-  htmlFor?: string
-  labelRight?: React.ReactNode
-  error?: string
-  help?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-800">{label}</label>
-        {labelRight}
-      </div>
-      {children}
-      {error ? (
-        <p className="text-xs text-red-600">{error}</p>
-      ) : help ? (
-        <p className="text-xs text-slate-500">{help}</p>
-      ) : null}
-    </div>
-  )
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
-  return (
-    <section className="space-y-2.5">
-      <div className="border-b border-slate-100 pb-1.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">{title}</h2>
-      </div>
-      {children}
-    </section>
-  )
-}
 
 export function AddDispatch() {
   const [parties, setParties] = useState<any[]>([])
@@ -292,9 +246,9 @@ export function AddDispatch() {
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
         >
           {/* Group 1: Vehicle & Customer */}
-          <Section title="Vehicle & Customer">
+          <FormSection variant="plain" className="space-y-2.5" title="Vehicle & Customer">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label="Lorry no." error={err('lorryNo')}>
+              <Field label={FIELD_LABELS.lorryNo} error={err('lorryNo')}>
                 <input
                   data-seq="1"
                   name="lorryNo"
@@ -315,7 +269,7 @@ export function AddDispatch() {
                 />
               </Field>
 
-              <Field label="Buyer" error={err('partyId')}>
+              <Field label={FIELD_LABELS.buyer} error={err('partyId')}>
                 <select
                   data-seq="2"
                   name="partyId"
@@ -334,12 +288,12 @@ export function AddDispatch() {
                 </select>
               </Field>
             </div>
-          </Section>
+          </FormSection>
 
           {/* Group 2: Grade & Weight */}
-          <Section title="Grade & Weight">
+          <FormSection variant="plain" className="space-y-2.5" title="Grade & Weight">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label="Grade" error={err('qualityGradeId')}>
+              <Field label={FIELD_LABELS.grade} error={err('qualityGradeId')}>
                 <select
                   data-seq="3"
                   name="qualityGradeId"
@@ -359,7 +313,7 @@ export function AddDispatch() {
 
               <Field
                 help={availMt != null ? `In stock for this grade: ${availMt.toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT` : undefined}
-                label="Weight on bill (MT)"
+                label={FIELD_LABELS.weightOnBill}
                 labelRight={
                   weightKg > 0 ? (
                     <span className="font-mono text-xs text-slate-600 tabular-nums">
@@ -384,12 +338,12 @@ export function AddDispatch() {
                 />
               </Field>
             </div>
-          </Section>
+          </FormSection>
 
           {/* Group 3 & 4: Transporter, Bill Reference & Date */}
-          <Section title="Transporter, Bill Reference & Date">
+          <FormSection variant="plain" className="space-y-2.5" title="Transporter, Bill Reference & Date">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-3">
-              <Field label="Transporter" htmlFor="dispatch-transporter">
+              <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter">
                 <select
                   id="dispatch-transporter"
                   data-seq="5"
@@ -408,7 +362,7 @@ export function AddDispatch() {
                 </select>
               </Field>
 
-              <Field label="Bill no.">
+              <Field label={FIELD_LABELS.dispatchBillNo}>
                 <input
                   data-seq="6"
                   name="outwardBillNo"
@@ -419,7 +373,7 @@ export function AddDispatch() {
               </Field>
 
               <Field
-                label="Date"
+                label={FIELD_LABELS.date}
                 labelRight={
                   formattedDate ? (
                     <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
@@ -441,7 +395,7 @@ export function AddDispatch() {
                 />
               </Field>
             </div>
-          </Section>
+          </FormSection>
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
             <button

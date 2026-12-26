@@ -7,6 +7,7 @@ import {
   XCircle,
   Check,
 } from 'lucide-react'
+import { FIELD_LABELS } from '@lib/fieldLabels'
 import { cn } from '@lib/utils'
 import type { Party, Quality } from '@types'
 
@@ -233,7 +234,7 @@ export function DispatchPreviewPanel({
           </div>
 
           <div className="flex justify-between items-center py-1">
-            <span className="text-slate-400 font-medium shrink-0 w-20">Bill No:</span>
+            <span className="text-slate-400 font-medium shrink-0 w-24">{FIELD_LABELS.purchaseRef}</span>
             <span className="font-mono text-slate-600 text-right truncate flex-1">
               {data.bill_number || <span className="text-slate-300 italic font-normal">—</span>}
             </span>

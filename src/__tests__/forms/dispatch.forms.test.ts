@@ -59,7 +59,7 @@ describe('Dispatch add: payload by column, per role', () => {
     const row = writesTo('dispatch_records', 'insert')[0].payload as Record<string, unknown>
     expect(keysOf(row)).toEqual(['bill_wt_mt', 'dispatch_date', 'lorry_no', 'outward_bill_no', 'party_id', 'purchase_bill_no', 'quality_grade_id', 'status', 'transporter_id'])
     expect(row).toMatchObject({ outward_bill_no: 'ZZSEED-DB-1', lorry_no: 'ZZSEED-L1', bill_wt_mt: 4, party_id: IDS.party, quality_grade_id: IDS.grade, transporter_id: IDS.transporter, status: 'dispatched' })
-    // purchase_bill_no is filled with a generated placeholder; the visible "Bill no." field is outward_bill_no.
+    // purchase_bill_no is filled with a generated placeholder; the visible "Dispatch bill no." field is outward_bill_no.
     expect(row.purchase_bill_no).toMatch(/^PB-\d{4}$/)
     for (const k of FORBIDDEN_KEYS) expect(keysOf(row)).not.toContain(k)
     expect(keysOf(row).filter((k) => /rate/.test(k))).toEqual([])
@@ -67,7 +67,7 @@ describe('Dispatch add: payload by column, per role', () => {
 })
 
 describe('Dispatch edit: payload by column, per role', () => {
-  it.each(WRITERS)('%s: updates dispatch_records; the BILL NO field writes purchase_bill_no, DISPATCH BILL NO writes outward_bill_no', async (role) => {
+  it.each(WRITERS)('%s: updates dispatch_records; the Purchase ref. field writes purchase_bill_no, Dispatch bill no. writes outward_bill_no', async (role) => {
     const user = userEvent.setup()
     await openEdit(role)
     await user.click(screen.getAllByRole('button', { name: /Update Dispatch/ })[0])
@@ -103,21 +103,21 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
     expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
   })
-  it('add: Transporter label is tied to its select; "Bill no." is the outward_bill_no input', async () => {
+  it('add: Transporter label is tied to its select; "Dispatch bill no." is the outward_bill_no input', async () => {
     const { container } = await openAdd('admin')
     expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toBe('Transporter')
     expect(container.querySelector('#dispatch-transporter')?.tagName).toBe('SELECT')
-    const billLabel = Array.from(container.querySelectorAll('label')).find((l) => l.textContent === 'Bill no.')
+    const billLabel = Array.from(container.querySelectorAll('label')).find((l) => l.textContent === 'Dispatch bill no.')
     expect(billLabel).toBeTruthy()
     expect((container.querySelector('[name=outwardBillNo]') as HTMLInputElement).value).toMatch(/^DB-\d{4}$/)
   })
   it('edit: label order in the DOM; two different bill-number labels, two different columns', async () => {
     const { container } = await openEdit('admin')
     const labels = Array.from(container.querySelectorAll('label')).map((l) => (l.textContent || '').replace(/\s+/g, ' ').trim())
-    expect(labels.filter((l) => ['BILL NO', 'DISPATCH BILL NO *'].includes(l))).toEqual(['BILL NO', 'DISPATCH BILL NO *'])
-    const order = ['STATUS', 'QUALITY *', 'LORRY NO *', 'BILL WT (MT) *', 'PARTY NAME *', 'BILL NO', 'TRANSPORTER *', 'DISPATCH BILL NO *', 'REMARKS']
+    expect(labels.filter((l) => ['Purchase ref.', 'Dispatch bill no. *'].includes(l))).toEqual(['Purchase ref.', 'Dispatch bill no. *'])
+    const order = ['Status', 'Quality *', 'Lorry no. *', 'Bill wt (MT) *', 'Party name *', 'Purchase ref.', 'Transporter *', 'Dispatch bill no. *', 'Remarks']
     expect(labels.filter((l) => order.includes(l))).toEqual(order)
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
-    expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toContain('TRANSPORTER')
+    expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toContain('Transporter')
   })
 })
