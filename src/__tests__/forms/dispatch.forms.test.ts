@@ -139,9 +139,25 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
     const { container } = await openEdit('admin')
     const labels = Array.from(container.querySelectorAll('label')).map((l) => (l.textContent || '').replace(/\s+/g, ' ').trim())
     expect(labels.filter((l) => ['Purchase ref.', 'Dispatch bill no. *'].includes(l))).toEqual(['Purchase ref.', 'Dispatch bill no. *'])
-    const order = ['Status', 'Quality *', 'Lorry no. *', 'Bill wt (MT) *', 'Party name *', 'Purchase ref.', 'Transporter *', 'Dispatch bill no. *', 'Remarks']
-    expect(labels.filter((l) => order.includes(l))).toEqual(order)
+    expect(labels).toEqual(['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter *', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status'])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
     expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toContain('Transporter')
+  })
+  it.each(WRITERS)('edit, %s: Consignment, Weights, Bill and delivery; no Rates section', async (role) => {
+    const { container } = await openEdit(role)
+    expect(Array.from(container.querySelectorAll('section h2')).map((h) => h.textContent)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
+  })
+  it('edit: Tab visits every field in the visible order', async () => {
+    const user = userEvent.setup()
+    const { container } = await openEdit('operator')
+    const order = ['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter *', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status']
+    const seen: string[] = []
+    ;(container.querySelector('section button') as HTMLElement).focus()
+    for (let i = 0; i < 40 && seen[seen.length - 1] !== 'Status'; i++) {
+      const name = fieldName(document.activeElement as HTMLElement)
+      if (seen[seen.length - 1] !== name) seen.push(name)
+      await user.tab()
+    }
+    expect(seen).toEqual(order)
   })
 })

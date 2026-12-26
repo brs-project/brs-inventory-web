@@ -495,8 +495,8 @@ export function DispatchEntryForm({
           </div>
 
           <div className="divide-y divide-slate-100">
-            {/* ─── GROUP A: DATE & STATUS ─── */}
-            <FormSection variant="plain" className="space-y-3 p-5" title="📅 Dispatch Information">
+            {/* ─── 1. CONSIGNMENT ─── */}
+            <FormSection variant="plain" className="space-y-3 p-5" title="Consignment">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Date Popover Picker */}
                 <DispatchDatePicker
@@ -510,34 +510,21 @@ export function DispatchEntryForm({
                   error={errors.dispatch_date}
                 />
 
-                {/* Status Segmented Control */}
-                <DispatchStatusControl
-                  value={status}
-                  onChange={setStatus}
-                  disabled={isSaving}
-                />
-              </div>
-            </FormSection>
-
-            {/* ─── GROUP B: QUALITY & VEHICLE ─── */}
-            <FormSection variant="plain" className="space-y-3 p-5" title="🌟 Quality &amp; Vehicle">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Quality Select */}
+                {/* Party Name Select */}
                 <Field
-                  label={FIELD_LABELS.quality}
+                  label={FIELD_LABELS.partyName}
                   required
                 >
                   <SearchableSelect
-                    options={qualityOptions}
-                    value={qualityId}
+                    options={partyOptions}
+                    value={partyId}
                     onChange={(val) => {
-                      touchedRef.current.add('quality')
-                      setQualityId(val)
-                      if (errors.quality_id) setErrors((prev) => ({ ...prev, quality_id: undefined }))
+                      setPartyId(val)
+                      if (errors.party_id) setErrors((prev) => ({ ...prev, party_id: undefined }))
                     }}
-                    placeholder="Select scrap grade..."
-                    searchPlaceholder="Search quality grades..."
-                    error={errors.quality_id}
+                    placeholder="Select party / buyer..."
+                    searchPlaceholder="Search party name or code..."
+                    error={errors.party_id}
                   />
                 </Field>
 
@@ -566,11 +553,30 @@ export function DispatchEntryForm({
                     </FieldHint>
                   )}
                 </Field>
+
+                {/* Quality Select */}
+                <Field
+                  label={FIELD_LABELS.quality}
+                  required
+                >
+                  <SearchableSelect
+                    options={qualityOptions}
+                    value={qualityId}
+                    onChange={(val) => {
+                      touchedRef.current.add('quality')
+                      setQualityId(val)
+                      if (errors.quality_id) setErrors((prev) => ({ ...prev, quality_id: undefined }))
+                    }}
+                    placeholder="Select scrap grade..."
+                    searchPlaceholder="Search quality grades..."
+                    error={errors.quality_id}
+                  />
+                </Field>
               </div>
             </FormSection>
 
-            {/* ─── GROUP C: WEIGHT & PARTY ─── */}
-            <FormSection variant="plain" className="space-y-3 p-5" title="⚖ Weight &amp; Party">
+            {/* ─── 2. WEIGHTS ─── */}
+            <FormSection variant="plain" className="space-y-3 p-5" title="Weights">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Bill Weight (MT) */}
                 <Field
@@ -611,50 +617,12 @@ export function DispatchEntryForm({
 
                   <FieldHint className="font-mono">= {weightInKg.toLocaleString()} KG</FieldHint>
                 </Field>
-
-                {/* Party Name Select */}
-                <Field
-                  label={FIELD_LABELS.partyName}
-                  required
-                >
-                  <SearchableSelect
-                    options={partyOptions}
-                    value={partyId}
-                    onChange={(val) => {
-                      setPartyId(val)
-                      if (errors.party_id) setErrors((prev) => ({ ...prev, party_id: undefined }))
-                    }}
-                    placeholder="Select party / buyer..."
-                    searchPlaceholder="Search party name or code..."
-                    error={errors.party_id}
-                  />
-                </Field>
               </div>
             </FormSection>
 
-            {/* ─── GROUP D: BILLING & TRANSPORT ─── */}
-            <FormSection variant="plain" className="space-y-3 p-5" title="🧾 Billing &amp; Transport">
+            {/* ─── 3. BILL AND DELIVERY ─── */}
+            <FormSection variant="plain" className="space-y-3 p-5" title="Bill and delivery">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Purchase ref. (purchase_bill_no) */}
-                <Field
-                  label={FIELD_LABELS.purchaseRef}
-                  labelRight={<span className="text-xs text-slate-500">Optional</span>}
-                >
-
-                  <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-colors">
-                    <div className="pl-3 text-slate-400 shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="text"
-                      value={billNumber}
-                      onChange={(e) => setBillNumber(e.target.value)}
-                      placeholder="e.g. PB-1045"
-                      className="w-full h-10 px-2.5 text-sm font-mono text-slate-800 border-none outline-none bg-transparent placeholder:text-slate-400 placeholder:font-sans"
-                    />
-                  </div>
-                </Field>
-
                 {/* Transporter */}
                 <Field
                   label={FIELD_LABELS.transporter}
@@ -677,12 +645,27 @@ export function DispatchEntryForm({
                     error={errors.transporter}
                   />
                 </Field>
-              </div>
-            </FormSection>
 
-            {/* ─── GROUP E: DISPATCH BILL & REMARKS ─── */}
-            <FormSection variant="plain" className="space-y-3 p-5" title="# Dispatch Invoice">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Purchase ref. (purchase_bill_no) */}
+                <Field
+                  label={FIELD_LABELS.purchaseRef}
+                  labelRight={<span className="text-xs text-slate-500">Optional</span>}
+                >
+
+                  <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-colors">
+                    <div className="pl-3 text-slate-400 shrink-0">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="text"
+                      value={billNumber}
+                      onChange={(e) => setBillNumber(e.target.value)}
+                      placeholder="e.g. PB-1045"
+                      className="w-full h-10 px-2.5 text-sm font-mono text-slate-800 border-none outline-none bg-transparent placeholder:text-slate-400 placeholder:font-sans"
+                    />
+                  </div>
+                </Field>
+
                 {/* Dispatch Bill Number */}
                 <Field
                   label={FIELD_LABELS.dispatchBillNo}
@@ -745,6 +728,14 @@ export function DispatchEntryForm({
                     className="w-full p-2.5 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 resize-none transition-colors"
                   />
                 </Field>
+
+                {/* Status: a full row, so its three choices fit */}
+                <DispatchStatusControl
+                  value={status}
+                  onChange={setStatus}
+                  disabled={isSaving}
+                  className="sm:col-span-2"
+                />
               </div>
             </FormSection>
           </div>
