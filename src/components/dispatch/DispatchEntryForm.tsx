@@ -608,7 +608,7 @@ export function DispatchEntryForm({
                         if (errors.bill_weight) setErrors((prev) => ({ ...prev, bill_weight: undefined }))
                       }}
                       placeholder="0.000"
-                      className="flex-1 h-10 px-2.5 text-right font-mono font-semibold text-sm text-slate-900 border-none outline-none tabular-nums bg-transparent placeholder:text-slate-400"
+                      className="min-w-0 flex-1 h-10 px-2.5 text-right font-mono font-semibold text-sm text-slate-900 border-none outline-none tabular-nums bg-transparent placeholder:text-slate-400"
                     />
                     <div className="px-3 h-10 bg-slate-100 border-l border-slate-200 text-xs font-medium text-slate-600 flex items-center shrink-0">
                       MT

@@ -148,6 +148,12 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
     const { container } = await openEdit(role)
     expect(Array.from(container.querySelectorAll('section h2')).map((h) => h.textContent)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
   })
+  it('edit: the weight input may shrink, so the MT tag stays inside its box (jsdom has no layout: the pixels are checked in a browser)', async () => {
+    const { container } = await openEdit('operator')
+    const tag = Array.from(container.querySelectorAll('section div')).find((d) => d.children.length === 0 && d.textContent === 'MT') as HTMLElement
+    expect(tag.className).toContain('shrink-0')
+    expect((tag.parentElement as HTMLElement).querySelector('input')?.className).toMatch(/(^| )min-w-0( |$)/)
+  })
   it('edit: Tab visits every field in the visible order', async () => {
     const user = userEvent.setup()
     const { container } = await openEdit('operator')
