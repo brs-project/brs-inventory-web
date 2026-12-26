@@ -495,6 +495,26 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(insert).not.toContain(k)
   })
 
+  it('a bill row from a non-Admin Inward save has no actual_rate key at all; bill_rate stays 0 (NOT NULL)', () => {
+    const start = service.indexOf("from('bill_settlements').insert({")
+    const insert = service.slice(start, start + 900)
+    // actual_rate is only ever added by the spread that needs a positive agreed rate (Admin only).
+    expect(insert).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
+    expect(insert).not.toMatch(/^\s*actual_rate\s*:/m)
+    expect(insert).not.toContain('actual_rate: 0')
+    expect(insert).toContain('payload.bill_rate >= 0 ? payload.bill_rate : 0')
+    // The workflow gives non-Admin sessions an empty agreed rate, so the spread adds nothing.
+    expect(workflow).toContain("saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : ''")
+    // Mirror of the service rule: no rate, or a rate of 0, leaves actual_rate out.
+    const rowKeys = (sauda: number | '') => {
+      const kg = sauda ? Number(sauda) / 1000 : 0
+      return Object.keys({ bill_rate: 0, ...(kg > 0 ? { actual_rate: kg } : {}) })
+    }
+    expect(rowKeys('')).toEqual(['bill_rate'])
+    expect(rowKeys(0)).toEqual(['bill_rate'])
+    expect(rowKeys(42500)).toEqual(['bill_rate', 'actual_rate'])
+  })
+
   it('a failed bill row is shown to the user, not only logged', () => {
     expect(service).toContain('billRowFailed = true')
     expect(workflow).toContain('createdTxn.billRowFailed')
