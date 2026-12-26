@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X, Loader2, AlertCircle } from 'lucide-react'
 import { formatCurrency } from '@lib/billCalculations'
+import { NOT_RATED, SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -28,6 +29,8 @@ export function MarkAsPaidModal({
 }: MarkAsPaidModalProps) {
   const isBulk = bulkEntries.length > 0
   const targets = isBulk ? bulkEntries : entry ? [entry] : []
+  /** There is no amount to pay until every bill here has an agreed rate. */
+  const blocked = targets.some(isUnrated)
   const totalAmount = targets.reduce((sum, t) => sum + (t.rtgs_amount || 0), 0)
 
   const [paymentStatus, setPaymentStatus] = useState<'paid' | 'partial'>('paid')
@@ -67,6 +70,10 @@ export function MarkAsPaidModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (blocked) {
+      setError(SETTLE_NEEDS_RATE)
+      return
+    }
 
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
     if (paymentDate > today || new Date(paymentDate) > new Date(today)) {
@@ -158,7 +165,7 @@ export function MarkAsPaidModal({
         <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
           <span className="text-sm text-gray-600">To pay</span>
           <span className="text-base font-semibold tabular-nums text-gray-900">
-            {formatCurrency(totalAmount)}
+            {blocked ? NOT_RATED : formatCurrency(totalAmount)}
           </span>
         </div>
 
@@ -274,10 +281,10 @@ export function MarkAsPaidModal({
           </div>
 
           {/* Error Banner */}
-          {error && (
+          {(error || blocked) && (
             <div className="p-2.5 rounded-md border border-red-200 text-red-700 text-sm flex items-center gap-2">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{error}</span>
+              <span>{error || SETTLE_NEEDS_RATE}</span>
             </div>
           )}
 
@@ -293,7 +300,7 @@ export function MarkAsPaidModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || blocked}
               className="h-8 px-4 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

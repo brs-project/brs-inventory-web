@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { SETTLE_NEEDS_RATE, toRateOrNull } from '../lib/agreedRate'
 
 export interface RateDifferenceDetailRow {
   bill_id: string
@@ -13,11 +14,12 @@ export interface RateDifferenceDetailRow {
   lorry_no: string | null
   qty: number
   bill_rate: number
-  sauda_rate: number
-  difference: number
-  total_amount: number
+  /** Null when the bill has no agreed rate; then difference, total and balance are null too. */
+  sauda_rate: number | null
+  difference: number | null
+  total_amount: number | null
   paid_amount: number
-  balance_amount: number
+  balance_amount: number | null
   is_high_diff: boolean
   payment_status: 'pending' | 'partial' | 'paid' | string
   payment_mode: string | null
@@ -46,9 +48,10 @@ export interface ItemWiseSaudaSummaryRow {
   total_deals: number
   total_quantity_mt: number
   total_sauda_value_inr: number
-  weighted_avg_sauda_rate: number
-  min_sauda_rate: number
-  max_sauda_rate: number
+  /** Null when no bill of this grade has an agreed rate. */
+  weighted_avg_sauda_rate: number | null
+  min_sauda_rate: number | null
+  max_sauda_rate: number | null
   weighted_avg_bill_rate?: number | null
   weighted_avg_diff?: number | null
   total_rtgs_difference_inr: number
@@ -82,37 +85,39 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
     throw new Error(error.message || 'Failed to fetch rate difference details')
   }
 
-  return (data || []).map((row) => ({
-    bill_id: String(row.bill_id || ''),
-    bill_date: String(row.bill_date || ''),
-    party_id: String(row.party_id || ''),
-    party_code: row.party_code || null,
-    party_name: row.party_name || 'Unknown Party',
-    party_phone: row.party_phone || null,
-    quality_grade_id: row.quality_grade_id || null,
-    item_name: row.item_name || 'Scrap Material',
-    hsn_code: row.hsn_code || '7204',
-    lorry_no: row.lorry_no || (row.notes ? row.notes.match(/Lorry:\s*([^\n,]+)/i)?.[1] || null : null),
-    qty: Number(row.qty || 0),
-    bill_rate: Number(row.bill_rate || 0),
-    sauda_rate: Number(row.sauda_rate || 0),
-    difference: Number(row.difference ?? (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0))),
+  return (data || []).map((row) => {
+    const qty = Number(row.qty || 0)
+    const billRate = Number(row.bill_rate || 0)
+    const paid = Number(row.paid_amount || 0)
+    const rate = toRateOrNull(row.sauda_rate)
     // Rates are rupees per kg and weight is in MT, so the amount is MT x 1,000 x difference.
     // The database view leaves out the x 1,000, so work it out here from the same inputs.
-    total_amount: Math.round(Number(row.qty || 0) * 1000 * (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) * 100) / 100,
-    paid_amount: Number(row.paid_amount || 0),
-    balance_amount:
-      Math.round(
-        (Number(row.qty || 0) * 1000 * (Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) - Number(row.paid_amount || 0)) * 100
-      ) / 100,
-    is_high_diff:
-      row.is_high_diff ??
-      Math.abs(Number(row.sauda_rate || 0) - Number(row.bill_rate || 0)) >= 1000,
-    payment_status: (row.payment_status || 'pending').toLowerCase(),
-    payment_mode: row.payment_mode || null,
-    payment_reference: row.payment_reference || null,
-    notes: row.notes || null,
-  }))
+    const amount = rate === null ? null : qty * 1000 * (rate - billRate)
+    return {
+      bill_id: String(row.bill_id || ''),
+      bill_date: String(row.bill_date || ''),
+      party_id: String(row.party_id || ''),
+      party_code: row.party_code || null,
+      party_name: row.party_name || 'Unknown Party',
+      party_phone: row.party_phone || null,
+      quality_grade_id: row.quality_grade_id || null,
+      item_name: row.item_name || 'Scrap Material',
+      hsn_code: row.hsn_code || '7204',
+      lorry_no: row.lorry_no || (row.notes ? row.notes.match(/Lorry:\s*([^\n,]+)/i)?.[1] || null : null),
+      qty,
+      bill_rate: billRate,
+      sauda_rate: rate,
+      difference: rate === null ? null : Number(row.difference ?? rate - billRate),
+      total_amount: amount === null ? null : Math.round(amount * 100) / 100,
+      paid_amount: paid,
+      balance_amount: amount === null ? null : Math.round((amount - paid) * 100) / 100,
+      is_high_diff: rate !== null && (row.is_high_diff ?? Math.abs(rate - billRate) >= 1000),
+      payment_status: (row.payment_status || 'pending').toLowerCase(),
+      payment_mode: row.payment_mode || null,
+      payment_reference: row.payment_reference || null,
+      notes: row.notes || null,
+    }
+  })
 }
 
 /**
@@ -161,10 +166,10 @@ export async function fetchItemWiseSaudaSummary(): Promise<ItemWiseSaudaSummaryR
     total_deals: Number(row.total_deals || 0),
     total_quantity_mt: Number(row.total_quantity_mt || 0),
     weighted_avg_bill_rate: Number(row.weighted_avg_bill_rate || 0),
-    weighted_avg_sauda_rate: Number(row.weighted_avg_sauda_rate || 0),
-    weighted_avg_diff: Number(row.weighted_avg_diff || 0),
-    min_sauda_rate: Number(row.min_sauda_rate || 0),
-    max_sauda_rate: Number(row.max_sauda_rate || 0),
+    weighted_avg_sauda_rate: toRateOrNull(row.weighted_avg_sauda_rate),
+    weighted_avg_diff: toRateOrNull(row.weighted_avg_diff),
+    min_sauda_rate: toRateOrNull(row.min_sauda_rate),
+    max_sauda_rate: toRateOrNull(row.max_sauda_rate),
     total_sauda_value_inr: Number(row.total_sauda_value_inr || 0),
     total_rtgs_difference_inr: Number(row.total_rtgs_difference_inr || 0),
   }))
@@ -175,7 +180,8 @@ export interface RecordPaymentPayload {
   paymentMode: string
   paymentReference?: string
   currentPaid: number
-  totalAmount: number
+  /** Null when the bill has no agreed rate, so there is no total to pay against. */
+  totalAmount: number | null
 }
 
 /**
@@ -186,6 +192,7 @@ export async function recordBillPayment(
   billId: string,
   payload: RecordPaymentPayload
 ): Promise<void> {
+  if (payload.totalAmount === null) throw new Error(SETTLE_NEEDS_RATE)
   const newAmountPaid = (payload.currentPaid || 0) + payload.amountPaidNow
   let newStatus = 'pending'
   if (newAmountPaid >= payload.totalAmount) {

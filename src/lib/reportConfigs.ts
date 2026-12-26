@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { NOT_RATED, amountDue, isUnrated } from './agreedRate'
 import type { ExcelExportConfig } from './exportExcel'
 import type { PDFExportConfig } from './exportPDF'
 import type {
@@ -705,9 +706,9 @@ export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
     if (!isAdmin) return base
     return {
       ...base,
-      actual_rate: b.actual_rate,
-      rate_difference: b.rate_difference,
-      rtgs_amount: b.rtgs_amount,
+      actual_rate: b.actual_rate ?? NOT_RATED,
+      rate_difference: b.rate_difference ?? NOT_RATED,
+      rtgs_amount: amountDue(b) ?? NOT_RATED,
     }
   })
 }
@@ -719,6 +720,7 @@ export function getBillExcelConfig(
   isAdmin = false
 ): ExcelExportConfig {
   const data = prepareBillExportRows(bills, isAdmin)
+  const unratedCount = isAdmin ? bills.filter(isUnrated).length : 0
   const totalQty =
     summary?.totalQuantityMT ??
     bills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0)
@@ -743,6 +745,7 @@ export function getBillExcelConfig(
     { label: 'Under Billing Total', value: `₹${(summary?.totalUnderBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
     { label: 'Over Billing Total', value: `₹${Math.abs(summary?.totalOverBillingAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
     { label: 'Net RTGS Amount', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    ...(unratedCount > 0 ? [{ label: 'Not rated (left out of amounts)', value: `${unratedCount}` }] : []),
   ] : []
 
   return {
@@ -785,6 +788,7 @@ export function getBillPDFConfig(
   isAdmin = false
 ): PDFExportConfig {
   const data = prepareBillExportRows(bills, isAdmin)
+  const unratedCount = isAdmin ? bills.filter(isUnrated).length : 0
   const totalQty =
     summary?.totalQuantityMT ??
     bills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0)
@@ -826,6 +830,7 @@ export function getBillPDFConfig(
       { label: 'Total Entries', value: `${bills.length}` },
       { label: 'Total Weight', value: `${totalQty.toFixed(3)} MT` },
       ...(isAdmin ? [{ label: 'Net RTGS', value: `₹${totalRtgs.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` }] : []),
+      ...(unratedCount > 0 ? [{ label: 'Not rated (left out of amounts)', value: `${unratedCount}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
@@ -860,7 +865,10 @@ export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
   return { headers, data: rows, filename: `Bill_Sheet_${format(new Date(), 'yyyyMMdd')}` }
 }
 
-export function getPendingRTGSExcelConfig(pendingBills: BillEntry[], isAdmin = false): ExcelExportConfig {
+export function getPendingRTGSExcelConfig(allPending: BillEntry[], isAdmin = false): ExcelExportConfig {
+  // A bill with no agreed rate has no amount to pay, so it cannot go on a payment list; its count is shown instead.
+  const pendingBills = allPending.filter((b) => !isUnrated(b))
+  const unratedCount = isAdmin ? allPending.length - pendingBills.length : 0
   const data = prepareBillExportRows(pendingBills, isAdmin)
   const totalOutstanding = pendingBills.reduce(
     (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
@@ -902,6 +910,7 @@ export function getPendingRTGSExcelConfig(pendingBills: BillEntry[], isAdmin = f
         label: 'Total Outstanding RTGS',
         value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
       }] : []),
+      ...(unratedCount > 0 ? [{ label: 'Not rated (left out)', value: `${unratedCount}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
@@ -912,7 +921,9 @@ export function getPendingRTGSExcelConfig(pendingBills: BillEntry[], isAdmin = f
   }
 }
 
-export function getPendingRTGSPDFConfig(pendingBills: BillEntry[], isAdmin = false): PDFExportConfig {
+export function getPendingRTGSPDFConfig(allPending: BillEntry[], isAdmin = false): PDFExportConfig {
+  const pendingBills = allPending.filter((b) => !isUnrated(b))
+  const unratedCount = isAdmin ? allPending.length - pendingBills.length : 0
   const data = prepareBillExportRows(pendingBills, isAdmin)
   const totalOutstanding = pendingBills.reduce(
     (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
@@ -951,6 +962,7 @@ export function getPendingRTGSPDFConfig(pendingBills: BillEntry[], isAdmin = fal
         label: 'Total Outstanding',
         value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
       }] : []),
+      ...(unratedCount > 0 ? [{ label: 'Not rated (left out)', value: `${unratedCount}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { fetchItemWiseSaudaSummary, type ItemWiseSaudaSummaryRow } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
+import { NOT_RATED } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 
 export interface ItemWiseSaudaTableProps {
@@ -81,9 +82,9 @@ export function ItemWiseSaudaTable({
       'HSN Code': row.hsn_code || '7204',
       'Total Deals': row.total_deals,
       'Total Quantity (MT)': row.total_quantity_mt.toFixed(3),
-      'Average agreed rate (INR)': row.weighted_avg_sauda_rate.toFixed(2),
-      'Lowest agreed rate (INR)': row.min_sauda_rate.toFixed(2),
-      'Highest agreed rate (INR)': row.max_sauda_rate.toFixed(2),
+      'Average agreed rate (INR)': row.weighted_avg_sauda_rate?.toFixed(2) ?? NOT_RATED,
+      'Lowest agreed rate (INR)': row.min_sauda_rate?.toFixed(2) ?? NOT_RATED,
+      'Highest agreed rate (INR)': row.max_sauda_rate?.toFixed(2) ?? NOT_RATED,
       'Total agreed value (INR)': row.total_sauda_value_inr.toFixed(2),
       'Total RTGS Difference (INR)': row.total_rtgs_difference_inr.toFixed(2),
     }))
@@ -223,18 +224,18 @@ export function ItemWiseSaudaTable({
                 </tr>
               ) : (
                 filteredData.map((row, idx) => {
-                  const minFormatted = row.min_sauda_rate.toLocaleString('en-IN', {
+                  const minFormatted = row.min_sauda_rate?.toLocaleString('en-IN', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
-                  })
-                  const maxFormatted = row.max_sauda_rate.toLocaleString('en-IN', {
+                  }) ?? NOT_RATED
+                  const maxFormatted = row.max_sauda_rate?.toLocaleString('en-IN', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
-                  })
-                  const avgFormatted = row.weighted_avg_sauda_rate.toLocaleString('en-IN', {
+                  }) ?? NOT_RATED
+                  const avgFormatted = row.weighted_avg_sauda_rate?.toLocaleString('en-IN', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
-                  })
+                  }) ?? NOT_RATED
                   const turnoverFormatted = row.total_sauda_value_inr.toLocaleString('en-IN', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,

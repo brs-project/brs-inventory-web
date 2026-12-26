@@ -10,6 +10,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { formatCurrency, formatMT, formatRate, formatKG } from '@lib/billCalculations'
+import { NOT_RATED, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -26,6 +27,9 @@ export function BillSuccessCard({
     entry.parties?.party_name || entry.party_code || 'Unknown Party'
   const qualityDisplayName =
     entry.qualities?.quality_name || 'Material'
+  const unrated = isUnrated(entry)
+  // Other roles never receive the agreed rate, so for them nothing worked out from it is shown.
+  const rateHidden = entry.actual_rate === null && !unrated
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6 animate-in fade-in-50 zoom-in-95 duration-200 select-none max-w-3xl mx-auto">
@@ -99,18 +103,21 @@ export function BillSuccessCard({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 text-slate-600">
-            <span className="text-slate-400">Agreed rate:</span>
-            <span className="font-mono font-semibold text-slate-800">
-              {formatRate(entry.actual_rate)}
-            </span>
-          </div>
+          {!rateHidden && (
+            <div className="flex items-center gap-2 text-slate-600">
+              <span className="text-slate-400">Agreed rate:</span>
+              <span className="font-mono font-semibold text-slate-800">
+                {entry.actual_rate === null ? NOT_RATED : formatRate(entry.actual_rate)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* RTGS Amount Highlight Box */}
-        <div
+        {!rateHidden && <div
           className={cn(
             'p-4 rounded-xl border text-center transition-all',
+            unrated && 'bg-slate-50 border-slate-200',
             entry.billing_type === 'under' && 'bg-orange-50/90 border-orange-200',
             entry.billing_type === 'over' && 'bg-red-50/90 border-red-200',
             entry.billing_type === 'exact' && 'bg-green-50/90 border-green-200'
@@ -127,10 +134,11 @@ export function BillSuccessCard({
               entry.billing_type === 'exact' && 'text-green-600'
             )}
           >
-            {formatCurrency(Math.abs(entry.rtgs_amount))}
+            {unrated ? NOT_RATED : formatCurrency(Math.abs(entry.rtgs_amount))}
           </div>
 
           <div className="flex items-center justify-center gap-2 mt-1 text-xs font-semibold">
+            {unrated && <span className="text-slate-600">Enter the agreed rate to work out the amount</span>}
             {entry.billing_type === 'under' && (
               <span className="text-orange-700 bg-orange-100/70 px-2 py-0.5 rounded-full">
                 🟠 Under Billing &bull; Payment Pending
@@ -147,7 +155,7 @@ export function BillSuccessCard({
               </span>
             )}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Action CTAs */}

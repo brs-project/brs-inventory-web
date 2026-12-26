@@ -272,11 +272,11 @@ export interface BillEntry {
   lorry_no?: string                    // LORRY No
   quantity_mt: number                  // qty in MT (3 decimal)
   bill_rate: number                    // bill rate per KG (2 decimal)
-  actual_rate: number                  // Rate/kg — actual rate per KG (2 decimal)
+  actual_rate: number | null           // Rate/kg — actual rate per KG (2 decimal). Null: none yet, or hidden from this role
   
   // Computed (auto-calculated, stored for reporting):
-  rate_difference: number              // BILL AMT = actual_rate - bill_rate
-  rtgs_amount: number                  // RTGS/AMT = rate_difference × qty × 1000
+  rate_difference: number | null       // BILL AMT = actual_rate - bill_rate. Null when actual_rate is null
+  rtgs_amount: number                  // RTGS/AMT = rate_difference × qty × 1000. 0 when unrated: read it through amountDue()
   quantity_kg: number                  // qty × 1000 (KG)
   
   // Additional fields:
@@ -285,7 +285,7 @@ export interface BillEntry {
   bank_utr?: string
   bankUtr?: string              // RTGS transaction reference
   payment_status: 'pending' | 'paid' | 'partial' | 'na'
-  billing_type: 'under' | 'over' | 'exact'
+  billing_type: 'under' | 'over' | 'exact' | 'unrated' // 'unrated' (no agreed rate) is only ever set for Admin
   remarks?: string
   created_by: string
   created_at: string
@@ -340,5 +340,7 @@ export interface BillSummary {
   underCount?: number
   overCount?: number
   exactCount?: number
+  /** Bills with no agreed rate. They are in none of the amounts. */
+  unratedCount?: number
 }
 

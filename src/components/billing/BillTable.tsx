@@ -11,6 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
+import { NOT_RATED, amountDue, excludedNote, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
@@ -34,10 +35,13 @@ const isAwaitingRate = (e: { bill_rate: number }) => !e.bill_rate || e.bill_rate
 
 const plain = (n: number) => Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-const renderAmount = (e: { bill_rate: number; billing_type: string; rtgs_amount: number }) => {
+const notRated = <span className="font-sans text-[11px] font-medium text-slate-500">{NOT_RATED}</span>
+
+const renderAmount = (e: BillEntry) => {
   if (isAwaitingRate(e)) {
     return <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
   }
+  if (isUnrated(e)) return notRated
   if (e.billing_type === 'over') {
     return <span>Supplier owes you {plain(e.rtgs_amount)}</span>
   }
@@ -113,6 +117,7 @@ export function BillTable({
     const under = sortedData.filter((e) => e.billing_type === 'under')
     const over = sortedData.filter((e) => e.billing_type === 'over')
     const exact = sortedData.filter((e) => e.billing_type === 'exact')
+    const unrated = sortedData.filter(isUnrated)
 
     return [
       {
@@ -148,6 +153,17 @@ export function BillTable({
         totalQtyMT: exact.reduce((sum, e) => sum + e.quantity_mt, 0),
         totalAmount: 0,
       },
+      {
+        key: 'unrated',
+        title: NOT_RATED,
+        dotColor: 'bg-slate-400',
+        textColor: 'text-slate-600',
+        borderColor: 'border-l-slate-300',
+        bgSubtle: 'bg-slate-50/50',
+        entries: unrated,
+        totalQtyMT: unrated.reduce((sum, e) => sum + e.quantity_mt, 0),
+        totalAmount: null,
+      },
     ].filter((g) => g.entries.length > 0)
   }, [sortedData])
 
@@ -157,9 +173,10 @@ export function BillTable({
     [data]
   )
   const overallNetRTGS = useMemo(
-    () => data.reduce((sum, e) => sum + (e.rtgs_amount || 0), 0),
+    () => data.reduce((sum, e) => sum + (amountDue(e) ?? 0), 0),
     [data]
   )
+  const leftOut = useMemo(() => excludedNote(data.filter(isUnrated).length), [data])
   const overallInvoiceAmt = useMemo(
     () => data.reduce((sum, e) => sum + Math.round((e.bill_rate || 0) * (e.quantity_kg || 0)), 0),
     [data]
@@ -279,7 +296,7 @@ export function BillTable({
 
                     <div className="flex items-center gap-3">
                       <span className={cn('text-xs font-bold font-mono', group.textColor)}>
-                        Subtotal: {formatCurrency(Math.abs(group.totalAmount))}
+                        {group.totalAmount === null ? NOT_RATED : `Subtotal: ${formatCurrency(Math.abs(group.totalAmount))}`}
                       </span>
                     </div>
                   </div>
@@ -376,7 +393,9 @@ export function BillTable({
                                     entry.billing_type === 'exact' && 'text-emerald-600'
                                   )}
                                 >
-                                  {isAwaitingRate(entry) ? (
+                                  {entry.rate_difference === null ? (
+                                    notRated
+                                  ) : isAwaitingRate(entry) ? (
                                     '—'
                                   ) : (
                                     <>
@@ -435,7 +454,7 @@ export function BillTable({
                               </button>
                               )}
 
-                              {canModify && entry.payment_status === 'pending' && onMarkAsPaid && (
+                              {canModify && entry.payment_status === 'pending' && !isUnrated(entry) && onMarkAsPaid && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -520,7 +539,7 @@ export function BillTable({
                     </td>
                     {isAdmin && (
                       <td className="px-2 py-2 text-right font-mono text-gray-500">
-                        {entry.actual_rate.toFixed(2)}
+                        {entry.actual_rate === null ? notRated : entry.actual_rate.toFixed(2)}
                       </td>
                     )}
                     {isAdmin && (
@@ -532,7 +551,9 @@ export function BillTable({
                           entry.billing_type === 'exact' && 'text-emerald-600'
                         )}
                       >
-                        {isAwaitingRate(entry) ? (
+                        {entry.rate_difference === null ? (
+                          notRated
+                        ) : isAwaitingRate(entry) ? (
                           '—'
                         ) : (
                           <>
@@ -612,6 +633,7 @@ export function BillTable({
         <span>
           {isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}{' '}
           <strong className="font-mono">{plain(isAdmin ? overallNetRTGS : overallInvoiceAmt)}</strong>
+          {isAdmin && leftOut && <span className="text-slate-500"> · {leftOut}</span>}
         </span>
       </div>
     </div>
