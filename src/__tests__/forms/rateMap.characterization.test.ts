@@ -59,7 +59,7 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
   it('the Billing form also uses the word "Agreed rate" for actual_rate and "Invoice rate" for bill_rate', () => {
     expect(BILLING).toContain('>Agreed rate (₹/kg)</label>')
     expect(BILLING).toContain('>Invoice rate (₹/kg)</label>')
-    expect(BILLING).toContain('actual_rate: isAdmin ? data.actual_rate : undefined')
+    expect(BILLING).toContain('actual_rate: agreedRateToSend(isAdmin, data.actual_rate)') // the helper sends nothing unless Admin
   })
   it('Dispatch add and edit have no rate field of any kind', () => {
     for (const f of ['src/pages/dispatch/AddDispatch.tsx', 'src/components/dispatch/DispatchEntryForm.tsx']) {
