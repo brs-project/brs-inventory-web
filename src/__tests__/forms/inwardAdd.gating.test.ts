@@ -168,7 +168,7 @@ describe('Inward add: keyboard order', () => {
     }
   })
 
-  /** Presses Enter from the first field to the last. A list field is passed by choosing its first option. */
+  /** Presses Enter from the first field to the last. A required list is passed by choosing its first option; Transporter by Enter alone. */
   async function walkWithEnter(user: ReturnType<typeof userEvent.setup>, container: HTMLElement) {
     const seen: string[] = []
     ;(steps(container)[0] as HTMLInputElement).focus()
@@ -176,7 +176,7 @@ describe('Inward add: keyboard order', () => {
       const at = document.activeElement as HTMLElement
       seen.push(fieldName(at))
       if (seen[seen.length - 1] === 'Challan No.') break
-      if (at.getAttribute('aria-haspopup') === 'listbox') {
+      if (at.getAttribute('aria-haspopup') === 'listbox' && at.id !== 'inward-transporter') {
         await user.keyboard('{Enter}')
         await waitFor(() => expect(document.activeElement?.tagName).toBe('INPUT')) // the search box takes focus after 50 ms
       }
@@ -188,6 +188,7 @@ describe('Inward add: keyboard order', () => {
   it.each(FORM_ROLES)('%s: Enter visits every field in the visible order, Transporter and Challan no. included', async (role) => {
     const { user, container } = await open(role)
     expect(await walkWithEnter(user, container)).toEqual(fieldsFor(role))
+    expect(container.querySelector('#inward-transporter')?.textContent).toBe('Search transporter') // passed, not picked
   })
 
   it('admin with the Basic rate open: Enter visits it after Agreed rate', async () => {

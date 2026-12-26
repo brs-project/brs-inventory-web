@@ -546,6 +546,7 @@ export function InwardQuickForm({
             <div data-seq={seq('transporter')}>
               <SearchableSelect
                 id="inward-transporter"
+                enterSkips
                 options={transporterOptions}
                 value={values.transporterName}
                 onChange={(v) => onChange('transporterName', v)}

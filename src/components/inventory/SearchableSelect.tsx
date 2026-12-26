@@ -27,6 +27,11 @@ export interface SearchableSelectProps {
   id?: string
   /** Called after a choice is made, so a form can move focus to its next field. */
   onCommit?: () => void
+  /**
+   * For an optional field: Enter on the closed list moves on (onCommit) instead of opening it, and in the open
+   * list Enter picks only an option the user highlighted or searched for. Space, arrow down or a click opens it.
+   */
+  enterSkips?: boolean
 }
 
 export function SearchableSelect({
@@ -42,10 +47,13 @@ export function SearchableSelect({
   className,
   id,
   onCommit,
+  enterSkips = false,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [highlightedIndex, setHighlightedIndex] = useState<number>(0)
+  /** What is highlighted before the user does anything: the first option, or nothing (-1) with enterSkips. */
+  const startIndex = enterSkips ? -1 : 0
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(startIndex)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -94,12 +102,12 @@ export function SearchableSelect({
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('')
-      setHighlightedIndex(0)
+      setHighlightedIndex(startIndex)
       setTimeout(() => {
         searchInputRef.current?.focus()
       }, 50)
     }
-  }, [isOpen])
+  }, [isOpen, startIndex])
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -153,6 +161,11 @@ export function SearchableSelect({
     if (disabled) return
 
     if (!isOpen) {
+      if (enterSkips && e.key === 'Enter') {
+        e.preventDefault()
+        onCommit?.()
+        return
+      }
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault()
         setIsOpen(true)
@@ -175,6 +188,13 @@ export function SearchableSelect({
           handleSelectCustom()
         } else if (filteredOptions[highlightedIndex]) {
           handleSelectOption(filteredOptions[highlightedIndex].value)
+        } else if (enterSkips) {
+          if (searchQuery.trim()) {
+            e.stopPropagation() // no match: stay here, so the form does not move on
+          } else {
+            setIsOpen(false)
+            onCommit?.()
+          }
         }
         break
       case 'Escape':
@@ -274,7 +294,7 @@ export function SearchableSelect({
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
-                  setHighlightedIndex(0)
+                  setHighlightedIndex(e.target.value.trim() ? 0 : startIndex)
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
@@ -300,7 +320,9 @@ export function SearchableSelect({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => handleSelectOption(opt.value)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
+                    // With enterSkips only a real mouse move counts, not a list opening under a resting mouse.
+                    onMouseEnter={enterSkips ? undefined : () => setHighlightedIndex(index)}
+                    onMouseMove={enterSkips ? () => setHighlightedIndex(index) : undefined}
                     className={cn(
                       'flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition select-none',
                       isSelected

@@ -111,13 +111,14 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
   })
   it.each(['Enter', 'Tab'])('add: %s visits every field in the visible order, starting from Date', async (key) => {
     const user = userEvent.setup()
-    await openAdd('operator')
+    const { container } = await openAdd('operator')
     const seen: string[] = []
     for (let i = 0; i < ADD_FIELDS.length; i++) {
       seen.push(fieldName(document.activeElement as HTMLElement))
       if (i < ADD_FIELDS.length - 1) await user.keyboard(`{${key}}`)
     }
     expect(seen).toEqual(ADD_FIELDS)
+    expect((container.querySelector('#dispatch-transporter') as HTMLSelectElement).value).toBe('') // still Own vehicle
   })
   it('add: Enter on the last field tries to save and stops at the first field with a problem', async () => {
     const user = userEvent.setup()
