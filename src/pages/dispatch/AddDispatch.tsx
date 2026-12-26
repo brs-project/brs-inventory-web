@@ -147,7 +147,7 @@ export function AddDispatch() {
     e.preventDefault()
     setTouched({ lorryNo: true, partyId: true, qualityGradeId: true, billWtMt: true, dispatchDate: true })
     if (Object.keys(errors).length > 0) {
-      const first = (['lorryNo', 'partyId', 'qualityGradeId', 'billWtMt', 'dispatchDate'] as const).find((k) => errors[k])
+      const first = (['dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt'] as const).find((k) => errors[k])
       formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
       return
     }
@@ -245,27 +245,29 @@ export function AddDispatch() {
           onKeyDown={handleKeyDown}
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
         >
-          {/* Group 1: Vehicle & Customer */}
-          <FormSection variant="plain" className="space-y-2.5" title="Vehicle & Customer">
+          {/* 1. Consignment */}
+          <FormSection variant="plain" className="space-y-2.5" title="Consignment">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label={FIELD_LABELS.lorryNo} error={err('lorryNo')}>
+              <Field
+                label={FIELD_LABELS.date}
+                labelRight={
+                  formattedDate ? (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
+                      {formattedDate}
+                    </span>
+                  ) : null
+                }
+                error={err('dispatchDate')}
+              >
                 <input
                   data-seq="1"
-                  name="lorryNo"
-                  value={form.lorryNo}
-                  onPointerDown={() => {
-                    lorryInteractedRef.current = true
-                  }}
-                  onChange={(e) => {
-                    lorryInteractedRef.current = true
-                    set('lorryNo', e.target.value.toUpperCase())
-                  }}
-                  onBlur={() => {
-                    if (lorryInteractedRef.current) touch('lorryNo')
-                  }}
-                  placeholder="MH12AB1234"
-                  autoComplete="off"
-                  className={`${inputCls} font-mono uppercase tracking-wide`}
+                  name="dispatchDate"
+                  type="date"
+                  max={todayIST()}
+                  value={form.dispatchDate}
+                  onChange={(e) => set('dispatchDate', e.target.value)}
+                  onBlur={() => touch('dispatchDate')}
+                  className={`${inputCls} font-mono tabular-nums`}
                 />
               </Field>
 
@@ -287,15 +289,31 @@ export function AddDispatch() {
                   ))}
                 </select>
               </Field>
-            </div>
-          </FormSection>
 
-          {/* Group 2: Grade & Weight */}
-          <FormSection variant="plain" className="space-y-2.5" title="Grade & Weight">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+              <Field label={FIELD_LABELS.lorryNo} error={err('lorryNo')}>
+                <input
+                  data-seq="3"
+                  name="lorryNo"
+                  value={form.lorryNo}
+                  onPointerDown={() => {
+                    lorryInteractedRef.current = true
+                  }}
+                  onChange={(e) => {
+                    lorryInteractedRef.current = true
+                    set('lorryNo', e.target.value.toUpperCase())
+                  }}
+                  onBlur={() => {
+                    if (lorryInteractedRef.current) touch('lorryNo')
+                  }}
+                  placeholder="MH12AB1234"
+                  autoComplete="off"
+                  className={`${inputCls} font-mono uppercase tracking-wide`}
+                />
+              </Field>
+
               <Field label={FIELD_LABELS.grade} error={err('qualityGradeId')}>
                 <select
-                  data-seq="3"
+                  data-seq="4"
                   name="qualityGradeId"
                   value={form.qualityGradeId}
                   onChange={(e) => set('qualityGradeId', e.target.value)}
@@ -310,7 +328,12 @@ export function AddDispatch() {
                   ))}
                 </select>
               </Field>
+            </div>
+          </FormSection>
 
+          {/* 2. Weights */}
+          <FormSection variant="plain" className="space-y-2.5" title="Weights">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
               <Field
                 help={availMt != null ? `In stock for this grade: ${availMt.toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT` : undefined}
                 label={FIELD_LABELS.weightOnBill}
@@ -324,7 +347,7 @@ export function AddDispatch() {
                 error={err('billWtMt')}
               >
                 <input
-                  data-seq="4"
+                  data-seq="5"
                   name="billWtMt"
                   type="number"
                   inputMode="decimal"
@@ -340,13 +363,13 @@ export function AddDispatch() {
             </div>
           </FormSection>
 
-          {/* Group 3 & 4: Transporter, Bill Reference & Date */}
-          <FormSection variant="plain" className="space-y-2.5" title="Transporter, Bill Reference & Date">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-3">
+          {/* 3. Bill and delivery */}
+          <FormSection variant="plain" className="space-y-2.5" title="Bill and delivery">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
               <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter">
                 <select
                   id="dispatch-transporter"
-                  data-seq="5"
+                  data-seq="6"
                   name="transporterId"
                   value={form.transporterId}
                   onChange={(e) => set('transporterId', e.target.value)}
@@ -364,33 +387,10 @@ export function AddDispatch() {
 
               <Field label={FIELD_LABELS.dispatchBillNo}>
                 <input
-                  data-seq="6"
+                  data-seq="7"
                   name="outwardBillNo"
                   value={form.outwardBillNo}
                   onChange={(e) => set('outwardBillNo', e.target.value)}
-                  className={`${inputCls} font-mono tabular-nums`}
-                />
-              </Field>
-
-              <Field
-                label={FIELD_LABELS.date}
-                labelRight={
-                  formattedDate ? (
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
-                      {formattedDate}
-                    </span>
-                  ) : null
-                }
-                error={err('dispatchDate')}
-              >
-                <input
-                  data-seq="7"
-                  name="dispatchDate"
-                  type="date"
-                  max={todayIST()}
-                  value={form.dispatchDate}
-                  onChange={(e) => set('dispatchDate', e.target.value)}
-                  onBlur={() => touch('dispatchDate')}
                   className={`${inputCls} font-mono tabular-nums`}
                 />
               </Field>
@@ -407,7 +407,7 @@ export function AddDispatch() {
                 setServerError(null)
                 focusSeq(1)
               }}
-              className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="mr-auto h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Clear
             </button>

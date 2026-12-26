@@ -10,9 +10,9 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor } from '@testing-library/react'
 import { ALL_ROLES, IDS, renderApp, seedMasterData, type Role } from '../../test/harness'
-import { resetStub, writesTo } from '../../test/supabaseStub'
+import { resetStub, writes, writesTo } from '../../test/supabaseStub'
 import { expectNoNetwork } from '../../test/net'
-import { FORBIDDEN_KEYS, leaks, pageMarkup } from '../../test/fill'
+import { FORBIDDEN_KEYS, fieldName, leaks, pageMarkup } from '../../test/fill'
 
 vi.mock('@/services/supabaseClient', async () => (await import('../../test/supabaseStub')).moduleMock)
 vi.setConfig({ testTimeout: 60_000 })
@@ -95,13 +95,37 @@ describe('Dispatch: no rate wording or field for any role', () => {
 })
 
 describe('Dispatch: labels, bill-number labels and keyboard order today', () => {
-  it('add: controls in DOM order, data-seq rises with the DOM (Date is last, seq 7)', async () => {
+  it('add: controls in DOM order, data-seq rises with the DOM (Date is first)', async () => {
     const { container } = await openAdd('admin')
     const names = Array.from(container.querySelectorAll<HTMLElement>('input, select, textarea, button')).filter((e) => e.getAttribute('type') !== 'hidden').map((e) => e.getAttribute('name') || (e.textContent || '').trim())
-    expect(names).toEqual(['lorryNo', 'partyId', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'dispatchDate', 'Clear', 'Save'])
+    expect(names).toEqual(['dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'Clear', 'Save'])
     const seqs = Array.from(container.querySelectorAll<HTMLElement>('[data-seq]')).map((e) => Number(e.dataset.seq))
     expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
+  })
+  const ADD_FIELDS = ['Date', 'Buyer', 'Lorry no.', 'Grade', 'Weight on bill (MT)', 'Transporter', 'Dispatch bill no.']
+  it.each(WRITERS)('add, %s: Consignment, Weights, Bill and delivery; no Rates section', async (role) => {
+    const { container } = await openAdd(role)
+    expect(Array.from(container.querySelectorAll('form h2')).map((h) => h.textContent)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
+    expect(Array.from(container.querySelectorAll('form label')).map((l) => l.textContent)).toEqual(ADD_FIELDS)
+  })
+  it.each(['Enter', 'Tab'])('add: %s visits every field in the visible order, starting from Date', async (key) => {
+    const user = userEvent.setup()
+    await openAdd('operator')
+    const seen: string[] = []
+    for (let i = 0; i < ADD_FIELDS.length; i++) {
+      seen.push(fieldName(document.activeElement as HTMLElement))
+      if (i < ADD_FIELDS.length - 1) await user.keyboard(`{${key}}`)
+    }
+    expect(seen).toEqual(ADD_FIELDS)
+  })
+  it('add: Enter on the last field tries to save and stops at the first field with a problem', async () => {
+    const user = userEvent.setup()
+    const { container } = await openAdd('operator')
+    await user.type(container.querySelector('[name=outwardBillNo]') as HTMLInputElement, '{Enter}')
+    expect(screen.getByText('Pick a buyer.')).toBeTruthy()
+    expect(document.activeElement?.getAttribute('name')).toBe('partyId')
+    expect(writes).toEqual([])
   })
   it('add: Transporter label is tied to its select; "Dispatch bill no." is the outward_bill_no input', async () => {
     const { container } = await openAdd('admin')
