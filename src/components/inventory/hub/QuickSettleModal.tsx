@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
 import { X, CheckCircle2, IndianRupee, Truck, Building2, Layers } from 'lucide-react'
 import { supabase } from '@/services/supabaseClient'
+import { NOT_RATED, SETTLE_NEEDS_RATE, toRateOrNull } from '@lib/agreedRate'
 
 export interface BillSettlementItem {
   id: string
@@ -11,7 +12,8 @@ export interface BillSettlementItem {
   quality_grade_id: string | null
   quantity_mt: number
   quantity_kg?: number | null
-  actual_rate: number // Sauda rate ₹/kg
+  /** Sauda rate ₹/kg. Null: none yet, or hidden from this role. */
+  actual_rate: number | null
   bill_rate: number // Invoice rate ₹/kg
   rate_diff?: number | null
   rtgs_amount?: number | null
@@ -50,7 +52,9 @@ export function QuickSettleModal({
   const quantityKg = Number(item.quantity_kg || Math.round(quantityMt * 1000))
 
   const initialBillRate = item.bill_rate > 0 ? item.bill_rate : ''
-  const initialSaudaRate = item.actual_rate > 0 ? item.actual_rate : ''
+  /** Admin only: the bill has no agreed rate, so the field may stay blank while the bill stays pending. */
+  const unrated = isAdmin && toRateOrNull(item.actual_rate) === null
+  const initialSaudaRate = item.actual_rate !== null && item.actual_rate > 0 ? item.actual_rate : ''
 
   const [billRate, setBillRate] = useState<number | ''>(initialBillRate)
   const [saudaRate, setSaudaRate] = useState<number | ''>(initialSaudaRate)
@@ -62,7 +66,7 @@ export function QuickSettleModal({
   const [paymentMode, setPaymentMode] = useState<string>(item.payment_mode || 'RTGS')
   const [bankUtr, setBankUtr] = useState<string>(item.bank_utr || '')
   const [paymentStatus, setPaymentStatus] = useState<string>(
-    item.payment_status || (item.bill_rate > 0 ? 'paid' : 'pending')
+    item.payment_status || (item.bill_rate > 0 && !unrated ? 'paid' : 'pending')
   )
   const [notes, setNotes] = useState<string>(item.notes || '')
   const [isSaving, setIsSaving] = useState(false)
@@ -70,7 +74,7 @@ export function QuickSettleModal({
   // Sync state when item changes
   useEffect(() => {
     setBillRate(item.bill_rate > 0 ? item.bill_rate : '')
-    setSaudaRate(item.actual_rate > 0 ? item.actual_rate : '')
+    setSaudaRate(item.actual_rate !== null && item.actual_rate > 0 ? item.actual_rate : '')
     setAmountPaid(
       item.amount_paid !== null && item.amount_paid !== undefined && item.amount_paid > 0
         ? item.amount_paid
@@ -78,9 +82,9 @@ export function QuickSettleModal({
     )
     setPaymentMode(item.payment_mode || 'RTGS')
     setBankUtr(item.bank_utr || '')
-    setPaymentStatus(item.payment_status || (item.bill_rate > 0 ? 'paid' : 'pending'))
+    setPaymentStatus(item.payment_status || (item.bill_rate > 0 && !unrated ? 'paid' : 'pending'))
     setNotes(item.notes || '')
-  }, [item])
+  }, [item, unrated])
 
   // Live Math calculations
   const billRateNum = typeof billRate === 'number' ? billRate : 0
@@ -105,7 +109,12 @@ export function QuickSettleModal({
       return
     }
 
-    if (isAdmin && (saudaRate === '' || saudaRateNum <= 0)) {
+    const leaveUnrated = unrated && saudaRate === ''
+    if (leaveUnrated && (paymentStatus !== 'pending' || Number(amountPaid || 0) > 0)) {
+      toast.error(SETTLE_NEEDS_RATE)
+      return
+    }
+    if (isAdmin && !leaveUnrated && (saudaRate === '' || saudaRateNum <= 0)) {
       toast.error('Agreed rate (₹/kg) is required')
       return
     }
@@ -119,9 +128,9 @@ export function QuickSettleModal({
 
       // Auto-determine status if paid amount equals total
       let finalStatus = paymentStatus
-      if (isAdmin && paidNum >= finalAmount && finalAmount > 0) {
+      if (isAdmin && !leaveUnrated && paidNum >= finalAmount && finalAmount > 0) {
         finalStatus = 'paid'
-      } else if (isAdmin && paidNum > 0 && paidNum < finalAmount) {
+      } else if (isAdmin && !leaveUnrated && paidNum > 0 && paidNum < finalAmount) {
         finalStatus = 'partial'
       }
 
@@ -130,7 +139,8 @@ export function QuickSettleModal({
         .update({
           bill_rate: billRateNum,
           // Only Admin states an agreed rate. For everyone else the database keeps the linked contract rate.
-          ...(isAdmin ? { actual_rate: effectiveSauda } : {}),
+          // A bill left unrated sends none, so it is never stored as 0.
+          ...(isAdmin && !leaveUnrated ? { actual_rate: effectiveSauda } : {}),
           // rate_diff and rtgs_amount are worked out by the database from the two rates and the
           // weight; sending them is rejected.
           amount_paid: paidNum,
@@ -259,7 +269,7 @@ export function QuickSettleModal({
             {isAdmin && (
               <div className="space-y-1">
                 <label htmlFor="modal-sauda-rate" className="font-bold text-zinc-700 block">
-                  Agreed rate (₹/kg) <span className="text-rose-500">*</span>
+                  Agreed rate (₹/kg) {!unrated && <span className="text-rose-500">*</span>}
                 </label>
                 <div className="relative">
                   <input
@@ -267,7 +277,7 @@ export function QuickSettleModal({
                     type="number"
                     step="0.01"
                     min="0"
-                    required
+                    required={!unrated}
                     placeholder="e.g. 35.00"
                     value={saudaRate}
                     onChange={(e) =>
@@ -289,7 +299,7 @@ export function QuickSettleModal({
                   Rate Difference
                 </span>
                 <span className="font-mono text-xs font-bold text-primary-700">
-                  ₹{rateDiff.toFixed(2)} / kg
+                  {unrated && saudaRate === '' ? NOT_RATED : `₹${rateDiff.toFixed(2)} / kg`}
                 </span>
               </div>
 
@@ -298,7 +308,7 @@ export function QuickSettleModal({
                   Total Payable Under-Billing
                 </span>
                 <span className="font-mono text-base font-black text-primary-950">
-                  ₹{calculatedTotalAmount.toLocaleString('en-IN')}
+                  {unrated && saudaRate === '' ? NOT_RATED : `₹${calculatedTotalAmount.toLocaleString('en-IN')}`}
                 </span>
               </div>
             </div>

@@ -4,37 +4,17 @@ import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import { exportToCSV } from '@lib/exportCSV'
+import { NOT_RATED, excludedNote } from '@lib/agreedRate'
+import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, type AgreedRateDeal } from '@lib/agreedRateReport'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
-
-export interface SaudaReportItem {
-  qualityGradeId: string | null
-  scrapGradeName: string
-  hsnCode: string
-  totalDeals: number
-  totalVolumeMt: number
-  minSaudaRate: number
-  maxSaudaRate: number
-  weightedAvgSaudaRate: number
-  totalTurnoverValue: number
-}
-
-interface DetailDeal {
-  billDate: string
-  qualityGradeId: string | null
-  itemName: string
-  hsnCode: string
-  qty: number
-  saudaRate: number
-  turnoverValue: number
-}
 
 export function SaudaRateReport() {
   const todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const startOfMonthIST = format(startOfMonth(new Date()), 'yyyy-MM-dd')
 
   const [loading, setLoading] = useState<boolean>(true)
-  const [deals, setDeals] = useState<DetailDeal[]>([])
+  const [deals, setDeals] = useState<AgreedRateDeal[]>([])
   const [gradesList, setGradesList] = useState<{ id: string; name: string }[]>([])
 
   // Filters
@@ -57,19 +37,7 @@ export function SaudaRateReport() {
 
       if (detailsRes.error) throw detailsRes.error
 
-      const mappedDeals: DetailDeal[] = (detailsRes.data || []).map((row) => {
-        const qty = Number(row.qty || 0)
-        const saudaRate = Number(row.sauda_rate || 0)
-        return {
-          billDate: row.bill_date || '',
-          qualityGradeId: row.quality_grade_id || null,
-          itemName: row.item_name || 'Scrap Material',
-          hsnCode: row.hsn_code || '7204',
-          qty,
-          saudaRate,
-          turnoverValue: qty * 1000 * saudaRate,
-        }
-      })
+      const mappedDeals = (detailsRes.data || []).map(toAgreedRateDeal)
 
       setDeals(mappedDeals)
       if (gradesRes.data) setGradesList(gradesRes.data)
@@ -119,83 +87,10 @@ export function SaudaRateReport() {
   }, [deals, dateFrom, dateTo, selectedGrade, searchQuery])
 
   // Aggregated table rows grouped by item/scrap grade
-  const aggregatedRows = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        qualityGradeId: string | null
-        scrapGradeName: string
-        hsnCode: string
-        totalDeals: number
-        totalVolumeMt: number
-        rates: number[]
-        totalTurnoverValue: number
-      }
-    >()
-
-    filteredDeals.forEach((deal) => {
-      const key = deal.itemName
-      if (!map.has(key)) {
-        map.set(key, {
-          qualityGradeId: deal.qualityGradeId,
-          scrapGradeName: deal.itemName,
-          hsnCode: deal.hsnCode,
-          totalDeals: 0,
-          totalVolumeMt: 0,
-          rates: [],
-          totalTurnoverValue: 0,
-        })
-      }
-      const item = map.get(key)!
-      item.totalDeals += 1
-      item.totalVolumeMt += deal.qty
-      item.rates.push(deal.saudaRate)
-      item.totalTurnoverValue += deal.turnoverValue
-    })
-
-    return Array.from(map.values())
-      .map((item): SaudaReportItem => {
-        const minSaudaRate = item.rates.length > 0 ? Math.min(...item.rates) : 0
-        const maxSaudaRate = item.rates.length > 0 ? Math.max(...item.rates) : 0
-        const weightedAvgSaudaRate =
-          item.totalVolumeMt > 0 ? item.totalTurnoverValue / (item.totalVolumeMt * 1000) : 0
-
-        return {
-          qualityGradeId: item.qualityGradeId,
-          scrapGradeName: item.scrapGradeName,
-          hsnCode: item.hsnCode,
-          totalDeals: item.totalDeals,
-          totalVolumeMt: item.totalVolumeMt,
-          minSaudaRate,
-          maxSaudaRate,
-          weightedAvgSaudaRate,
-          totalTurnoverValue: item.totalTurnoverValue,
-        }
-      })
-      .sort((a, b) => b.totalTurnoverValue - a.totalTurnoverValue)
-  }, [filteredDeals])
+  const aggregatedRows = useMemo(() => aggregateAgreedRates(filteredDeals), [filteredDeals])
 
   // Top KPI Summary Cards
-  const kpis = useMemo(() => {
-    let totalDeals = 0
-    let totalVolume = 0
-    let totalTurnover = 0
-
-    aggregatedRows.forEach((r) => {
-      totalDeals += r.totalDeals
-      totalVolume += r.totalVolumeMt
-      totalTurnover += r.totalTurnoverValue
-    })
-
-    const weightedAvgSaudaRate = totalVolume > 0 ? totalTurnover / (totalVolume * 1000) : 0
-
-    return {
-      totalDeals,
-      totalVolume,
-      weightedAvgSaudaRate,
-      totalTurnover,
-    }
-  }, [aggregatedRows])
+  const kpis = useMemo(() => agreedRateTotals(aggregatedRows), [aggregatedRows])
 
   // Export to CSV
   const handleExportCSV = () => {
@@ -204,16 +99,7 @@ export function SaudaRateReport() {
       return
     }
 
-    const exportData = aggregatedRows.map((r) => ({
-      'Item / Scrap Grade': r.scrapGradeName,
-      'HSN Code': r.hsnCode,
-      'Total Deals': r.totalDeals,
-      'Total Volume (MT)': r.totalVolumeMt.toFixed(3),
-      'Lowest agreed rate (INR/kg)': r.minSaudaRate.toFixed(2),
-      'Highest agreed rate (INR/kg)': r.maxSaudaRate.toFixed(2),
-      'Average agreed rate (INR/kg)': r.weightedAvgSaudaRate.toFixed(2),
-      'Total Turnover Value (INR)': r.totalTurnoverValue.toFixed(2),
-    }))
+    const exportData = agreedRateExportRows(aggregatedRows)
 
     exportToCSV(exportData, `Sauda_Rate_Report_${dateFrom}_to_${dateTo}`)
   }
@@ -222,6 +108,7 @@ export function SaudaRateReport() {
   const inp =
     'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30'
   const money = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const plain = (n: number | null) => (n === null ? NOT_RATED : n.toLocaleString('en-IN', { minimumFractionDigits: 2 }))
   const th = 'px-3 py-2 text-sm font-medium text-slate-700'
 
   return (
@@ -276,7 +163,8 @@ export function SaudaRateReport() {
       </div>
 
       <p className="text-sm tabular-nums text-slate-700">
-        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {money(kpis.weightedAvgSaudaRate)}/kg · total {money(kpis.totalTurnover)}
+        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {kpis.weightedAvgSaudaRate === null ? NOT_RATED : `${money(kpis.weightedAvgSaudaRate)}/kg`} · total {money(kpis.totalTurnover)}
+        {kpis.unratedDeals > 0 && <strong> · {excludedNote(kpis.unratedDeals)} of the rates and value</strong>}
       </p>
 
       {loading ? (
@@ -310,10 +198,12 @@ export function SaudaRateReport() {
                   <td className="px-3 py-2 font-id text-slate-700">{row.hsnCode}</td>
                   <td className="px-3 py-2 text-right">{row.totalDeals}</td>
                   <td className="px-3 py-2 text-right">{row.totalVolumeMt.toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right">{row.minSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                  <td className="px-3 py-2 text-right">{row.maxSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                  <td className="px-3 py-2 text-right">{row.weightedAvgSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                  <td className="px-3 py-2 text-right">{row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td className="px-3 py-2 text-right">{plain(row.minSaudaRate)}</td>
+                  <td className="px-3 py-2 text-right">{plain(row.maxSaudaRate)}</td>
+                  <td className="px-3 py-2 text-right">{plain(row.weightedAvgSaudaRate)}
+                    {row.unratedDeals > 0 && row.weightedAvgSaudaRate !== null && <div className="text-xs text-slate-500">{excludedNote(row.unratedDeals)}</div>}
+                  </td>
+                  <td className="px-3 py-2 text-right">{row.weightedAvgSaudaRate === null ? NOT_RATED : row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
               ))}
             </tbody>
@@ -323,7 +213,7 @@ export function SaudaRateReport() {
                 <td className="px-3 py-2 text-right">{kpis.totalDeals}</td>
                 <td className="px-3 py-2 text-right">{kpis.totalVolume.toFixed(3)}</td>
                 <td colSpan={2}></td>
-                <td className="px-3 py-2 text-right">{kpis.weightedAvgSaudaRate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                <td className="px-3 py-2 text-right">{plain(kpis.weightedAvgSaudaRate)}</td>
                 <td className="px-3 py-2 text-right">{kpis.totalTurnover.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               </tr>
             </tfoot>

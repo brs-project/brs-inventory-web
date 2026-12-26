@@ -15,6 +15,18 @@ import {
   type RateDifferenceDetailRow,
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
+import { NOT_RATED, SETTLE_NEEDS_RATE, excludedNote } from '@lib/agreedRate'
+import {
+  buildPartyItemMatrix,
+  compareDeals,
+  dealExportRows,
+  groupDealsByParty,
+  isHighDiff,
+  statementLines,
+  summarizeDeals,
+  summarizeDealsByItem,
+  type PartyDealGroup,
+} from '@lib/rateDifference'
 import { cn } from '@lib/utils'
 import { StatusText } from '@components/ui/StatusDot'
 import { PageHeader } from '@components/ui/PageHeader'
@@ -22,6 +34,11 @@ import { DateRangePicker } from '@components/ui/DateRangePicker'
 
 // Tab definitions
 type ReportTab = 'party' | 'item' | 'matrix' | 'sheet'
+
+/** Rupees, or "Not rated" when there is no agreed rate behind the figure. */
+const rupees = (n: number | null, digits = 2) =>
+  n === null ? NOT_RATED : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits })}`
+const rate = (n: number | null) => (n === null ? NOT_RATED : `₹${n.toFixed(2)}`)
 
 export function RateDifferenceReport() {
   const todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -118,208 +135,22 @@ export function RateDifferenceReport() {
   }, [items, dateFrom, dateTo, selectedParty, selectedItem, selectedStatus, searchQuery])
 
   // Top 4 Summary KPI Cards
-  const kpis = useMemo(() => {
-    let totalQty = 0
-    let totalPayable = 0
-    let totalPaid = 0
-    let highDiffCount = 0
-
-    filteredItems.forEach((r) => {
-      totalQty += r.qty
-      totalPayable += r.total_amount
-      totalPaid += r.paid_amount
-      if (r.is_high_diff || Math.abs(r.difference) >= 1000) {
-        highDiffCount++
-      }
-    })
-
-    const netBalance = totalPayable - totalPaid
-    const weightedAvgDiff = totalQty > 0 ? totalPayable / (totalQty * 1000) : 0
-
-    return {
-      totalQty,
-      totalPayable,
-      totalPaid,
-      netBalance,
-      weightedAvgDiff,
-      highDiffCount,
-    }
-  }, [filteredItems])
+  const kpis = useMemo(() => summarizeDeals(filteredItems), [filteredItems])
 
   // Tab 1: Party-wise aggregated groups
-  const partyGroups = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        partyId: string
-        partyName: string
-        partyCode?: string
-        partyPhone?: string
-        rows: RateDifferenceDetailRow[]
-        totalDeals: number
-        totalQty: number
-        totalPayable: number
-        totalPaid: number
-        netBalance: number
-      }
-    >()
-
-    filteredItems.forEach((r) => {
-      const pid = r.party_id || r.party_name
-      if (!map.has(pid)) {
-        map.set(pid, {
-          partyId: pid,
-          partyName: r.party_name,
-          partyCode: r.party_code || undefined,
-          partyPhone: r.party_phone || undefined,
-          rows: [],
-          totalDeals: 0,
-          totalQty: 0,
-          totalPayable: 0,
-          totalPaid: 0,
-          netBalance: 0,
-        })
-      }
-      const group = map.get(pid)!
-      group.rows.push(r)
-      group.totalDeals += 1
-      group.totalQty += r.qty
-      group.totalPayable += r.total_amount
-      group.totalPaid += r.paid_amount
-      group.netBalance += r.balance_amount
-    })
-
-    return Array.from(map.values()).sort((a, b) => b.netBalance - a.netBalance)
-  }, [filteredItems])
+  const partyGroups = useMemo(() => groupDealsByParty(filteredItems), [filteredItems])
 
   // Tab 2: Item-wise aggregated summary
-  const itemSummaries = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        itemName: string
-        hsnCode: string
-        totalDeals: number
-        totalQty: number
-        sumBillAmount: number
-        sumSaudaAmount: number
-        totalDiffAmount: number
-      }
-    >()
-
-    filteredItems.forEach((r) => {
-      const key = r.item_name || 'Scrap Material'
-      if (!map.has(key)) {
-        map.set(key, {
-          itemName: key,
-          hsnCode: r.hsn_code || '7204',
-          totalDeals: 0,
-          totalQty: 0,
-          sumBillAmount: 0,
-          sumSaudaAmount: 0,
-          totalDiffAmount: 0,
-        })
-      }
-      const entry = map.get(key)!
-      entry.totalDeals += 1
-      entry.totalQty += r.qty
-      entry.sumBillAmount += r.qty * r.bill_rate
-      entry.sumSaudaAmount += r.qty * r.sauda_rate
-      entry.totalDiffAmount += r.total_amount
-    })
-
-    return Array.from(map.values())
-      .map((entry) => ({
-        ...entry,
-        avgBillRate: entry.totalQty > 0 ? entry.sumBillAmount / entry.totalQty : 0,
-        weightedAvgSaudaRate: entry.totalQty > 0 ? entry.sumSaudaAmount / entry.totalQty : 0,
-        weightedAvgDiff: entry.totalQty > 0 ? entry.totalDiffAmount / (entry.totalQty * 1000) : 0,
-      }))
-      .sort((a, b) => b.totalDiffAmount - a.totalDiffAmount)
-  }, [filteredItems])
+  const itemSummaries = useMemo(() => summarizeDealsByItem(filteredItems), [filteredItems])
 
   // Tab 3: Party x Item Pivot Matrix
-  const matrixData = useMemo(() => {
-    const distinctItems = Array.from(
-      new Set(filteredItems.map((r) => r.item_name || 'Scrap Material'))
-    ).sort()
-
-    const partyMap = new Map<
-      string,
-      {
-        partyName: string
-        items: Record<string, { payable: number; qty: number }>
-        rowTotalPayable: number
-        rowTotalQty: number
-      }
-    >()
-
-    filteredItems.forEach((r) => {
-      const pName = r.party_name
-      const iName = r.item_name || 'Scrap Material'
-      if (!partyMap.has(pName)) {
-        partyMap.set(pName, {
-          partyName: pName,
-          items: {},
-          rowTotalPayable: 0,
-          rowTotalQty: 0,
-        })
-      }
-      const pRow = partyMap.get(pName)!
-      if (!pRow.items[iName]) {
-        pRow.items[iName] = { payable: 0, qty: 0 }
-      }
-      pRow.items[iName].payable += r.total_amount
-      pRow.items[iName].qty += r.qty
-      pRow.rowTotalPayable += r.total_amount
-      pRow.rowTotalQty += r.qty
-    })
-
-    // Calculate column totals
-    const columnTotals: Record<string, { payable: number; qty: number }> = {}
-    let grandPayable = 0
-    let grandQty = 0
-
-    distinctItems.forEach((item) => {
-      columnTotals[item] = { payable: 0, qty: 0 }
-    })
-
-    partyMap.forEach((pRow) => {
-      grandPayable += pRow.rowTotalPayable
-      grandQty += pRow.rowTotalQty
-      distinctItems.forEach((item) => {
-        if (pRow.items[item]) {
-          columnTotals[item].payable += pRow.items[item].payable
-          columnTotals[item].qty += pRow.items[item].qty
-        }
-      })
-    })
-
-    return {
-      distinctItems,
-      rows: Array.from(partyMap.values()).sort((a, b) => b.rowTotalPayable - a.rowTotalPayable),
-      columnTotals,
-      grandPayable,
-      grandQty,
-    }
-  }, [filteredItems])
+  const matrixData = useMemo(() => buildPartyItemMatrix(filteredItems), [filteredItems])
 
   // Tab 4: Sorted Detailed Sheet Rows
-  const sortedSheetRows = useMemo(() => {
-    return [...filteredItems].sort((a, b) => {
-      let aVal: any = a[sortField]
-      let bVal: any = b[sortField]
-
-      if (typeof aVal === 'string') {
-        aVal = aVal.toLowerCase()
-        bVal = (bVal || '').toLowerCase()
-      }
-
-      if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1
-      if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1
-      return 0
-    })
-  }, [filteredItems, sortField, sortDirection])
+  const sortedSheetRows = useMemo(
+    () => [...filteredItems].sort((a, b) => compareDeals(a, b, sortField, sortDirection)),
+    [filteredItems, sortField, sortDirection]
+  )
 
   const handleSort = (field: keyof RateDifferenceDetailRow) => {
     if (sortField === field) {
@@ -340,6 +171,10 @@ export function RateDifferenceReport() {
 
   // Open Payment Modal
   const openPayModal = (item: RateDifferenceDetailRow) => {
+    if (item.total_amount === null || item.balance_amount === null) {
+      toast.error(SETTLE_NEEDS_RATE)
+      return
+    }
     setPaymentModalRow(item)
     setPayAmount(item.balance_amount > 0 ? item.balance_amount : item.total_amount)
     setPayMode('Bank Transfer / RTGS')
@@ -381,45 +216,8 @@ export function RateDifferenceReport() {
   }
 
   // Copy WhatsApp Settlement Summary
-  const copyWhatsAppStatement = (group: {
-    partyName: string
-    partyCode?: string
-    rows: RateDifferenceDetailRow[]
-    totalQty: number
-    totalPayable: number
-    totalPaid: number
-    netBalance: number
-  }) => {
-    const lines = [
-      `📋 *BRS SCRAP YARD — RATE DIFFERENCE STATEMENT*`,
-      `🏢 *Party:* ${group.partyName}${group.partyCode ? ` (${group.partyCode})` : ''}`,
-      `📅 *Period:* ${dateFrom} to ${dateTo}`,
-      `─────────────────────────`,
-      `📦 *TRANSACTION BREAKDOWN:*`,
-    ]
-
-    group.rows.forEach((r, idx) => {
-      lines.push(
-        `${idx + 1}. ${r.bill_date} | ${r.item_name}${r.lorry_no ? ` | Lorry: ${r.lorry_no}` : ''}`
-      )
-      lines.push(
-        `   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ₹${r.bill_rate} | Agreed: ₹${r.sauda_rate}`
-      )
-      lines.push(
-        `   • Diff: ${r.difference >= 0 ? '+' : ''}₹${r.difference}/unit | Amount: ₹${r.total_amount.toLocaleString('en-IN')}`
-      )
-      lines.push(
-        `   • Paid: ₹${r.paid_amount.toLocaleString('en-IN')} | Balance: ₹${r.balance_amount.toLocaleString('en-IN')} [${r.payment_status.toUpperCase()}]`
-      )
-    })
-
-    lines.push(`─────────────────────────`)
-    lines.push(`⚖️ *Total Tonnage:* ${group.totalQty.toFixed(3)} MT`)
-    lines.push(`💰 *Total Payable:* ₹${group.totalPayable.toLocaleString('en-IN')}`)
-    lines.push(`💵 *Total Paid:* ₹${group.totalPaid.toLocaleString('en-IN')}`)
-    lines.push(`⚠️ *Net Outstanding Balance:* ₹${group.netBalance.toLocaleString('en-IN')}`)
-    lines.push(`─────────────────────────`)
-    lines.push(`_Computerized statement issued by BRS Steel Mart._`)
+  const copyWhatsAppStatement = (group: PartyDealGroup) => {
+    const lines = statementLines(group, dateFrom, dateTo)
 
     navigator.clipboard.writeText(lines.join('\n')).then(
       () => toast.success(`WhatsApp statement copied for ${group.partyName}`),
@@ -439,24 +237,7 @@ export function RateDifferenceReport() {
       return
     }
 
-    const exportData = filteredItems.map((r) => ({
-      'Bill Date': r.bill_date,
-      'Party Name': r.party_name,
-      'Party Code': r.party_code || '',
-      Item: r.item_name,
-      'HSN Code': r.hsn_code || '7204',
-      'Lorry no.': r.lorry_no || '',
-      'Quantity (MT)': r.qty.toFixed(3),
-      'Invoice rate (INR)': r.bill_rate,
-      'Agreed rate (INR)': r.sauda_rate,
-      'Difference (INR)': r.difference,
-      'Total Amount (INR)': r.total_amount,
-      'Paid Amount (INR)': r.paid_amount,
-      'Balance (INR)': r.balance_amount,
-      Status: r.payment_status.toUpperCase(),
-      'Payment Mode': r.payment_mode || '',
-      'Reference / UTR': r.payment_reference || '',
-    }))
+    const exportData = dealExportRows(filteredItems)
 
     exportToCSV(exportData, `Rate_Difference_Statement_${dateFrom}_to_${dateTo}`)
   }
@@ -509,6 +290,7 @@ export function RateDifferenceReport() {
       <p className="text-sm tabular-nums text-slate-700">
         {kpis.totalQty.toFixed(3)} MT across {filteredItems.length} deals · to pay ₹{kpis.totalPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · paid ₹{kpis.totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · <strong className={kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900'}>balance ₹{kpis.netBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
         {kpis.highDiffCount > 0 && <> · <span className="text-red-700">{kpis.highDiffCount} with a difference of ₹1,000 or more</span></>}
+        {kpis.unratedCount > 0 && <> · <strong>{excludedNote(kpis.unratedCount)} of the amounts</strong></>}
       </p>
 
       <div className="no-print flex flex-wrap items-end gap-4">
@@ -644,10 +426,13 @@ export function RateDifferenceReport() {
                               {group.totalQty.toFixed(3)}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
-                              ₹{group.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.totalPayable)}
+                              {group.unratedCount > 0 && group.unratedCount < group.totalDeals && (
+                                <div className="font-sans text-[11px] font-normal text-slate-500">{excludedNote(group.unratedCount)}</div>
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono text-slate-900 font-semibold">
-                              ₹{group.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.totalPaid)}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-semibold">
                               <span
@@ -657,7 +442,7 @@ export function RateDifferenceReport() {
                                     : 'text-zinc-600 dark:text-zinc-400'
                                 )}
                               >
-                                ₹{group.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                {rupees(group.unratedCount === group.totalDeals ? null : group.netBalance)}
                               </span>
                             </td>
                             <td
@@ -719,13 +504,13 @@ export function RateDifferenceReport() {
                                             ₹{row.bill_rate.toFixed(2)}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                                            ₹{row.sauda_rate.toFixed(2)}
+                                            {rate(row.sauda_rate)}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono font-semibold">
-                                            <span
+                                            {row.difference === null ? NOT_RATED : <span
                                               className={cn(
                                                 'px-1.5 py-0.5 rounded text-[10px]',
-                                                row.is_high_diff || Math.abs(row.difference) >= 1000
+                                                isHighDiff(row)
                                                   ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 border border-rose-200'
                                                   : row.difference < 0
                                                     ? 'bg-blue-50 text-blue-700'
@@ -733,11 +518,11 @@ export function RateDifferenceReport() {
                                               )}
                                             >
                                               {row.difference >= 0 ? '+' : ''}₹{row.difference.toFixed(2)}
-                                              {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' (high)'}
-                                            </span>
+                                              {isHighDiff(row) && ' (high)'}
+                                            </span>}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                                            ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                            {rupees(row.total_amount)}
                                           </td>
                                           <td className="py-2 px-3 text-center">
                                             <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
@@ -747,6 +532,8 @@ export function RateDifferenceReport() {
                                               <button
                                                 type="button"
                                                 onClick={() => openPayModal(row)}
+                                                disabled={row.total_amount === null}
+                                                title={row.total_amount === null ? SETTLE_NEEDS_RATE : undefined}
                                                 className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                                               >
                                                 Record payment
@@ -833,22 +620,25 @@ export function RateDifferenceReport() {
                           ₹{item.avgBillRate.toFixed(2)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                          ₹{item.weightedAvgSaudaRate.toFixed(2)}
+                          {rate(item.weightedAvgSaudaRate)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold">
                           <span
                             className={cn(
                               'px-2 py-0.5 rounded text-[11px]',
-                              Math.abs(item.weightedAvgDiff) >= 1000
+                              Math.abs(item.weightedAvgDiff ?? 0) >= 1000
                                 ? 'bg-rose-50 text-rose-700 font-bold border border-rose-200'
                                 : 'text-zinc-900 dark:text-zinc-100'
                             )}
                           >
-                            ₹{item.weightedAvgDiff.toFixed(2)}
+                            {rate(item.weightedAvgDiff)}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                          ₹{item.totalDiffAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          {rupees(item.unratedCount === item.totalDeals ? null : item.totalDiffAmount)}
+                          {item.unratedCount > 0 && item.unratedCount < item.totalDeals && (
+                            <div className="font-sans text-[11px] font-normal text-slate-500">{excludedNote(item.unratedCount)}</div>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -862,7 +652,7 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-4 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td colSpan={2}></td>
                       <td className="py-3 px-4 text-right font-mono">
-                        ₹{kpis.weightedAvgDiff.toFixed(2)}
+                        {rate(kpis.weightedAvgDiff)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
                         ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
@@ -912,7 +702,7 @@ export function RateDifferenceReport() {
                               {cell ? (
                                 <div>
                                   <span className="font-semibold text-slate-900">
-                                    ₹{cell.payable.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                                    {rupees(cell.rated === 0 ? null : cell.payable, 0)}
                                   </span>
                                   <div className="text-[10px] text-slate-400 font-medium">
                                     {cell.qty.toFixed(3)} MT
@@ -926,7 +716,7 @@ export function RateDifferenceReport() {
                         })}
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                           <div>
-                            <span>₹{pRow.rowTotalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                            <span>{rupees(pRow.rowRated === 0 ? null : pRow.rowTotalPayable)}</span>
                             <div className="text-xs text-slate-600">
                               {pRow.rowTotalQty.toFixed(3)} MT
                             </div>
@@ -946,7 +736,7 @@ export function RateDifferenceReport() {
                         return (
                           <td key={item} className="py-3 px-4 text-right font-mono">
                             <div>
-                              <span>₹{col.payable.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                              <span>{rupees(col.rated === 0 ? null : col.payable, 0)}</span>
                               <div className="text-[10px] text-slate-500">{col.qty.toFixed(3)} MT</div>
                             </div>
                           </td>
@@ -954,7 +744,7 @@ export function RateDifferenceReport() {
                       })}
                       <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                         <div>
-                          <span>₹{matrixData.grandPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                          <span>{rupees(matrixData.grandRated === 0 ? null : matrixData.grandPayable)}</span>
                           <div className="text-xs text-slate-600">
                             {matrixData.grandQty.toFixed(3)} MT
                           </div>
@@ -1092,22 +882,22 @@ export function RateDifferenceReport() {
                           ₹{row.bill_rate.toFixed(2)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-900">
-                          ₹{row.sauda_rate.toFixed(2)}
+                          {rate(row.sauda_rate)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono">
-                          <span className={row.is_high_diff || Math.abs(row.difference) >= 1000 ? 'text-red-700' : 'text-slate-900'}>
+                          {row.difference === null ? NOT_RATED : <span className={isHighDiff(row) ? 'text-red-700' : 'text-slate-900'}>
                             {row.difference >= 0 ? '+' : '−'}₹{Math.abs(row.difference).toFixed(2)}
-                            {(row.is_high_diff || Math.abs(row.difference) >= 1000) && ' (high)'}
-                          </span>
+                            {isHighDiff(row) && ' (high)'}
+                          </span>}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-900">
-                          ₹{row.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          {rupees(row.total_amount)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-900 font-semibold">
                           ₹{row.paid_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </td>
-                        <td className={cn('py-2.5 px-2 text-right font-mono font-semibold', row.balance_amount > 0 ? 'text-red-700' : 'text-slate-900')}>
-                          ₹{row.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        <td className={cn('py-2.5 px-2 text-right font-mono font-semibold', row.balance_amount !== null && row.balance_amount > 0 ? 'text-red-700' : 'text-slate-900')}>
+                          {rupees(row.balance_amount)}
                         </td>
                         <td className="py-2.5 px-2 text-center">
                           <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
@@ -1117,7 +907,9 @@ export function RateDifferenceReport() {
                             <button
                               type="button"
                               onClick={() => openPayModal(row)}
-                              className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                              disabled={row.total_amount === null}
+                              title={row.total_amount === null ? SETTLE_NEEDS_RATE : undefined}
+                              className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Record payment
                             </button>
@@ -1187,13 +979,13 @@ export function RateDifferenceReport() {
                 <div className="flex justify-between">
                   <span className="text-slate-500 font-medium">To pay</span>
                   <span className="font-mono font-semibold text-slate-900">
-                    ₹{paymentModalRow.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    {rupees(paymentModalRow.total_amount)}
                   </span>
                 </div>
                 <div className="flex justify-between pt-1 border-t border-slate-200">
                   <span className="text-slate-500 font-semibold">Balance</span>
                   <span className="font-mono font-semibold text-red-600">
-                    ₹{paymentModalRow.balance_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    {rupees(paymentModalRow.balance_amount)}
                   </span>
                 </div>
               </div>

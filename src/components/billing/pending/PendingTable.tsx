@@ -16,6 +16,7 @@ import { PendingTableRow } from './PendingTableRow'
 import { PendingTotalsRow } from './PendingTotalsRow'
 import { PendingEmptyState } from './PendingEmptyState'
 import { formatCurrency, formatRate, formatMT } from '@lib/billCalculations'
+import { NOT_RATED, amountDue, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -111,10 +112,10 @@ export function PendingTable({
           comparison = a.bill_rate - b.bill_rate
           break
         case 'actual_rate':
-          comparison = a.actual_rate - b.actual_rate
+          comparison = (a.actual_rate ?? -Infinity) === (b.actual_rate ?? -Infinity) ? 0 : (a.actual_rate ?? -Infinity) - (b.actual_rate ?? -Infinity)
           break
         case 'rate_difference':
-          comparison = a.rate_difference - b.rate_difference
+          comparison = (a.rate_difference ?? -Infinity) === (b.rate_difference ?? -Infinity) ? 0 : (a.rate_difference ?? -Infinity) - (b.rate_difference ?? -Infinity)
           break
         case 'rtgs_amount':
           comparison = a.rtgs_amount - b.rtgs_amount
@@ -142,19 +143,23 @@ export function PendingTable({
     let totalQty = 0
     let totalRtgs = 0
     let rateDiffSum = 0
+    let ratedCount = 0
 
     for (const item of data) {
       totalQty += item.quantity_mt || 0
-      totalRtgs += item.rtgs_amount || 0
-      rateDiffSum += item.rate_difference || 0
+      if (item.rate_difference === null) continue
+      ratedCount++
+      totalRtgs += amountDue(item) ?? 0
+      rateDiffSum += item.rate_difference
     }
 
-    const avgRateDiff = data.length > 0 ? rateDiffSum / data.length : 0
+    const avgRateDiff = ratedCount > 0 ? rateDiffSum / ratedCount : null
 
     return {
       totalQuantityMT: totalQty,
       avgRateDiff,
       netRtgsAmount: totalRtgs,
+      unratedCount: data.filter(isUnrated).length,
     }
   }, [data])
 
@@ -305,6 +310,7 @@ export function PendingTable({
             totalQuantityMT={totals.totalQuantityMT}
             avgRateDiff={totals.avgRateDiff}
             netRtgsAmount={totals.netRtgsAmount}
+            unratedCount={totals.unratedCount}
           />
         </table>
       </div>
@@ -315,10 +321,10 @@ export function PendingTable({
           const isSelected = selectedIds.includes(entry.id)
           const agingDays = getAgingDays(entry.bill_date)
           const isCritical = agingDays > 15
-          const diff = entry.rate_difference
+          const diff = entry.rate_difference ?? 0
           const isUnder = diff > 0
           const isOver = diff < 0
-          const isExact = diff === 0
+          const isExact = entry.rate_difference === 0
 
           return (
             <div
@@ -403,7 +409,7 @@ export function PendingTable({
                     Spread (Bill → Actual)
                   </span>
                   <span className="font-mono text-[#4B5563] text-xs">
-                    {formatRate(entry.bill_rate)} → {formatRate(entry.actual_rate)}
+                    {formatRate(entry.bill_rate)} → {entry.actual_rate === null ? NOT_RATED : formatRate(entry.actual_rate)}
                   </span>
                 </div>
               </div>
@@ -436,7 +442,7 @@ export function PendingTable({
                     RTGS Payable
                   </span>
                   <span className="text-base font-mono font-bold text-amber-950">
-                    {formatCurrency(Math.abs(entry.rtgs_amount))}
+                    {isUnrated(entry) ? NOT_RATED : formatCurrency(Math.abs(entry.rtgs_amount))}
                   </span>
                 </div>
               </div>

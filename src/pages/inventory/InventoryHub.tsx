@@ -24,6 +24,8 @@ import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
+import { NOT_RATED } from '@lib/agreedRate'
+import { hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { cn } from '@lib/utils'
 import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
 import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/inventory/hub/DispatchGatePassModal'
@@ -196,7 +198,7 @@ export function InventoryHub() {
               quality_grade_id: row.quality_grade_id || null,
               quantity_mt: Number(row.quantity_mt || 0),
               quantity_kg: row.quantity_kg != null ? Number(row.quantity_kg) : null,
-              actual_rate: 0,
+              actual_rate: null, // hidden from this role, not missing
               bill_rate: Number(row.bill_rate || 0),
               rate_diff: null,
               rtgs_amount: null,
@@ -448,6 +450,10 @@ export function InventoryHub() {
 
     return [...rows].sort((a, b) => cmpDefaultDesc(a.bill_date, b.bill_date, null, null, a.id, b.id))
   }, [billSettlements, dateFrom, dateTo, searchQuery])
+  const unratedBills = useMemo(
+    () => (isAdmin ? filteredSettlements.filter((s) => hubBillMoney(s).unrated).length : 0),
+    [filteredSettlements, isAdmin]
+  )
 
   // Live Count Badges
   const inwardCount = filteredInwards.length
@@ -501,30 +507,7 @@ export function InventoryHub() {
         { key: 'bill_no', label: 'Bill no.' },
       ])
     } else {
-      const rows = filteredSettlements.map((s) => {
-        const qty = Number(s.quantity_mt || 0)
-        const qtyKg = Number(s.quantity_kg || qty * 1000)
-        const hasRate = s.bill_rate > 0
-        const base: Record<string, unknown> = {
-          date: formatISTDate(s.bill_date),
-          from: s.parties?.code || '—',
-          quality: s.quality_grades?.name || 'Melting',
-          lorry_no: s.lorry_no || '—',
-          quantity: qty.toFixed(3),
-          bill_rate: hasRate ? s.bill_rate.toFixed(2) : '—',
-          payment_status: !hasRate ? 'Pending Bill' : s.payment_status || 'Pending',
-        }
-        if (isAdmin) {
-          const diff = hasRate ? s.actual_rate - s.bill_rate : 0
-          const amt = hasRate ? Math.round(diff * qtyKg) : 0
-          base.rate_per_kg = s.actual_rate > 0 ? s.actual_rate.toFixed(2) : '—'
-          base.difference = hasRate ? diff.toFixed(2) : '—'
-          base.amount = hasRate ? amt : '—'
-        } else {
-          base.invoice_amount = hasRate ? Math.round(s.bill_rate * qtyKg) : '—'
-        }
-        return base
-      })
+      const rows = filteredSettlements.map((s) => hubBillExportRow(s, isAdmin))
 
       const headers = isAdmin
         ? [
@@ -897,6 +880,11 @@ export function InventoryHub() {
       ========================================================================= */}
       {activeTab === 3 && !isOperator && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
+          {isAdmin && unratedBills > 0 && (
+            <p className="border-b border-zinc-200 px-3 py-2 text-xs text-slate-600">
+              {unratedBills} not rated: no difference or amount until the agreed rate is entered.
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
@@ -932,8 +920,9 @@ export function InventoryHub() {
                     const qty = Number(item.quantity_mt || 0)
                     const qtyKg = Number(item.quantity_kg || qty * 1000)
                     const isPending = !item.bill_rate || item.bill_rate <= 0
-                    const rateDiff = isAdmin && !isPending ? Math.round((item.actual_rate - item.bill_rate) * 100) / 100 : 0
-                    const amountPayable = isAdmin && !isPending ? Math.round(rateDiff * qtyKg) : 0
+                    const { unrated, diff, amount } = hubBillMoney(item)
+                    const rateDiff = diff ?? 0
+                    const amountPayable = amount ?? 0
                     const invoiceAmount = !isPending ? Math.round(item.bill_rate * qtyKg) : 0
 
                     return (
@@ -975,14 +964,16 @@ export function InventoryHub() {
                         {/* Agreed Rate (₹/kg) - Admin only */}
                         {isAdmin && (
                           <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                            {item.actual_rate > 0 ? item.actual_rate.toFixed(2) : '—'}
+                            {unrated ? NOT_RATED : Number(item.actual_rate) > 0 ? Number(item.actual_rate).toFixed(2) : '—'}
                           </td>
                         )}
 
                         {/* Difference (₹/kg) - Admin only */}
                         {isAdmin && (
                           <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
-                            {!isPending ? (
+                            {unrated ? (
+                              NOT_RATED
+                            ) : !isPending ? (
                               <span className={rateDiff > 0 ? 'text-amber-700' : 'text-slate-600'}>
                                 {rateDiff > 0 ? `+${rateDiff.toFixed(2)}` : rateDiff.toFixed(2)}
                               </span>
@@ -994,7 +985,9 @@ export function InventoryHub() {
 
                         {/* Amount (₹) */}
                         <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
-                          {!isPending ? (
+                          {isAdmin && unrated ? (
+                            NOT_RATED
+                          ) : !isPending ? (
                             isAdmin ? (
                               amountPayable < 0 ? (
                                 <span className="text-red-700" title="Invoice rate is above the agreed rate">

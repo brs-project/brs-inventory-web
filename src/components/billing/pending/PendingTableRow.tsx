@@ -1,6 +1,7 @@
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { Eye, Edit2, CreditCard, Trash2 } from 'lucide-react'
 import { formatCurrency } from '@lib/billCalculations'
+import { NOT_RATED, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -26,10 +27,10 @@ export function PendingTableRow({
   agingDays,
 }: PendingTableRowProps) {
   const isCritical = agingDays > 15
-  const diff = entry.rate_difference
+  const diff = entry.rate_difference ?? 0
   const isUnder = diff > 0
   const isOver = diff < 0
-  const isExact = diff === 0
+  const isExact = entry.rate_difference === 0
 
   const partyCode = entry.party_code || entry.parties?.party_code || '—'
   const partyName = entry.parties?.party_name || 'Supplier'
@@ -151,7 +152,7 @@ export function PendingTableRow({
       <td className="w-44 px-3 py-3 text-right">
         <div className="space-y-0.5">
           <div className="font-mono text-xs text-[#4B5563] tabular-nums">
-            ₹{entry.bill_rate.toFixed(2)} → ₹{entry.actual_rate.toFixed(2)}
+            ₹{entry.bill_rate.toFixed(2)} → {entry.actual_rate === null ? NOT_RATED : `₹${entry.actual_rate.toFixed(2)}`}
           </div>
           <div>
             {isUnder && (
@@ -177,7 +178,7 @@ export function PendingTableRow({
       <td className="w-36 px-3 py-3 text-right">
         <div className="space-y-0.5">
           <div className="font-mono font-bold text-[14px] text-amber-950 tabular-nums">
-            {formatCurrency(Math.abs(entry.rtgs_amount))}
+            {isUnrated(entry) ? NOT_RATED : formatCurrency(Math.abs(entry.rtgs_amount))}
           </div>
           {entry.payment_status === 'partial' && (
             <span className="inline-block text-[10px] font-semibold text-violet-700 bg-violet-50 px-1.5 py-0.2 rounded-full border border-violet-200">
