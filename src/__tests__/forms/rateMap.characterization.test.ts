@@ -51,11 +51,6 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
     expect(FLOW).toContain('f.saudaRatePerMt === \'\' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f')
     expect(SERVICE).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
   })
-  it('Tab and Enter numbers (data-seq) of the rate fields', () => {
-    expect(QUICK).toContain('const billRateSeq = showBillRate ? 11 : 0')
-    expect(QUICK).toContain('const basicSeq = 10 + (showBillRate ? 1 : 0) + 1')
-    expect(QUICK).toContain('const agreedSeq = basicSeq + (showRate ? 1 : 0)')
-  })
   it('the Billing form also uses the word "Agreed rate" for actual_rate and "Invoice rate" for bill_rate', () => {
     expect(BILLING).toContain('>Agreed rate (₹/kg)</label>')
     expect(BILLING).toContain('>Invoice rate (₹/kg)</label>')
