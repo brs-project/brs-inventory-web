@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
 import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
-import { computeAutofillPatch } from '@lib/partyAutofill'
+import { computeAutofillPatch, lastTransporterByLorry, plateKey } from '@lib/partyAutofill'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -22,13 +22,12 @@ import type {
   SavedWeighbridgeRecord,
 } from './types'
 
-/** Starting values of the fields a party's last entry may pre-fill. */
+/** Starting values of the fields a party's last entry may pre-fill. The transporter has its own rule below. */
 const AUTOFILL_DEFAULTS: Partial<InwardFormData> = {
   qualityGradeId: '',
   billType: INITIAL_BILL_TYPE,
   billTo: 'Godown',
   targetYardLot: 'Main Yard',
-  transporterName: '',
 }
 
 export function InwardWeighbridgeWorkflow() {
@@ -40,7 +39,7 @@ export function InwardWeighbridgeWorkflow() {
   /** Master Hub transporter id for the picked name; null for own lorry or unknown names. */
   const transporterIdForName = (name?: string) =>
     transporters.find((t) => t.name.toLowerCase() === (name || '').trim().toLowerCase())?.id ?? null
-  const { transactions } = useInventory()
+  const { transactions, refetch: refetchTransactions } = useInventory()
 
   const todayIST = useMemo(() => getISTTodayDateString(), [])
 
@@ -222,7 +221,7 @@ export function InwardWeighbridgeWorkflow() {
     setFormData((prev) => ({ ...prev, [key]: value }))
   }
 
-  // Pre-fill grade, godown, bill type and transporter from this supplier's last entry.
+  // Pre-fill grade, godown and bill type from this supplier's last entry.
   const suggestion = usePartyAutofill('inward', formData.partyId || undefined)
   useEffect(() => {
     if (!suggestion) return
@@ -231,21 +230,19 @@ export function InwardWeighbridgeWorkflow() {
     if (suggestion.billType) mapped.billType = suggestion.billType
     if (suggestion.billTo) mapped.billTo = suggestion.billTo
     if (suggestion.targetYardLot) mapped.targetYardLot = suggestion.targetYardLot
-    const tName = suggestion.transporterId ? transporters.find((t) => t.id === suggestion.transporterId)?.name : undefined
-    if (tName) mapped.transporterName = tName
     setFormData((prev) => {
       const patch = computeAutofillPatch(prev, mapped, touchedRef.current, autoRef.current, AUTOFILL_DEFAULTS)
       if (Object.keys(patch).length === 0) return prev
       autoRef.current = { ...autoRef.current, ...patch }
       return { ...prev, ...patch }
     })
-  }, [suggestion, transporters])
+  }, [suggestion])
 
-  // A lorry seen before brings back its usual tare and transporter, unless already filled in.
+  // A lorry seen before brings back its usual tare, unless already filled in.
   const matchedVehicle = useMemo(() => {
-    const clean = formData.lorryNumber.trim().toUpperCase().replace(/\s+/g, '')
+    const clean = plateKey(formData.lorryNumber)
     if (clean.length < 4) return null
-    return knownVehicles.find((v) => v.lorryNumber.trim().toUpperCase().replace(/\s+/g, '') === clean) || null
+    return knownVehicles.find((v) => plateKey(v.lorryNumber) === clean) || null
   }, [knownVehicles, formData.lorryNumber])
 
   const matchedLorry = matchedVehicle?.lorryNumber
@@ -259,14 +256,24 @@ export function InwardWeighbridgeWorkflow() {
         changed = true
         setTareFilledFromVisit(true)
       }
-      if (matchedVehicle.transporterName && !prev.transporterName) {
-        next.transporterName = matchedVehicle.transporterName
-        changed = true
-      }
       return changed ? next : prev
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedLorry])
+
+  // Transporter: the lorry's last one, then the one on its Master Hub record, then the supplier's last one.
+  // It follows the lorry and supplier until the user picks or clears it; after that it is left alone.
+  const lorryHistory = useMemo(() => lastTransporterByLorry(transactions), [transactions])
+  const transporterNameOf = (id?: string) => (id ? transporters.find((t) => t.id === id)?.name : undefined)
+  const autoTransporter =
+    transporterNameOf(lorryHistory.get(plateKey(formData.lorryNumber))) ||
+    matchedVehicle?.transporterName ||
+    transporterNameOf(suggestion?.transporterId) ||
+    ''
+  useEffect(() => {
+    if (touchedRef.current.has('transporterName')) return
+    setFormData((prev) => (prev.transporterName === autoTransporter ? prev : { ...prev, transporterName: autoTransporter }))
+  }, [autoTransporter])
 
   const nextSlipAfter = (slip: string) => {
     const m = slip.match(/^(.*-)(\d+)$/)
@@ -372,6 +379,7 @@ export function InwardWeighbridgeWorkflow() {
 
       // Ready for the next truck straight away
       invalidateAutofill()
+      void refetchTransactions() // so this trip counts as the lorry's last one
       resetAutofillState()
       setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
       setTareFilledFromVisit(false)
