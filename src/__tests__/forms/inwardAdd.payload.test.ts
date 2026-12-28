@@ -30,6 +30,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 afterAll(() => expectNoNetwork(expect as never))
 
+/** The app sends the saved entry and the rate; the database copies the rest onto the bill. */
+const billCalls = () => rpcCalls.filter((c) => c.name === 'create_bill_from_ticket')
+const sent = () => [...writes.map((w) => w.payload), ...billCalls().map((c) => c.args)]
+
 async function submit(role: Role, rates: { bill?: string }) {
   const user = userEvent.setup()
   const { container } = renderApp(createElement((await import('../../pages/inventory/AddTransaction')).AddTransaction), role)
@@ -37,11 +41,12 @@ async function submit(role: Role, rates: { bill?: string }) {
   await fillInwardBase(user, container)
   if (rates.bill) await user.type(screen.getByLabelText(/^Bill rate/), rates.bill)
   await saveInward(user)
-  await waitFor(() => expect(writesTo('bill_settlements', 'insert')).toHaveLength(1))
+  await waitFor(() => expect(billCalls()).toHaveLength(1))
+  expect(writesTo('bill_settlements')).toHaveLength(0)
   return {
     txn: writesTo('inventory_transactions', 'insert')[0]?.payload as Record<string, unknown>,
     basicRows: writesTo('inventory_transaction_rates').map((w) => w.payload as Record<string, unknown>),
-    bill: writesTo('bill_settlements', 'insert')[0]?.payload as Record<string, unknown>,
+    bill: billCalls()[0]?.args as Record<string, unknown>,
   }
 }
 
@@ -63,15 +68,14 @@ describe('Inward add payload: admin', () => {
     expect(txn).toMatchObject({ party_id: IDS.party, quality_grade_id: IDS.grade, transaction_type: 'INWARD', weight_mt: 4 })
     expect(txn).not.toHaveProperty('bill_type') // unset: omitted, the column stays NULL
     expect(basicRows).toEqual([])
-    expect(everyKey(writes.map((w) => w.payload))).not.toContain('basic_rate_per_kg')
-    expect(bill).toMatchObject({ bill_rate: 42, quantity_mt: 4, party_id: IDS.party })
-    expect(Object.keys(bill).sort()).toEqual(['bill_date', 'bill_rate', 'lorry_no', 'notes', 'party_id', 'payment_status', 'quality_grade_id', 'quantity_mt'])
+    expect(everyKey(sent())).not.toContain('basic_rate_per_kg')
+    expect(bill).toEqual({ p_inward_id: expect.any(String), p_bill_rate: 42 })
   })
   it('a supplier with a rate contract: nothing is looked up and no rate is saved that the form does not show', async () => {
     fixtures['rpc:get_party_rate'] = [{ contract_id: '00000000-0000-4000-8000-0000000000d1', actual_rate: 44, over_billing_rate: 46 }]
     await submit('admin', { bill: '42' })
     expect(rpcCalls.filter((c) => c.name === 'get_party_rate')).toEqual([])
-    const keys = everyKey(writes.map((w) => w.payload))
+    const keys = everyKey(sent())
     for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
   })
 })
@@ -80,14 +84,14 @@ describe('Inward add payload: manager', () => {
   it('sends the invoice rate, and no basic-rate or actual-rate field of any kind', async () => {
     const { txn, basicRows, bill } = await submit('manager', { bill: '42' })
     expect(basicRows).toEqual([])
-    expect(everyKey(writes.map((w) => w.payload))).not.toContain('basic_rate_per_kg')
-    expect(bill).toMatchObject({ bill_rate: 42 })
+    expect(everyKey(sent())).not.toContain('basic_rate_per_kg')
+    expect(bill).toMatchObject({ p_bill_rate: 42 })
     expect(bill).not.toHaveProperty('actual_rate')
     expect(txn).toBeTruthy()
   })
   it('writes no forbidden key anywhere and logs none', async () => {
     await submit('manager', { bill: '42' })
-    const keys = everyKey(writes.map((w) => w.payload))
+    const keys = everyKey(sent())
     for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
     for (const k of FORBIDDEN_KEYS) expect(logged.join('\n')).not.toContain(k)
   })
@@ -98,13 +102,13 @@ describe('Inward add payload: operator', () => {
     const { basicRows, bill } = await submit('operator', {})
     expect(basicRows).toHaveLength(0)
     expect(bill).not.toHaveProperty('actual_rate')
-    const keys = everyKey(writes.map((w) => w.payload))
+    const keys = everyKey(sent())
     for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
     for (const k of FORBIDDEN_KEYS) expect(logged.join('\n')).not.toContain(k)
   })
-  it('the bill row carries an empty bill_rate, never 0', async () => {
+  it('the bill is asked for with an empty rate, never 0', async () => {
     const { bill } = await submit('operator', {})
-    expect(bill).toHaveProperty('bill_rate', null)
+    expect(bill).toHaveProperty('p_bill_rate', null)
   })
   // Spec says: operator payloads contain no rate keys at all. Today bill_rate: 0 is sent, so this is a known gap.
   it.fails('SPEC GAP: operator payloads contain no rate keys at all', async () => {

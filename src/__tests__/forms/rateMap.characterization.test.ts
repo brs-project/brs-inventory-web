@@ -24,12 +24,12 @@ const SERVICE = read('src/services/inventoryService.ts')
 const BILLING = read('src/components/billing/BillEntryForm.tsx')
 
 describe('RATE MAP: who sees each rate field on Inward add (from the real predicates)', () => {
-  it('Invoice rate (today labelled "Bill rate"): state billRate -> bill_rate -> bill_settlements.bill_rate', () => {
+  it('Invoice rate (today labelled "Bill rate"): state billRate -> bill_rate -> create_bill_from_ticket', () => {
     expect(who(canEnterBillRate)).toEqual(['admin', 'manager', 'accountant'])
     expect(who(canEditBilling)).toEqual(['admin', 'manager', 'accountant'])
     expect(QUICK).toContain("onChange('billRate'")
     expect(FLOW).toContain('bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit)')
-    expect(SERVICE).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
+    expect(SERVICE).toContain('createBillFromTicket((data as { id: string }).id, toInvoiceRateOrNull(payload.bill_rate))')
     // Only admin, manager and operator can open the Inward add page at all.
     expect([...WEIGHT_ROLES].sort()).toEqual(['admin', 'manager', 'operator'])
   })
@@ -38,9 +38,9 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
     expect(SERVICE).toContain('if (payload.basic_rate_per_kg != null) {')
     expect(SERVICE).toContain(".from('inventory_transaction_rates')")
   })
-  it('Agreed rate (ACTUAL): not on Inward add for any role, neither shown, looked up nor sent; the service adds actual_rate only when given one', () => {
+  it('Agreed rate (ACTUAL): not on Inward add for any role, neither shown, looked up nor sent; the service cannot send one', () => {
     for (const f of [QUICK, FLOW]) expect(f).not.toMatch(/agreed|sauda|actual_rate|usePartyRateLookup/i)
-    expect(SERVICE).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
+    expect(SERVICE).not.toMatch(/sauda|actual_rate/i)
   })
   it('the Billing form also uses the word "Agreed rate" for actual_rate and "Invoice rate" for bill_rate', () => {
     expect(BILLING).toContain('>Agreed rate (₹/kg)</label>')
@@ -91,12 +91,6 @@ describe('Rate unit: CURRENT fallbacks (recorded, not changed in Phase 1)', () =
   it('components that call the unit hook or take it as a prop', () => {
     const users = ['src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx', 'src/components/inventory/inward/InwardQuickForm.tsx']
     for (const f of users) expect(read(f)).toMatch(/useRateUnit|rateUnit/)
-  })
-})
-
-describe('saudaRatePerMt -> actual_rate conversion', () => {
-  it('stored per kg: the service divides the per-MT state value by 1000', () => {
-    expect(SERVICE).toContain('? Number(payload.saudaRatePerMt) / 1000')
   })
 })
 

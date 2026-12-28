@@ -1,3 +1,4 @@
+import { databaseError } from '@lib/databaseError';
 import supabase from './supabaseClient';
 import { useAuthStore } from '../store/authStore';
 import { SETTLE_NEEDS_RATE, settleProblem, toRateOrNull, SETTLE_NEEDS_INVOICE_RATE, invoiceProblem, toInvoiceRateOrNull } from '../lib/agreedRate';
@@ -550,7 +551,7 @@ export async function updateBillSettlement(
     const { error } = await supabase.from('bill_settlements').update(updateData as any).eq('id', id);
     if (error) {
       console.error('Error updating bill settlement:', error);
-      throw error;
+      throw databaseError(error);
     }
   }
 
@@ -582,7 +583,7 @@ export async function settleBillPayment(id: string, utrNumber: string): Promise<
       .eq('id', id);
     if (error) {
       console.error('Error settling bill payment:', error);
-      throw error;
+      throw databaseError(error);
     }
     return fetchBillRow(id, true);
   }
@@ -601,6 +602,6 @@ export async function deleteBillSettlement(id: string): Promise<void> {
   const { error } = await supabase.from('bill_settlements').delete().eq('id', id);
   if (error) {
     console.error('Error deleting bill settlement:', error);
-    throw error;
+    throw databaseError(error);
   }
 }

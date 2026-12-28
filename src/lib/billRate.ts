@@ -30,4 +30,4 @@ export function inwardBillRatePayload(
 
 /** Message when the bill row could not be created after the weighment was saved. */
 export const BILL_ROW_FAILED_MESSAGE =
-  'The entry was saved, but its bill row was not created, so the bill rate was not stored. Add the bill from Billing.'
+  'The entry was saved, but its bill was not created, so the bill rate was not stored. In Billing, use Create bill next to this entry.'
