@@ -271,7 +271,7 @@ export interface BillEntry {
   lorry_number: string                 // LORRY No
   lorry_no?: string                    // LORRY No
   quantity_mt: number                  // qty in MT (3 decimal)
-  bill_rate: number                    // bill rate per KG (2 decimal)
+  bill_rate: number | null             // bill rate per KG (2 decimal). Null = not entered yet
   actual_rate: number | null           // Rate/kg — actual rate per KG (2 decimal). Null: none yet, or hidden from this role
   
   // Computed (auto-calculated, stored for reporting):

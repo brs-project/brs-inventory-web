@@ -152,7 +152,7 @@ export function PendingTableRow({
       <td className="w-44 px-3 py-3 text-right">
         <div className="space-y-0.5">
           <div className="font-mono text-xs text-[#4B5563] tabular-nums">
-            ₹{entry.bill_rate.toFixed(2)} → {entry.actual_rate === null ? NOT_RATED : `₹${entry.actual_rate.toFixed(2)}`}
+            {entry.bill_rate === null ? '—' : `₹${entry.bill_rate.toFixed(2)}`} → {entry.actual_rate === null ? NOT_RATED : `₹${entry.actual_rate.toFixed(2)}`}
           </div>
           <div>
             {isUnder && (

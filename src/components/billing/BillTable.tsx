@@ -11,7 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
-import { NOT_RATED, amountDue, excludedNote, isUnrated } from '@lib/agreedRate'
+import { NOT_RATED, amountDue, excludedNote, isUnrated, payBlock, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
@@ -31,7 +31,7 @@ export interface BillTableProps {
 type ViewMode = 'grouped' | 'flat'
 
 /** A bill row created from an Inward has no invoice rate until the accountant enters it. */
-const isAwaitingRate = (e: { bill_rate: number }) => !e.bill_rate || e.bill_rate <= 0
+const isAwaitingRate = (e: { bill_rate: number | null }) => toInvoiceRateOrNull(e.bill_rate) === null
 
 const plain = (n: number) => Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -176,7 +176,9 @@ export function BillTable({
     () => data.reduce((sum, e) => sum + (amountDue(e) ?? 0), 0),
     [data]
   )
-  const leftOut = useMemo(() => excludedNote(data.filter(isUnrated).length), [data])
+  // Admin's total leaves out bills with either rate missing; the other roles' total leaves out bills with no invoice rate.
+  const leftOutCount = useMemo(() => data.filter(isAdmin ? isUnrated : isAwaitingRate).length, [data, isAdmin])
+  const leftOut = isAdmin ? excludedNote(leftOutCount) : leftOutCount > 0 ? `${leftOutCount} without an invoice rate, left out` : ''
   const overallInvoiceAmt = useMemo(
     () => data.reduce((sum, e) => sum + Math.round((e.bill_rate || 0) * (e.quantity_kg || 0)), 0),
     [data]
@@ -393,10 +395,10 @@ export function BillTable({
                                     entry.billing_type === 'exact' && 'text-emerald-600'
                                   )}
                                 >
-                                  {entry.rate_difference === null ? (
-                                    notRated
-                                  ) : isAwaitingRate(entry) ? (
+                                  {isAwaitingRate(entry) ? (
                                     '—'
+                                  ) : entry.rate_difference === null ? (
+                                    notRated
                                   ) : (
                                     <>
                                       {entry.rate_difference > 0 ? '+' : ''}
@@ -416,7 +418,7 @@ export function BillTable({
                                 {isAdmin ? renderAmount(entry) : (
                                   isAwaitingRate(entry)
                                     ? <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
-                                    : plain(Math.round(entry.bill_rate * entry.quantity_kg))
+                                    : plain(Math.round((entry.bill_rate ?? 0) * entry.quantity_kg))
                                 )}
                               </span>
                             </div>
@@ -454,7 +456,7 @@ export function BillTable({
                               </button>
                               )}
 
-                              {canModify && entry.payment_status === 'pending' && !isUnrated(entry) && onMarkAsPaid && (
+                              {canModify && entry.payment_status === 'pending' && payBlock(entry) === null && onMarkAsPaid && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -535,7 +537,7 @@ export function BillTable({
                       {entry.quantity_mt.toFixed(3)}
                     </td>
                     <td className="px-2 py-2 text-right font-mono text-gray-500">
-                      {isAwaitingRate(entry) ? '—' : entry.bill_rate.toFixed(2)}
+                      {entry.bill_rate === null ? '—' : entry.bill_rate.toFixed(2)}
                     </td>
                     {isAdmin && (
                       <td className="px-2 py-2 text-right font-mono text-gray-500">
@@ -551,10 +553,10 @@ export function BillTable({
                           entry.billing_type === 'exact' && 'text-emerald-600'
                         )}
                       >
-                        {entry.rate_difference === null ? (
-                          notRated
-                        ) : isAwaitingRate(entry) ? (
+                        {isAwaitingRate(entry) ? (
                           '—'
+                        ) : entry.rate_difference === null ? (
+                          notRated
                         ) : (
                           <>
                             {entry.rate_difference > 0 ? '+' : ''}
@@ -574,7 +576,7 @@ export function BillTable({
                       {isAdmin ? renderAmount(entry) : (
                         isAwaitingRate(entry)
                           ? <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
-                          : plain(Math.round(entry.bill_rate * entry.quantity_kg))
+                          : plain(Math.round((entry.bill_rate ?? 0) * entry.quantity_kg))
                       )}
                     </td>
                     <td className="px-2 py-2 text-left">
@@ -632,8 +634,8 @@ export function BillTable({
         </span>
         <span>
           {isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}{' '}
-          <strong className="font-mono">{plain(isAdmin ? overallNetRTGS : overallInvoiceAmt)}</strong>
-          {isAdmin && leftOut && <span className="text-slate-500"> · {leftOut}</span>}
+          <strong className="font-mono">{leftOutCount > 0 && leftOutCount === data.length ? '—' : plain(isAdmin ? overallNetRTGS : overallInvoiceAmt)}</strong>
+          {leftOut && <span className="text-slate-500"> · {leftOut}</span>}
         </span>
       </div>
     </div>

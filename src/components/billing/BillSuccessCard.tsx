@@ -99,7 +99,7 @@ export function BillSuccessCard({
           <div className="flex items-center gap-2 text-slate-600">
             <span className="text-slate-400">Invoice rate:</span>
             <span className="font-mono font-semibold text-slate-800">
-              {formatRate(entry.bill_rate)}
+              {entry.bill_rate === null ? 'Not entered yet' : formatRate(entry.bill_rate)}
             </span>
           </div>
 
@@ -138,7 +138,7 @@ export function BillSuccessCard({
           </div>
 
           <div className="flex items-center justify-center gap-2 mt-1 text-xs font-semibold">
-            {unrated && <span className="text-slate-600">Enter the agreed rate to work out the amount</span>}
+            {unrated && <span className="text-slate-600">{entry.bill_rate === null ? 'Enter the invoice rate to work out the amount' : 'Enter the agreed rate to work out the amount'}</span>}
             {entry.billing_type === 'under' && (
               <span className="text-orange-700 bg-orange-100/70 px-2 py-0.5 rounded-full">
                 🟠 Under Billing &bull; Payment Pending

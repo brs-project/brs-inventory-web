@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
 import { X, CheckCircle2, IndianRupee, Truck, Building2, Layers } from 'lucide-react'
 import { supabase } from '@/services/supabaseClient'
-import { NOT_RATED, SETTLE_NEEDS_RATE, toRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, SETTLE_NEEDS_RATE, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
 
 export interface BillSettlementItem {
   id: string
@@ -14,7 +14,7 @@ export interface BillSettlementItem {
   quantity_kg?: number | null
   /** Sauda rate ₹/kg. Null: none yet, or hidden from this role. */
   actual_rate: number | null
-  bill_rate: number // Invoice rate ₹/kg
+  bill_rate: number | null // Invoice rate ₹/kg. Null: not entered yet
   rate_diff?: number | null
   rtgs_amount?: number | null
   amount_paid?: number | null
@@ -51,7 +51,7 @@ export function QuickSettleModal({
   const quantityMt = Number(item.quantity_mt || 0)
   const quantityKg = Number(item.quantity_kg || Math.round(quantityMt * 1000))
 
-  const initialBillRate = item.bill_rate > 0 ? item.bill_rate : ''
+  const initialBillRate = toInvoiceRateOrNull(item.bill_rate) ?? ''
   /** Admin only: the bill has no agreed rate, so the field may stay blank while the bill stays pending. */
   const unrated = isAdmin && toRateOrNull(item.actual_rate) === null
   const initialSaudaRate = item.actual_rate !== null && item.actual_rate > 0 ? item.actual_rate : ''
@@ -66,14 +66,14 @@ export function QuickSettleModal({
   const [paymentMode, setPaymentMode] = useState<string>(item.payment_mode || 'RTGS')
   const [bankUtr, setBankUtr] = useState<string>(item.bank_utr || '')
   const [paymentStatus, setPaymentStatus] = useState<string>(
-    item.payment_status || (item.bill_rate > 0 && !unrated ? 'paid' : 'pending')
+    item.payment_status || (toInvoiceRateOrNull(item.bill_rate) !== null && !unrated ? 'paid' : 'pending')
   )
   const [notes, setNotes] = useState<string>(item.notes || '')
   const [isSaving, setIsSaving] = useState(false)
 
   // Sync state when item changes
   useEffect(() => {
-    setBillRate(item.bill_rate > 0 ? item.bill_rate : '')
+    setBillRate(toInvoiceRateOrNull(item.bill_rate) ?? '')
     setSaudaRate(item.actual_rate !== null && item.actual_rate > 0 ? item.actual_rate : '')
     setAmountPaid(
       item.amount_paid !== null && item.amount_paid !== undefined && item.amount_paid > 0
@@ -82,7 +82,7 @@ export function QuickSettleModal({
     )
     setPaymentMode(item.payment_mode || 'RTGS')
     setBankUtr(item.bank_utr || '')
-    setPaymentStatus(item.payment_status || (item.bill_rate > 0 && !unrated ? 'paid' : 'pending'))
+    setPaymentStatus(item.payment_status || (toInvoiceRateOrNull(item.bill_rate) !== null && !unrated ? 'paid' : 'pending'))
     setNotes(item.notes || '')
   }, [item, unrated])
 

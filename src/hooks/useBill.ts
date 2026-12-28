@@ -8,7 +8,7 @@ import {
   fetchLinkedContractId,
   deleteBillSettlement as apiDeleteBill,
 } from '@/services/billingService'
-import { SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
+import { isUnrated, payBlock } from '@lib/agreedRate'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
 import { BillSavedError, savedTitle } from '@lib/billSavedError'
 
@@ -239,6 +239,8 @@ export function useBill() {
     try {
       const updated = await apiUpdateBill(id, {
         party_id: data.party_id,
+        quality_grade_id: data.quality_grade_id || data.quality_id,
+        lorry_no: data.lorry_no || data.lorry_number,
         bill_date: data.bill_date,
         quantity_mt: data.quantity_mt,
         actual_rate: data.actual_rate,
@@ -288,7 +290,8 @@ export function useBill() {
     setIsSaving(true)
     try {
       // Checked before the first one is settled, so a mixed selection is refused as a whole.
-      if (entries.some((e) => ids.includes(e.id) && isUnrated(e))) throw new Error(SETTLE_NEEDS_RATE)
+      const blocked = entries.filter((e) => ids.includes(e.id)).map(payBlock).find((m) => m !== null)
+      if (blocked) throw new Error(blocked)
       for (const id of ids) {
         await apiSettleBill(id, utrNumber)
       }

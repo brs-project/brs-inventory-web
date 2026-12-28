@@ -486,20 +486,20 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     expect(quickForm).toContain('{showBillRate && (')
   })
 
-  it('without a bill rate the bill row keeps bill_rate 0, and the service sends no admin-only field of its own', () => {
-    expect(service).toContain('payload.bill_rate != null && payload.bill_rate >= 0 ? payload.bill_rate : 0')
+  it('without a bill rate the bill row has an empty bill_rate, and the service sends no admin-only field of its own', () => {
+    expect(service).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
     const insert = service.slice(service.indexOf("from('bill_settlements').insert({"), service.indexOf("from('bill_settlements').insert({") + 600)
     for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(insert).not.toContain(k)
   })
 
-  it('a bill row from an Inward save has no actual_rate key at all, for any role; bill_rate stays 0 (NOT NULL)', () => {
+  it('a bill row from an Inward save has no actual_rate key at all, for any role; a missing bill_rate is empty', () => {
     const start = service.indexOf("from('bill_settlements').insert({")
     const insert = service.slice(start, start + 900)
     // actual_rate is only ever added by the spread that needs a positive agreed rate (Admin only).
     expect(insert).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
     expect(insert).not.toMatch(/^\s*actual_rate\s*:/m)
     expect(insert).not.toContain('actual_rate: 0')
-    expect(insert).toContain('payload.bill_rate >= 0 ? payload.bill_rate : 0')
+    expect(insert).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
     // Inward add sends no agreed rate for any role, so the spread adds nothing.
     expect(workflow).not.toContain('saudaRate')
     // Mirror of the service rule: no rate, or a rate of 0, leaves actual_rate out.

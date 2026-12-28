@@ -102,9 +102,9 @@ describe('Inward add payload: operator', () => {
     for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
     for (const k of FORBIDDEN_KEYS) expect(logged.join('\n')).not.toContain(k)
   })
-  it('CURRENT BEHAVIOUR: the bill row still carries bill_rate: 0 (the column is NOT NULL)', async () => {
+  it('the bill row carries an empty bill_rate, never 0', async () => {
     const { bill } = await submit('operator', {})
-    expect(bill).toHaveProperty('bill_rate', 0)
+    expect(bill).toHaveProperty('bill_rate', null)
   })
   // Spec says: operator payloads contain no rate keys at all. Today bill_rate: 0 is sent, so this is a known gap.
   it.fails('SPEC GAP: operator payloads contain no rate keys at all', async () => {

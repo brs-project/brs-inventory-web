@@ -24,7 +24,7 @@ import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
-import { NOT_RATED } from '@lib/agreedRate'
+import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { cn } from '@lib/utils'
 import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
@@ -199,7 +199,7 @@ export function InventoryHub() {
               quantity_mt: Number(row.quantity_mt || 0),
               quantity_kg: row.quantity_kg != null ? Number(row.quantity_kg) : null,
               actual_rate: null, // hidden from this role, not missing
-              bill_rate: Number(row.bill_rate || 0),
+              bill_rate: toInvoiceRateOrNull(row.bill_rate),
               rate_diff: null,
               rtgs_amount: null,
               amount_paid: row.amount_paid != null ? Number(row.amount_paid) : null,
@@ -919,11 +919,12 @@ export function InventoryHub() {
                   filteredSettlements.map((item) => {
                     const qty = Number(item.quantity_mt || 0)
                     const qtyKg = Number(item.quantity_kg || qty * 1000)
-                    const isPending = !item.bill_rate || item.bill_rate <= 0
+                    const invoiceRate = toInvoiceRateOrNull(item.bill_rate)
+                    const isPending = invoiceRate === null
                     const { unrated, diff, amount } = hubBillMoney(item)
                     const rateDiff = diff ?? 0
                     const amountPayable = amount ?? 0
-                    const invoiceAmount = !isPending ? Math.round(item.bill_rate * qtyKg) : 0
+                    const invoiceAmount = invoiceRate !== null ? Math.round(invoiceRate * qtyKg) : 0
 
                     return (
                       <tr key={item.id} className="h-12 hover:bg-slate-50 transition-colors">
@@ -954,8 +955,8 @@ export function InventoryHub() {
 
                         {/* Bill Rate (₹/kg) */}
                         <td className="py-2 px-2.5 text-right font-mono font-semibold tabular-nums">
-                          {!isPending ? (
-                            item.bill_rate.toFixed(2)
+                          {invoiceRate !== null ? (
+                            invoiceRate.toFixed(2)
                           ) : (
                             <span className="text-amber-600 italic text-[11px]">Awaiting invoice rate</span>
                           )}

@@ -1,6 +1,6 @@
 import supabase from './supabaseClient';
 import { useAuthStore } from '../store/authStore';
-import { SETTLE_NEEDS_RATE, settleProblem, toRateOrNull } from '../lib/agreedRate';
+import { SETTLE_NEEDS_RATE, settleProblem, toRateOrNull, SETTLE_NEEDS_INVOICE_RATE, invoiceProblem, toInvoiceRateOrNull } from '../lib/agreedRate';
 import type { BillEntry, Party } from '../types';
 import { BillSavedError } from '../lib/billSavedError';
 
@@ -17,7 +17,7 @@ export interface BillSettlementRow {
   quantity_kg: number | null;
   /** Absent when row comes from get_bill_settlements_billing (billing tier). */
   actual_rate?: number | null;
-  bill_rate: number;
+  bill_rate: number | null;
   rate_diff?: number | null;
   rtgs_amount?: number | null;
   billing_type?: string | null;
@@ -57,7 +57,7 @@ interface RpcBillingRow {
   bill_date: string;
   quantity_mt: number;
   quantity_kg: number | null;
-  bill_rate: number;
+  bill_rate: number | null;
   payment_status: string | null;
   bank_utr: string | null;
   payment_mode: string | null;
@@ -156,7 +156,7 @@ export interface CreateBillSettlementInput {
   quantityMt?: number;
   actual_rate?: number | null;
   actualRate?: number | null;
-  bill_rate?: number;
+  bill_rate?: number | null;
   billRate?: number;
   lorry_no?: string;
   lorry_number?: string;
@@ -192,11 +192,11 @@ export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean =
   // actual_rate is absent when the row comes from the billing-safe RPC; treat it
   // as null rather than 0 so derived values don't silently compute nonsense.
   const actualRate = toRateOrNull(row.actual_rate);
-  const billRate = Number(row.bill_rate) || 0;
+  const billRate = toInvoiceRateOrNull(row.bill_rate);
   const quantityMt = Number(row.quantity_mt) || 0;
   const quantityKg = Number(row.quantity_kg ?? quantityMt * 1000);
   const rateDiff =
-    actualRate == null ? null
+    actualRate == null || billRate == null ? null
     : row.rate_diff != null ? Number(row.rate_diff)
     : actualRate - billRate;
   const rtgsAmount =
@@ -205,7 +205,7 @@ export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean =
     : Math.round(rateDiff * quantityKg);
 
   const billingType: BillEntry['billing_type'] =
-    actualRate == null ? (rateVisible ? 'unrated' : 'exact')
+    actualRate == null || billRate == null ? (rateVisible ? 'unrated' : 'exact')
     : actualRate > billRate ? 'under'
     : actualRate < billRate ? 'over'
     : 'exact';
@@ -318,7 +318,8 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
   const bill_date = formData.billDate || formData.bill_date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const quantity_mt = Number(formData.quantityMt ?? formData.quantity_mt ?? 0);
   const actual_rate = toRateOrNull(formData.actualRate ?? formData.actual_rate);
-  const bill_rate = Number(formData.billRate ?? formData.bill_rate ?? 0);
+  const typedInvoiceRate = toRateOrNull(formData.billRate ?? formData.bill_rate);
+  const bill_rate = toInvoiceRateOrNull(typedInvoiceRate);
   const lorry_no = (formData.lorry_no || formData.lorry_number || formData.lorryNo || '').toUpperCase().trim();
   const payment_status = formData.paymentStatus || formData.payment_status || 'pending';
   const bank_utr = formData.bankUtr || formData.bank_utr || formData.rtgs_reference || null;
@@ -329,7 +330,7 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
   if (!quality_grade_id) throw new Error('Quality Grade is required');
   if (isNaN(quantity_mt) || quantity_mt <= 0) throw new Error('Quantity (MT) must be greater than 0');
   if (actual_rate !== null && actual_rate < 0) throw new Error('Actual rate cannot be negative');
-  if (isNaN(bill_rate) || bill_rate < 0) throw new Error('Bill rate cannot be negative');
+  if (typedInvoiceRate !== null && typedInvoiceRate < 0) throw new Error('Bill rate cannot be negative');
   if (!lorry_no) throw new Error('Lorry number is required');
 
   // Verify party_id UUID format; fallback to lookup by code or name if needed
@@ -367,7 +368,7 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
   // Admin may state the agreed rate. Everyone else never sends it: the database links the contract rate itself,
   // and a paid bill is settled by settle_bill() so the amount is worked out where the agreed rate is visible.
   const admin = isAdminSession();
-  const rateProblem = admin ? settleProblem(actual_rate, payment_status) : null;
+  const rateProblem = invoiceProblem(bill_rate, payment_status) ?? (admin ? settleProblem(actual_rate, payment_status) : null);
   if (rateProblem) throw new Error(rateProblem);
   const insertStatus = admin ? payment_status : (payment_status === 'paid' ? 'pending' : payment_status);
 
@@ -377,15 +378,16 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
     quality_grade_id,
     bill_date,
     quantity_mt,
-    bill_rate,
     lorry_no,
     payment_status: insertStatus,
   };
+  // Left out when there is none, so the database keeps it empty.
+  if (bill_rate !== null) insertPayload.bill_rate = bill_rate;
   if (admin && actual_rate !== null) insertPayload.actual_rate = actual_rate;
   if (bank_utr) insertPayload.bank_utr = bank_utr;
   if (payment_mode) insertPayload.payment_mode = payment_mode;
   if (notes) insertPayload.notes = notes;
-  if (admin && actual_rate !== null && payment_status === 'paid') Object.assign(insertPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
+  if (admin && actual_rate !== null && bill_rate !== null && payment_status === 'paid') Object.assign(insertPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
   let resultData: any = null;
 
@@ -426,15 +428,15 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
         party_id,
         bill_date,
         quantity_mt,
-        bill_rate,
         payment_status: insertStatus,
         dispatch_id: dispData ? dispData.id : null,
         notes: notes ? `${notes} (Lorry: ${lorry_no})` : `Lorry: ${lorry_no}`,
       };
+      if (bill_rate !== null) fallbackPayload.bill_rate = bill_rate;
       if (admin && actual_rate !== null) fallbackPayload.actual_rate = actual_rate;
       if (bank_utr) fallbackPayload.bank_utr = bank_utr;
       if (payment_mode) fallbackPayload.payment_mode = payment_mode;
-      if (admin && actual_rate !== null && payment_status === 'paid') Object.assign(fallbackPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
+      if (admin && actual_rate !== null && bill_rate !== null && payment_status === 'paid') Object.assign(fallbackPayload, paidInFull(quantity_mt, actual_rate, bill_rate));
 
       const { data: fbData, error: fbErr } = await supabase
         .from('bill_settlements')
@@ -491,9 +493,14 @@ export async function updateBillSettlement(
   // An empty rate is left out, so editing an unrated bill can never store 0 for it.
   const enteredRate = toRateOrNull(formData.actualRate ?? formData.actual_rate);
   if (admin && enteredRate !== null) updateData.actual_rate = enteredRate;
-  if (formData.billRate !== undefined || formData.bill_rate !== undefined) {
-    updateData.bill_rate = Number(formData.billRate ?? formData.bill_rate);
+  // The same for the invoice rate, where 0 also means "not entered".
+  const enteredInvoiceRate = toInvoiceRateOrNull(formData.billRate ?? formData.bill_rate);
+  if (enteredInvoiceRate !== null) updateData.bill_rate = enteredInvoiceRate;
+  if (formData.qualityGradeId || formData.quality_grade_id || formData.quality_id) {
+    updateData.quality_grade_id = formData.qualityGradeId || formData.quality_grade_id || formData.quality_id;
   }
+  const lorry = (formData.lorry_no || formData.lorry_number || formData.lorryNo || '').toUpperCase().trim();
+  if (lorry) updateData.lorry_no = lorry;
   if (formData.paymentStatus || formData.payment_status) {
     updateData.payment_status = formData.paymentStatus || formData.payment_status;
   }
@@ -507,6 +514,14 @@ export async function updateBillSettlement(
     updateData.notes = formData.notes ?? formData.remarks;
   }
 
+  if (!admin && enteredInvoiceRate === null && (updateData.payment_status === 'paid' || updateData.payment_status === 'partial')) {
+    // Checked before anything is saved. An old bill that is already paid without an invoice rate keeps its payment as it is.
+    const saved = await fetchBillRow(id, false);
+    const problem = invoiceProblem(saved.bill_rate, updateData.payment_status, saved.payment_status);
+    if (problem) throw new Error(problem);
+    if (saved.bill_rate === null) delete updateData.payment_status;
+  }
+
   // A non-admin marks a bill paid through settle_bill(), after the other fields are saved.
   const settleAfter = !admin && updateData.payment_status === 'paid';
   if (settleAfter) delete updateData.payment_status;
@@ -518,14 +533,16 @@ export async function updateBillSettlement(
       console.error('Error reading bill before saving its payment:', readErr);
       throw readErr;
     }
-    const c = (Array.isArray(savedRows) ? savedRows[0] : savedRows) as { quantity_mt: number; actual_rate: number | null; bill_rate: number; payment_status: string | null } | undefined;
+    const c = (Array.isArray(savedRows) ? savedRows[0] : savedRows) as { quantity_mt: number; actual_rate: number | null; bill_rate: number | null; payment_status: string | null } | undefined;
     if (!c) throw new Error('Bill not found');
     const rate = enteredRate ?? toRateOrNull(c.actual_rate);
-    const problem = settleProblem(rate, updateData.payment_status, c.payment_status);
+    const invoiceRate = enteredInvoiceRate ?? toInvoiceRateOrNull(c.bill_rate);
+    const problem = invoiceProblem(invoiceRate, updateData.payment_status, c.payment_status)
+      ?? settleProblem(rate, updateData.payment_status, c.payment_status);
     if (problem) throw new Error(problem);
-    // An unrated bill that was already paid keeps its recorded payment: there is no rate to work out a new one from.
-    if (rate !== null && updateData.payment_status === 'paid') {
-      Object.assign(updateData, paidInFull(Number(updateData.quantity_mt ?? c.quantity_mt), rate, Number(updateData.bill_rate ?? c.bill_rate)));
+    // A bill with a rate missing that was already paid keeps its recorded payment: a new one cannot be worked out.
+    if (rate !== null && invoiceRate !== null && updateData.payment_status === 'paid') {
+      Object.assign(updateData, paidInFull(Number(updateData.quantity_mt ?? c.quantity_mt), rate, invoiceRate));
     }
   }
 
@@ -549,16 +566,18 @@ export async function settleBillPayment(id: string, utrNumber: string): Promise<
       console.error('Error reading bill before settling:', readErr);
       throw readErr;
     }
-    const current = (Array.isArray(currentRows) ? currentRows[0] : currentRows) as { quantity_mt: number; actual_rate: number | null; bill_rate: number };
+    const current = (Array.isArray(currentRows) ? currentRows[0] : currentRows) as { quantity_mt: number; actual_rate: number | null; bill_rate: number | null };
     if (!current) throw new Error('Bill not found');
     const rate = toRateOrNull(current.actual_rate);
+    const invoiceRate = toInvoiceRateOrNull(current.bill_rate);
+    if (invoiceRate === null) throw new Error(SETTLE_NEEDS_INVOICE_RATE);
     if (rate === null) throw new Error(SETTLE_NEEDS_RATE);
     const { error } = await supabase
       .from('bill_settlements')
       .update({
         payment_status: 'paid',
         bank_utr: utrNumber || null,
-        ...paidInFull(Number(current.quantity_mt), rate, Number(current.bill_rate)),
+        ...paidInFull(Number(current.quantity_mt), rate, invoiceRate),
       })
       .eq('id', id);
     if (error) {

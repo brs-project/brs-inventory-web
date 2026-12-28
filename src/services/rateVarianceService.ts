@@ -43,7 +43,7 @@ const toRow = (r: Record<string, unknown>): RateVarianceRow => ({
   qty_mt: num(r.qty_mt),
   rate_unit: String(r.rate_unit ?? '₹/kg'),
   actual_rate: numOrNull(r.actual_rate),
-  bill_rate: num(r.bill_rate),
+  bill_rate: numOrNull(r.bill_rate),
   rate_diff: numOrNull(r.rate_diff),
   variance_amount: numOrNull(r.variance_amount),
   variance_type: toVarianceType(r.variance_type),

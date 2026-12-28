@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient'
-import { SETTLE_NEEDS_RATE, toRateOrNull } from '../lib/agreedRate'
+import { SETTLE_NEEDS_RATE, toRateOrNull, toInvoiceRateOrNull } from '../lib/agreedRate'
 
 export interface RateDifferenceDetailRow {
   bill_id: string
@@ -13,7 +13,8 @@ export interface RateDifferenceDetailRow {
   hsn_code: string | null
   lorry_no: string | null
   qty: number
-  bill_rate: number
+  /** Null when the supplier's bill rate has not been entered yet. */
+  bill_rate: number | null
   /** Null when the bill has no agreed rate; then difference, total and balance are null too. */
   sauda_rate: number | null
   difference: number | null
@@ -87,12 +88,13 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
 
   return (data || []).map((row) => {
     const qty = Number(row.qty || 0)
-    const billRate = Number(row.bill_rate || 0)
+    const billRate = toInvoiceRateOrNull(row.bill_rate)
     const paid = Number(row.paid_amount || 0)
     const rate = toRateOrNull(row.sauda_rate)
     // Rates are rupees per kg and weight is in MT, so the amount is MT x 1,000 x difference.
     // The database view leaves out the x 1,000, so work it out here from the same inputs.
-    const amount = rate === null ? null : qty * 1000 * (rate - billRate)
+    const diff = rate === null || billRate === null ? null : rate - billRate
+    const amount = diff === null ? null : qty * 1000 * diff
     return {
       bill_id: String(row.bill_id || ''),
       bill_date: String(row.bill_date || ''),
@@ -107,11 +109,12 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
       qty,
       bill_rate: billRate,
       sauda_rate: rate,
-      difference: rate === null ? null : Number(row.difference ?? rate - billRate),
+      difference: diff === null ? null : Number(row.difference ?? diff),
       total_amount: amount === null ? null : Math.round(amount * 100) / 100,
       paid_amount: paid,
-      balance_amount: amount === null ? null : Math.round((amount - paid) * 100) / 100,
-      is_high_diff: rate !== null && (row.is_high_diff ?? Math.abs(rate - billRate) >= 1000),
+      // What is still open, with the sign of the total: over-billed loads are negative and move towards 0 as they are paid.
+      balance_amount: amount === null ? null : Math.round((amount < 0 ? amount + paid : amount - paid) * 100) / 100,
+      is_high_diff: diff !== null && (row.is_high_diff ?? Math.abs(diff) >= 1000),
       payment_status: (row.payment_status || 'pending').toLowerCase(),
       payment_mode: row.payment_mode || null,
       payment_reference: row.payment_reference || null,
@@ -195,7 +198,8 @@ export async function recordBillPayment(
   if (payload.totalAmount === null) throw new Error(SETTLE_NEEDS_RATE)
   const newAmountPaid = (payload.currentPaid || 0) + payload.amountPaidNow
   let newStatus = 'pending'
-  if (newAmountPaid >= payload.totalAmount) {
+  // Payments are stored as positive amounts, and the total of an over-billed load is negative.
+  if (newAmountPaid >= Math.abs(payload.totalAmount)) {
     newStatus = 'paid'
   } else if (newAmountPaid > 0) {
     newStatus = 'partial'

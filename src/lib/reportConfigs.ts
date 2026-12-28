@@ -697,7 +697,7 @@ export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
       quality_name: b.qualities?.quality_name || b.quality_id,
       lorry_number: b.lorry_number,
       quantity_mt: b.quantity_mt,
-      bill_rate: b.bill_rate,
+      bill_rate: b.bill_rate ?? '—',
       bill_number: b.bill_number || '—',
       payment_status: b.payment_status.toUpperCase(),
       rtgs_reference: b.rtgs_reference || '—',

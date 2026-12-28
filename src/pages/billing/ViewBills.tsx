@@ -12,7 +12,7 @@ import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { getBillCSVData, getPendingRTGSExcelConfig } from '@lib/reportConfigs'
 import { exportToExcel } from '@lib/exportExcel'
-import { SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
+import { payBlock } from '@lib/agreedRate'
 import { exportToCSV } from '@lib/exportCSV'
 import type { BillEntry, BillFilters as BillFiltersType } from '@types'
 
@@ -64,8 +64,9 @@ export function ViewBills() {
   }
 
   const handlePayClick = (entry: BillEntry) => {
-    if (isUnrated(entry)) {
-      toast.error(SETTLE_NEEDS_RATE)
+    const problem = payBlock(entry)
+    if (problem) {
+      toast.error(problem)
       return
     }
     setPayEntry(entry)
@@ -74,19 +75,9 @@ export function ViewBills() {
 
   const handleConfirmPay = async (data: {
     rtgsReference: string
-    paymentStatus: 'paid' | 'partial'
-    amountPaid?: number
-    paymentDate: string
-    remarks?: string
-    entryIds: string[]
   }) => {
     if (payEntry) {
-      await markAsPaid(payEntry.id, data.rtgsReference, {
-        paymentStatus: data.paymentStatus,
-        amountPaid: data.amountPaid,
-        paymentDate: data.paymentDate,
-        remarks: data.remarks,
-      })
+      await markAsPaid(payEntry.id, data.rtgsReference)
     }
   }
 

@@ -35,7 +35,7 @@ export interface RateVarianceRow {
   rate_unit: string
   /** Null while no agreed rate is known (UNRATED). */
   actual_rate: number | null
-  bill_rate: number
+  bill_rate: number | null
   /** Null for valued-not-billed and unrated bills: they carry no Over/Under figure. */
   rate_diff: number | null
   variance_amount: number | null

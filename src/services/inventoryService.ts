@@ -1,4 +1,5 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { toInvoiceRateOrNull } from '@lib/agreedRate';
 import supabase from './supabaseClient';
 
 import type { InventoryTransaction, Party, Quality } from '../types';
@@ -349,8 +350,8 @@ export async function createInventoryTransaction(
         quantity_mt: weight_mt,
         // Agreed rate: only when one was entered (Admin). Every other role sends no actual_rate at all.
         ...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {}),
-        // Only the billing tier sends a bill rate; everyone else leaves it at 0 (the database enforces it for operators).
-        bill_rate: payload.bill_rate != null && payload.bill_rate >= 0 ? payload.bill_rate : 0,
+        // Empty when there is none, never 0. Only the billing tier sends one (the database enforces it for operators).
+        bill_rate: toInvoiceRateOrNull(payload.bill_rate),
         payment_status: 'pending',
         notes: invoice_no ? `Inward Slip: ${invoice_no}` : null,
       });
@@ -463,7 +464,8 @@ export async function updateInventoryTransaction(
     updateData.weight_mt = Number(payload.weightMt ?? payload.inward_weight ?? payload.weight_mt);
   }
   if (payload.status) {
-    updateData.status = payload.status;
+    // The database accepts only these spellings; the edit form uses lower case.
+    updateData.status = { completed: 'Completed', draft: 'Draft', cancelled: 'Cancelled' }[payload.status.toLowerCase()] ?? payload.status;
   }
 
   const { data, error } = await supabase
