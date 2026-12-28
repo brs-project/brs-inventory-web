@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
+import { fetchRateDifferenceDetails } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
 import { NOT_RATED, excludedNote } from '@lib/agreedRate'
 import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, type AgreedRateDeal } from '@lib/agreedRateReport'
@@ -27,19 +28,13 @@ export function SaudaRateReport() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [detailsRes, gradesRes] = await Promise.all([
-        supabase
-          .from('view_rate_difference_details')
-          .select('bill_date, quality_grade_id, item_name, hsn_code, qty, sauda_rate')
-          .order('bill_date', { ascending: false }),
+      // Through the Admin-only function: the view behind it is closed to every signed-in user, Admin included.
+      const [details, gradesRes] = await Promise.all([
+        fetchRateDifferenceDetails(),
         supabase.from('quality_grades').select('id, name').order('name'),
       ])
 
-      if (detailsRes.error) throw detailsRes.error
-
-      const mappedDeals = (detailsRes.data || []).map(toAgreedRateDeal)
-
-      setDeals(mappedDeals)
+      setDeals(details.map(toAgreedRateDeal))
       if (gradesRes.data) setGradesList(gradesRes.data)
     } catch (err: any) {
       console.error('Error fetching Sauda report data:', err)
