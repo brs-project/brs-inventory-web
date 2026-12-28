@@ -65,7 +65,6 @@ export interface SavedWeighbridgeRecord {
   targetYardLot: YardLot
   lorryNumber: string
   transporterName?: string
-  supplierChallanNo?: string
   saudaRatePerMt?: number
   basicRatePerKg?: number
   /** Missing on slips reprinted from older records. */

@@ -132,3 +132,17 @@ describe('Inward add payload: bill type and challan', () => {
     expect(JSON.stringify(writes)).not.toMatch(/challan/i)
   })
 })
+
+describe('Inward add: the printed slip', () => {
+  it('lists the saved entry and has no Challan no. line', async () => {
+    await submit('operator', {})
+    const slip = await waitFor(() => {
+      const el = document.querySelector('#printable-weighbridge-slip')
+      expect(el).toBeTruthy()
+      return el as HTMLElement
+    })
+    expect(Array.from(slip.querySelectorAll('dt')).map((d) => d.textContent)).toEqual([
+      'Lorry no.', 'Supplier', 'Grade', 'Transporter', 'Type of bill', 'Godown bay', 'Gross weight', 'Tare weight',
+    ])
+  })
+})
