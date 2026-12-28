@@ -29,14 +29,10 @@ describe('shared field labels', () => {
 })
 
 describe('admin-only field labels', () => {
-  it('are imported by the Admin field alone, never by a component other roles render or by the shared labels', () => {
-    expect(importersOf('adminFieldLabels')).toEqual(['components/inventory/inward/AgreedRateField.tsx'])
-  })
-  it('the Admin field is used once, behind the Admin gate', () => {
-    expect(importersOf('AgreedRateField')).toEqual(['components/inventory/inward/InwardQuickForm.tsx'])
-    const form = sources.find((s) => s.path === 'components/inventory/inward/InwardQuickForm.tsx')!.text
-    expect(form.match(/<AgreedRateField\b/g)).toHaveLength(1)
-    expect(form).toMatch(/\{showAgreedRate && \(\s*<AgreedRateField\b/)
+  it('the Agreed rate field and its labels are gone from Inward add, and nothing imports them', () => {
+    expect(importersOf('adminFieldLabels')).toEqual([])
+    expect(importersOf('AgreedRateField')).toEqual([])
+    expect(sources.filter((s) => /adminFieldLabels|AgreedRateField\.tsx/.test(s.path))).toEqual([])
   })
 })
 

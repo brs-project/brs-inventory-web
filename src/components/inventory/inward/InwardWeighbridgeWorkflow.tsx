@@ -11,7 +11,7 @@ import { canSeeMoney } from '@lib/permissions'
 import { BILL_ROW_FAILED_MESSAGE, canEnterBillRate, inwardBillRatePayload } from '@lib/billRate'
 import { toast } from 'sonner'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
-import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
+import { useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { computeAutofillPatch, lastTransporterByLorry, plateKey } from '@lib/partyAutofill'
 import { InwardQuickForm } from './InwardQuickForm'
@@ -132,10 +132,8 @@ export function InwardWeighbridgeWorkflow() {
     partyId: '',
     lorryNumber: '',
     transporterName: '',
-    supplierChallanNo: '',
     qualityGradeId: '',
     targetYardLot: 'Main Yard',
-    saudaRatePerMt: '',
     basicRatePerKg: '',
     billType: INITIAL_BILL_TYPE,
     billTo: 'Godown',
@@ -159,30 +157,9 @@ export function InwardWeighbridgeWorkflow() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
 
-  const isAdmin = (user?.role || '').toLowerCase() === 'admin'
   const showBasicRate = canSeeMoney(user?.role)
-  const showAgreedRate = isAdmin
   const showBillRate = canEnterBillRate(user?.role)
-
-  // Contract rate for this firm on this date. Strictly Admin-only: never queried or auto-filled for non-Admin roles.
-  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
-    showAgreedRate ? formData.partyId || undefined : undefined,
-    formData.transactionDate,
-    formData.qualityGradeId || null
-  )
   const rateUnit = useRateUnit()
-  const autoRate = useRef<number | ''>('')
-  useEffect(() => {
-    if (!showAgreedRate) return
-    // The field holds ₹ per MT; the contract is in the unit set in Settings.
-    const perMt: number | '' = contractRate
-      ? Math.round(contractRate.actual_rate * (rateUnit === '₹/MT' ? 1 : 1000) * 100) / 100
-      : ''
-    setFormData((f) =>
-      f.saudaRatePerMt === '' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f
-    )
-    autoRate.current = perMt
-  }, [contractRate, rateUnit, showAgreedRate])
 
   // Calculations: Net = Gross - Tare - (Deduction kg / 1000), exact to 3 decimal places
   const grossNum =
@@ -306,8 +283,6 @@ export function InwardWeighbridgeWorkflow() {
         weight_mt: netWeightMt,
         transaction_type: 'INWARD',
         status: 'Completed',
-        // Agreed rate is strictly Admin-only: never sent from non-Admin sessions.
-        saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : '',
         bill_type: formData.billType ?? undefined, // not set stays NULL: never guessed
         bill_to: formData.billTo,
         // Bill rate (per kg) is billing-tier only: null for every other role, so nothing is sent.
@@ -367,7 +342,6 @@ export function InwardWeighbridgeWorkflow() {
         shipToAddress: formData.billTo === 'Ship to' ? formData.shipToAddress.trim() || undefined : undefined,
         lorryNumber: formData.lorryNumber.trim().toUpperCase(),
         transporterName: formData.transporterName || undefined,
-        supplierChallanNo: formData.supplierChallanNo || undefined,
         grossWeightMt: grossNum,
         tareWeightMt: tareNum,
         deductionMt,
@@ -437,10 +411,8 @@ export function InwardWeighbridgeWorkflow() {
           onChange={updateField}
           netWeightMt={netWeightMt}
           showRate={showBasicRate}
-          showAgreedRate={showAgreedRate}
           showBillRate={showBillRate}
           rateUnit={rateUnit}
-          rateHint={showAgreedRate && noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
           isSubmitting={isSubmitting}
           submitError={submitError}
           tareFilledFromVisit={tareFilledFromVisit}

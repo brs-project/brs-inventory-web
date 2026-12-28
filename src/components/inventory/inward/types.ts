@@ -21,12 +21,10 @@ export interface InwardFormData {
   partyId: string
   lorryNumber: string
   transporterName: string
-  supplierChallanNo: string
 
   // Step 2: Material & Yard
   qualityGradeId: string
   targetYardLot: YardLot
-  saudaRatePerMt?: number | ''
   basicRatePerKg?: number | ''
   /** null = not set. Never defaulted. */
   billType: BillType | null

@@ -1,6 +1,6 @@
 /**
  * Phase 1 characterization (no source changes): the RATE MAP, the bill-number map, the rate-unit fallbacks,
- * the saudaRatePerMt -> actual_rate conversion and the golden variance cases. Records today's behaviour.
+ * the golden variance cases. Records today's behaviour.
  * Basic rate is recorded as OTHER - owner decision pending (not moved, renamed or reclassified).
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -19,7 +19,6 @@ const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8')
 const ROLES = ['admin', 'manager', 'accountant', 'auditor', 'operator', 'viewer'] as const
 const who = (pred: (r: string) => boolean) => ROLES.filter(pred)
 const QUICK = read('src/components/inventory/inward/InwardQuickForm.tsx')
-const ADMIN_LABELS = read('src/lib/adminFieldLabels.ts')
 const FLOW = read('src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx')
 const SERVICE = read('src/services/inventoryService.ts')
 const BILLING = read('src/components/billing/BillEntryForm.tsx')
@@ -44,11 +43,8 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
     // Not auto-filled from a contract, not part of any variance calculation.
     expect(FLOW).not.toMatch(/basicRatePerKg:\s*contractRate/)
   })
-  it('Agreed rate (ACTUAL): state saudaRatePerMt -> payload saudaRatePerMt -> bill_settlements.actual_rate; Admin only; auto-filled from a contract, Admin can overwrite', () => {
-    expect(FLOW).toContain('const showAgreedRate = isAdmin')
-    expect(FLOW).toContain("saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : ''")
-    expect(ADMIN_LABELS).toContain("AGREED_RATE_LABEL = 'Agreed rate (₹/kg)'")
-    expect(FLOW).toContain('f.saudaRatePerMt === \'\' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f')
+  it('Agreed rate (ACTUAL): not on Inward add for any role, neither shown, looked up nor sent; the service adds actual_rate only when given one', () => {
+    for (const f of [QUICK, FLOW]) expect(f).not.toMatch(/agreed|sauda|actual_rate|usePartyRateLookup/i)
     expect(SERVICE).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
   })
   it('the Billing form also uses the word "Agreed rate" for actual_rate and "Invoice rate" for bill_rate', () => {
@@ -77,9 +73,10 @@ describe('Bill-number map, keyed by COLUMN', () => {
     expect(svc).toContain("formData.purchaseBillNo ?? formData.purchase_bill_no ?? formData.bill_number")
     expect(svc).toContain('formData.outwardBillNo || formData.outward_bill_no || formData.dispatch_bill_number')
   })
-  it('Inward add: Challan No. (supplierChallanNo) is not stored; slip number -> inventory_transactions.invoice_no', () => {
+  it('Inward add: has no Challan No.; slip number -> inventory_transactions.invoice_no', () => {
     expect(FLOW).toContain('invoice_no: formData.slipNumber')
-    expect(FLOW).toContain('supplierChallanNo: formData.supplierChallanNo || undefined')
+    expect(QUICK).not.toMatch(/challan/i)
+    expect(FLOW).not.toContain('supplierChallanNo')
     expect(SERVICE).not.toMatch(/challan/i)
   })
   it('generated types require purchase_bill_no on insert (the likely reason for the PB-xxxx placeholder)', () => {
@@ -96,7 +93,6 @@ describe('Rate unit: CURRENT fallbacks (recorded, not changed in Phase 1)', () =
     expect(settings.match(/rate_unit: data\.rate_unit \|\| '₹\/kg'/g)).toHaveLength(2)
     expect(QUICK).toContain("rateUnit = '₹/kg',")
     expect(QUICK).toContain('label="Basic rate (₹/kg)"')
-    expect(ADMIN_LABELS).toContain("AGREED_RATE_LABEL = 'Agreed rate (₹/kg)'")
   })
   it('components that call the unit hook or take it as a prop', () => {
     const users = ['src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx', 'src/components/inventory/inward/InwardQuickForm.tsx']
@@ -107,13 +103,6 @@ describe('Rate unit: CURRENT fallbacks (recorded, not changed in Phase 1)', () =
 describe('saudaRatePerMt -> actual_rate conversion', () => {
   it('stored per kg: the service divides the per-MT state value by 1000', () => {
     expect(SERVICE).toContain('? Number(payload.saudaRatePerMt) / 1000')
-  })
-  it('the Agreed rate box shows per kg (state / 1000) and writes per-MT state (kg x 1000)', () => {
-    expect(QUICK).toContain('Math.round(Number(values.saudaRatePerMt)) / 1000')
-    expect(QUICK).toContain("onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)")
-  })
-  it('a contract rate is turned into per-MT state using the unit setting: x1 for ₹/MT, x1000 otherwise', () => {
-    expect(FLOW).toContain("contractRate.actual_rate * (rateUnit === '₹/MT' ? 1 : 1000)")
   })
 })
 

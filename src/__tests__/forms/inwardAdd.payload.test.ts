@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, cleanup } from '@testing-library/react'
 import { IDS, renderApp, seedMasterData, type Role } from '../../test/harness'
-import { resetStub, writes, writesTo } from '../../test/supabaseStub'
+import { fixtures, resetStub, rpcCalls, writes, writesTo } from '../../test/supabaseStub'
 import { expectNoNetwork } from '../../test/net'
 import { FORBIDDEN_KEYS, fillInwardBase, openRates, saveInward } from '../../test/fill'
 import { WEIGHT_ROLES } from '@lib/permissions'
@@ -32,7 +32,7 @@ afterAll(() => expectNoNetwork(expect as never))
 
 const inputOf = (labelText: string) => (screen.getByText(labelText).closest('.space-y-1\\.5') as HTMLElement).querySelector('input') as HTMLInputElement
 
-async function submit(role: Role, rates: { basic?: string; bill?: string; agreed?: string }) {
+async function submit(role: Role, rates: { basic?: string; bill?: string }) {
   const user = userEvent.setup()
   const { container } = renderApp(createElement((await import('../../pages/inventory/AddTransaction')).AddTransaction), role)
   await waitFor(() => expect(screen.getByText('Lorry no.')).toBeTruthy())
@@ -40,7 +40,6 @@ async function submit(role: Role, rates: { basic?: string; bill?: string; agreed
   await openRates(user)
   if (rates.bill) await user.type(screen.getByLabelText(/^Bill rate/), rates.bill)
   if (rates.basic) await user.type(inputOf('Basic rate (₹/kg)'), rates.basic)
-  if (rates.agreed) await user.type(inputOf('Agreed rate (₹/kg)'), rates.agreed)
   await saveInward(user)
   await waitFor(() => expect(writesTo('bill_settlements', 'insert')).toHaveLength(1))
   return {
@@ -63,14 +62,21 @@ describe('Inward add: who can open it', () => {
 })
 
 describe('Inward add payload: admin', () => {
-  it('sends the invoice rate, the actual rate (as agreed rate per kg) and the basic rate', async () => {
-    const { txn, basicRows, bill } = await submit('admin', { basic: '40', bill: '42', agreed: '44' })
+  it('sends the invoice rate and the basic rate, and no actual rate', async () => {
+    const { txn, basicRows, bill } = await submit('admin', { basic: '40', bill: '42' })
     expect(txn).toMatchObject({ party_id: IDS.party, quality_grade_id: IDS.grade, transaction_type: 'INWARD', weight_mt: 4 })
     expect(txn).not.toHaveProperty('bill_type') // unset: omitted, the column stays NULL
     expect(basicRows).toHaveLength(1)
     expect(basicRows[0]).toMatchObject({ basic_rate_per_kg: 40 })
-    expect(bill).toMatchObject({ bill_rate: 42, actual_rate: 44, quantity_mt: 4, party_id: IDS.party })
-    expect(Object.keys(bill).sort()).toEqual(['actual_rate', 'bill_date', 'bill_rate', 'lorry_no', 'notes', 'party_id', 'payment_status', 'quality_grade_id', 'quantity_mt'])
+    expect(bill).toMatchObject({ bill_rate: 42, quantity_mt: 4, party_id: IDS.party })
+    expect(Object.keys(bill).sort()).toEqual(['bill_date', 'bill_rate', 'lorry_no', 'notes', 'party_id', 'payment_status', 'quality_grade_id', 'quantity_mt'])
+  })
+  it('a supplier with a rate contract: nothing is looked up and no rate is saved that the form does not show', async () => {
+    fixtures['rpc:get_party_rate'] = [{ contract_id: '00000000-0000-4000-8000-0000000000d1', actual_rate: 44, over_billing_rate: 46 }]
+    await submit('admin', { bill: '42' })
+    expect(rpcCalls.filter((c) => c.name === 'get_party_rate')).toEqual([])
+    const keys = everyKey(writes.map((w) => w.payload))
+    for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
   })
 })
 

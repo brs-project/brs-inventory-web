@@ -9,7 +9,6 @@ import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { BILL_RATE_HELP, billRateLabel } from '@lib/billRate'
 import { FIELD_LABELS } from '@lib/fieldLabels'
 import { BILL_TO_HELP, BILL_TYPE_HELP, NOT_SET } from '@lib/inwardBillFields'
-import { AgreedRateField } from './AgreedRateField'
 import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
@@ -20,8 +19,6 @@ export interface InwardQuickFormProps {
   netWeightMt: number
   /** Operators and viewers never see or enter rates. */
   showRate: boolean
-  /** Agreed rate (sauda) is strictly Admin-only. */
-  showAgreedRate?: boolean
   /** Bill rate (Admin and Manager only). */
   showBillRate?: boolean
   /** Rate unit from Settings, for example ₹/kg or ₹/MT. */
@@ -29,8 +26,6 @@ export interface InwardQuickFormProps {
   isSubmitting: boolean
   submitError: string | null
   tareFilledFromVisit: boolean
-  /** Shown under the Agreed rate, for example when no contract covers the date. */
-  rateHint?: string
   /** Resolves true when the entry was saved, so the form can start clean for the next truck. */
   onSave: (printAfter?: boolean) => Promise<boolean> | void
   onClear: () => void
@@ -39,8 +34,8 @@ export interface InwardQuickFormProps {
 type FieldKey =
   | 'date' | 'party' | 'lorry' | 'grade'
   | 'gross' | 'tare' | 'deduction'
-  | 'billRate' | 'agreedRate' | 'basicRate'
-  | 'billType' | 'billTo' | 'shipTo' | 'transporter' | 'challan'
+  | 'billRate' | 'basicRate'
+  | 'billType' | 'billTo' | 'shipTo' | 'transporter'
 
 function Segmented<T extends string>({
   name,
@@ -94,10 +89,8 @@ export function InwardQuickForm({
   onChange,
   netWeightMt,
   showRate,
-  showAgreedRate = false,
   showBillRate = false,
   rateUnit = '₹/kg',
-  rateHint,
   isSubmitting,
   submitError,
   tareFilledFromVisit,
@@ -108,6 +101,7 @@ export function InwardQuickForm({
   const { qualities } = useQualities()
   const { transporters } = useTransporters()
   const formRef = useRef<HTMLFormElement>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
   const lorryInteractedRef = useRef(false)
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
   const [showRates, setShowRates] = useState(false)
@@ -168,10 +162,9 @@ export function InwardQuickForm({
     'date', 'party', 'lorry', 'grade',
     'gross', 'tare', 'deduction',
     ...(showBillRate ? (['billRate'] as const) : []),
-    ...(showAgreedRate ? (['agreedRate'] as const) : []),
     ...(showRate && showRates ? (['basicRate'] as const) : []),
     'billType', 'billTo', 'shipTo', // Godown bay or Ship to: one place, whichever is shown
-    'transporter', 'challan',
+    'transporter',
   ]
   const seq = (k: FieldKey) => order.indexOf(k) + 1
 
@@ -199,7 +192,8 @@ export function InwardQuickForm({
     }
   }
 
-  // Enter moves to the next field; Enter on the last field saves.
+  // Enter moves to the next field. Transporter, the last one, passes the focus to Save itself (onCommit):
+  // it must not save from here, because Enter is also how a transporter is picked from its list.
   const handleEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const target = e.target as HTMLElement
@@ -207,9 +201,7 @@ export function InwardQuickForm({
     if (!seqHost || !target.matches('input,select')) return
     if (target.closest('[role="listbox"]')) return
     e.preventDefault()
-    const at = Number(seqHost.dataset.seq)
-    if (at >= order.length) trySave()
-    else focusSeq(at + 1)
+    focusSeq(Number(seqHost.dataset.seq) + 1)
   }
 
   const num = (raw: string) => (raw === '' ? '' : Number(raw))
@@ -408,45 +400,24 @@ export function InwardQuickForm({
       </FormSection>
 
       {/* 3. Rates: no section at all for a role with no rate field */}
-      {(showBillRate || showAgreedRate || showRate) && (
+      {(showBillRate || showRate) && (
         <FormSection variant="plain" title="Rates">
-          {(showBillRate || showAgreedRate) && (
+          {showBillRate && (
             <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-              {showBillRate && (
-                <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
-                  <input
-                    id="inward-bill-rate"
-                    data-seq={seq('billRate')}
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min="0"
-                    value={values.billRate ?? ''}
-                    onChange={(e) => onChange('billRate', num(e.target.value))}
-                    placeholder="0"
-                    className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
-                  />
-                </Field>
-              )}
-
-              {showAgreedRate && (
-                <AgreedRateField help={rateHint}>
-                  <input
-                    data-seq={seq('agreedRate')}
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min="0"
-                    value={values.saudaRatePerMt === '' || values.saudaRatePerMt == null ? '' : Math.round(Number(values.saudaRatePerMt)) / 1000}
-                    onChange={(e) => {
-                      const kg = num(e.target.value)
-                      onChange('saudaRatePerMt', kg === '' ? '' : Math.round(Number(kg) * 100000) / 100)
-                    }}
-                    placeholder="0"
-                    className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
-                  />
-                </AgreedRateField>
-              )}
+              <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
+                <input
+                  id="inward-bill-rate"
+                  data-seq={seq('billRate')}
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  value={values.billRate ?? ''}
+                  onChange={(e) => onChange('billRate', num(e.target.value))}
+                  placeholder="0"
+                  className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+                />
+              </Field>
             </div>
           )}
 
@@ -550,22 +521,11 @@ export function InwardQuickForm({
                 options={transporterOptions}
                 value={values.transporterName}
                 onChange={(v) => onChange('transporterName', v)}
-                onCommit={() => focusSeq(seq('transporter') + 1)}
+                onCommit={() => saveRef.current?.focus()}
                 placeholder="Search transporter"
                 searchPlaceholder="Type transporter name"
               />
             </div>
-          </Field>
-
-          <Field label={FIELD_LABELS.challanNo} htmlFor="inward-challan-no">
-            <input
-              id="inward-challan-no"
-              data-seq={seq('challan')}
-              value={values.supplierChallanNo}
-              onChange={(e) => onChange('supplierChallanNo', e.target.value)}
-              className={cn(inputClass(false), 'font-mono')}
-              autoComplete="off"
-            />
           </Field>
         </div>
       </FormSection>
@@ -595,6 +555,7 @@ export function InwardQuickForm({
           Save and print slip
         </button>
         <button
+          ref={saveRef}
           type="submit"
           disabled={isSubmitting}
           className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
