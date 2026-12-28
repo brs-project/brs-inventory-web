@@ -3,7 +3,7 @@
  * Phase 1 characterization: what the Inward add form SENDS, per role. Records today's behaviour.
  * Roles that can open /inventory/add (WEIGHT_ROLES): admin, manager, operator.
  * Supabase is stubbed; the network blocker in src/test/setup.ts proves no request is made.
- * Basic rate is recorded as it is: OTHER - owner decision pending (not moved, renamed or reclassified).
+ * Basic rate is not on this form: no role writes an inventory_transaction_rates row.
  */
 import { createElement } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -12,7 +12,7 @@ import { screen, waitFor, cleanup } from '@testing-library/react'
 import { IDS, renderApp, seedMasterData, type Role } from '../../test/harness'
 import { fixtures, resetStub, rpcCalls, writes, writesTo } from '../../test/supabaseStub'
 import { expectNoNetwork } from '../../test/net'
-import { FORBIDDEN_KEYS, fillInwardBase, openRates, saveInward } from '../../test/fill'
+import { FORBIDDEN_KEYS, fillInwardBase, saveInward } from '../../test/fill'
 import { WEIGHT_ROLES } from '@lib/permissions'
 
 vi.mock('@/services/supabaseClient', async () => (await import('../../test/supabaseStub')).moduleMock)
@@ -30,16 +30,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 afterAll(() => expectNoNetwork(expect as never))
 
-const inputOf = (labelText: string) => (screen.getByText(labelText).closest('.space-y-1\\.5') as HTMLElement).querySelector('input') as HTMLInputElement
-
-async function submit(role: Role, rates: { basic?: string; bill?: string }) {
+async function submit(role: Role, rates: { bill?: string }) {
   const user = userEvent.setup()
   const { container } = renderApp(createElement((await import('../../pages/inventory/AddTransaction')).AddTransaction), role)
   await waitFor(() => expect(screen.getByText('Lorry no.')).toBeTruthy())
   await fillInwardBase(user, container)
-  await openRates(user)
   if (rates.bill) await user.type(screen.getByLabelText(/^Bill rate/), rates.bill)
-  if (rates.basic) await user.type(inputOf('Basic rate (₹/kg)'), rates.basic)
   await saveInward(user)
   await waitFor(() => expect(writesTo('bill_settlements', 'insert')).toHaveLength(1))
   return {
@@ -62,12 +58,12 @@ describe('Inward add: who can open it', () => {
 })
 
 describe('Inward add payload: admin', () => {
-  it('sends the invoice rate and the basic rate, and no actual rate', async () => {
-    const { txn, basicRows, bill } = await submit('admin', { basic: '40', bill: '42' })
+  it('sends the invoice rate, and no basic or actual rate', async () => {
+    const { txn, basicRows, bill } = await submit('admin', { bill: '42' })
     expect(txn).toMatchObject({ party_id: IDS.party, quality_grade_id: IDS.grade, transaction_type: 'INWARD', weight_mt: 4 })
     expect(txn).not.toHaveProperty('bill_type') // unset: omitted, the column stays NULL
-    expect(basicRows).toHaveLength(1)
-    expect(basicRows[0]).toMatchObject({ basic_rate_per_kg: 40 })
+    expect(basicRows).toEqual([])
+    expect(everyKey(writes.map((w) => w.payload))).not.toContain('basic_rate_per_kg')
     expect(bill).toMatchObject({ bill_rate: 42, quantity_mt: 4, party_id: IDS.party })
     expect(Object.keys(bill).sort()).toEqual(['bill_date', 'bill_rate', 'lorry_no', 'notes', 'party_id', 'payment_status', 'quality_grade_id', 'quantity_mt'])
   })
@@ -81,16 +77,16 @@ describe('Inward add payload: admin', () => {
 })
 
 describe('Inward add payload: manager', () => {
-  it('sends invoice rate and basic rate, and no actual-rate field of any kind', async () => {
-    const { txn, basicRows, bill } = await submit('manager', { basic: '40', bill: '42' })
-    expect(basicRows).toHaveLength(1)
-    expect(basicRows[0]).toMatchObject({ basic_rate_per_kg: 40 })
+  it('sends the invoice rate, and no basic-rate or actual-rate field of any kind', async () => {
+    const { txn, basicRows, bill } = await submit('manager', { bill: '42' })
+    expect(basicRows).toEqual([])
+    expect(everyKey(writes.map((w) => w.payload))).not.toContain('basic_rate_per_kg')
     expect(bill).toMatchObject({ bill_rate: 42 })
     expect(bill).not.toHaveProperty('actual_rate')
     expect(txn).toBeTruthy()
   })
   it('writes no forbidden key anywhere and logs none', async () => {
-    await submit('manager', { basic: '40', bill: '42' })
+    await submit('manager', { bill: '42' })
     const keys = everyKey(writes.map((w) => w.payload))
     for (const k of FORBIDDEN_KEYS) expect(keys).not.toContain(k)
     for (const k of FORBIDDEN_KEYS) expect(logged.join('\n')).not.toContain(k)
@@ -114,14 +110,6 @@ describe('Inward add payload: operator', () => {
   it.fails('SPEC GAP: operator payloads contain no rate keys at all', async () => {
     const { bill } = await submit('operator', {})
     expect(Object.keys(bill).filter((k) => /rate/.test(k))).toEqual([])
-  })
-})
-
-describe('Inward add payload: Basic rate, recorded as is (OTHER - owner decision pending)', () => {
-  it('state key basicRatePerKg -> payload key basic_rate_per_kg -> table inventory_transaction_rates.basic_rate_per_kg', async () => {
-    const { basicRows } = await submit('manager', { basic: '38.5' })
-    expect(basicRows[0]).toMatchObject({ basic_rate_per_kg: 38.5 })
-    expect(basicRows[0]).toHaveProperty('transaction_id')
   })
 })
 

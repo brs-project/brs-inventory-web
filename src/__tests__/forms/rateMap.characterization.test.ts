@@ -1,14 +1,14 @@
 /**
  * Phase 1 characterization (no source changes): the RATE MAP, the bill-number map, the rate-unit fallbacks,
  * the golden variance cases. Records today's behaviour.
- * Basic rate is recorded as OTHER - owner decision pending (not moved, renamed or reclassified).
+ * Basic rate is not on Inward add; the service can still store one.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { calculateBillEntry } from '../../lib/billCalculations'
 import { VARIANCE_LABEL } from '../../lib/rateVariance'
-import { canEditBilling, canSeeMoney, WEIGHT_ROLES } from '../../lib/permissions'
+import { canEditBilling, WEIGHT_ROLES } from '../../lib/permissions'
 import { canEnterBillRate } from '../../lib/billRate'
 import { expectNoNetwork } from '../../test/net'
 
@@ -33,15 +33,10 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
     // Only admin, manager and operator can open the Inward add page at all.
     expect([...WEIGHT_ROLES].sort()).toEqual(['admin', 'manager', 'operator'])
   })
-  it('Basic rate (OTHER - owner decision pending): state basicRatePerKg -> basic_rate_per_kg -> inventory_transaction_rates.basic_rate_per_kg', () => {
-    expect(who(canSeeMoney)).toEqual(['admin', 'manager', 'accountant', 'auditor'])
-    expect(QUICK).toContain("onChange('basicRatePerKg'")
-    expect(FLOW).toContain('basic_rate_per_kg: showBasicRate')
+  it('Basic rate: not on Inward add for any role, neither shown nor sent; the service writes a row only when given one', () => {
+    for (const f of [QUICK, FLOW]) expect(f).not.toMatch(/basic_?rate|basic rate/i)
+    expect(SERVICE).toContain('if (payload.basic_rate_per_kg != null) {')
     expect(SERVICE).toContain(".from('inventory_transaction_rates')")
-    expect(QUICK).toContain('label="Basic rate (₹/kg)"')
-    expect(QUICK).toContain('Base price before any bill adjustment.')
-    // Not auto-filled from a contract, not part of any variance calculation.
-    expect(FLOW).not.toMatch(/basicRatePerKg:\s*contractRate/)
   })
   it('Agreed rate (ACTUAL): not on Inward add for any role, neither shown, looked up nor sent; the service adds actual_rate only when given one', () => {
     for (const f of [QUICK, FLOW]) expect(f).not.toMatch(/agreed|sauda|actual_rate|usePartyRateLookup/i)
@@ -92,7 +87,6 @@ describe('Rate unit: CURRENT fallbacks (recorded, not changed in Phase 1)', () =
     expect(settings).toContain("rate_unit: '₹/kg',")
     expect(settings.match(/rate_unit: data\.rate_unit \|\| '₹\/kg'/g)).toHaveLength(2)
     expect(QUICK).toContain("rateUnit = '₹/kg',")
-    expect(QUICK).toContain('label="Basic rate (₹/kg)"')
   })
   it('components that call the unit hook or take it as a prop', () => {
     const users = ['src/components/inventory/inward/InwardWeighbridgeWorkflow.tsx', 'src/components/inventory/inward/InwardQuickForm.tsx']

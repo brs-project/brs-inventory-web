@@ -17,8 +17,6 @@ export interface InwardQuickFormProps {
   values: InwardFormData
   onChange: <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => void
   netWeightMt: number
-  /** Operators and viewers never see or enter rates. */
-  showRate: boolean
   /** Bill rate (Admin and Manager only). */
   showBillRate?: boolean
   /** Rate unit from Settings, for example ₹/kg or ₹/MT. */
@@ -34,7 +32,7 @@ export interface InwardQuickFormProps {
 type FieldKey =
   | 'date' | 'party' | 'lorry' | 'grade'
   | 'gross' | 'tare' | 'deduction'
-  | 'billRate' | 'basicRate'
+  | 'billRate'
   | 'billType' | 'billTo' | 'shipTo' | 'transporter'
 
 function Segmented<T extends string>({
@@ -88,7 +86,6 @@ export function InwardQuickForm({
   values,
   onChange,
   netWeightMt,
-  showRate,
   showBillRate = false,
   rateUnit = '₹/kg',
   isSubmitting,
@@ -104,7 +101,6 @@ export function InwardQuickForm({
   const saveRef = useRef<HTMLButtonElement>(null)
   const lorryInteractedRef = useRef(false)
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
-  const [showRates, setShowRates] = useState(false)
 
   const partyOptions = useMemo(
     () =>
@@ -162,7 +158,6 @@ export function InwardQuickForm({
     'date', 'party', 'lorry', 'grade',
     'gross', 'tare', 'deduction',
     ...(showBillRate ? (['billRate'] as const) : []),
-    ...(showRate && showRates ? (['basicRate'] as const) : []),
     'billType', 'billTo', 'shipTo', // Godown bay or Ship to: one place, whichever is shown
     'transporter',
   ]
@@ -400,56 +395,24 @@ export function InwardQuickForm({
       </FormSection>
 
       {/* 3. Rates: no section at all for a role with no rate field */}
-      {(showBillRate || showRate) && (
+      {showBillRate && (
         <FormSection variant="plain" title="Rates">
-          {showBillRate && (
-            <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-              <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
-                <input
-                  id="inward-bill-rate"
-                  data-seq={seq('billRate')}
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0"
-                  value={values.billRate ?? ''}
-                  onChange={(e) => onChange('billRate', num(e.target.value))}
-                  placeholder="0"
-                  className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
-                />
-              </Field>
-            </div>
-          )}
-
-          {showRate && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowRates((v) => !v)}
-                className="text-sm font-medium text-primary hover:underline"
-                aria-expanded={showRates}
-              >
-                {showRates ? 'Hide rates' : 'Add rates (optional)'}
-              </button>
-              {showRates && (
-                <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
-                  <Field label="Basic rate (₹/kg)" help="Base price before any bill adjustment.">
-                    <input
-                      data-seq={seq('basicRate')}
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      min="0"
-                      value={values.basicRatePerKg ?? ''}
-                      onChange={(e) => onChange('basicRatePerKg', num(e.target.value))}
-                      placeholder="0"
-                      className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
-                    />
-                  </Field>
-                </div>
-              )}
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+            <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
+              <input
+                id="inward-bill-rate"
+                data-seq={seq('billRate')}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={values.billRate ?? ''}
+                onChange={(e) => onChange('billRate', num(e.target.value))}
+                placeholder="0"
+                className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+              />
+            </Field>
+          </div>
         </FormSection>
       )}
 
@@ -538,7 +501,6 @@ export function InwardQuickForm({
           onClick={() => {
             setTouched({})
             lorryInteractedRef.current = false
-            setShowRates(false)
             onClear()
             focusSeq(1)
           }}
