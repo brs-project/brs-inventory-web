@@ -5,12 +5,16 @@ import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
 import { BillSuccessCard } from '@components/billing/BillSuccessCard'
+import { BillSavedNotice } from '@components/billing/BillSavedNotice'
+import { BillSavedError } from '@lib/billSavedError'
 import type { BillEntry } from '@types'
 
 export function AddBillEntry() {
   const { user } = useAuth()
   const { createBillEntry, isSaving } = useBill()
   const [savedEntry, setSavedEntry] = useState<BillEntry | null>(null)
+  /** The bill exists but was not settled (or not read back). While this is set, there is no form to send again. */
+  const [savedError, setSavedError] = useState<BillSavedError | null>(null)
   const [formKey, setFormKey] = useState<number>(1)
 
   const handleCreateBill = async (
@@ -21,12 +25,18 @@ export function AddBillEntry() {
       setSavedEntry(created)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err: unknown) {
+      if (err instanceof BillSavedError) {
+        setSavedError(err)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
       console.error('Submission failed in AddBillEntry:', err)
     }
   }
 
   const handleAddAnother = () => {
     setSavedEntry(null)
+    setSavedError(null)
     setFormKey((k) => k + 1)
   }
 
@@ -48,7 +58,9 @@ export function AddBillEntry() {
       {/* ─────────────────────────────────────────────────────────────
           SECTION 2 & 7: FORM OR SUCCESS STATE
           ───────────────────────────────────────────────────────────── */}
-      {savedEntry ? (
+      {savedError ? (
+        <BillSavedNotice error={savedError} onAddAnother={handleAddAnother} />
+      ) : savedEntry ? (
         <BillSuccessCard
           entry={savedEntry}
           onAddAnother={handleAddAnother}

@@ -10,6 +10,7 @@ import {
 } from '@/services/billingService'
 import { SETTLE_NEEDS_RATE, isUnrated } from '@lib/agreedRate'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
+import { BillSavedError, savedTitle } from '@lib/billSavedError'
 
 export function useDispatchPartyLookup() {
   const getPartyByCode = useCallback((_code: string): Party | undefined => {
@@ -221,8 +222,9 @@ export function useBill() {
       })
       return created
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save bill entry'
-      toast.error(msg)
+      // Saved, but not settled: the page shows the full notice, so this only points at it.
+      if (err instanceof BillSavedError) toast.warning(savedTitle(err.status))
+      else toast.error(err instanceof Error ? err.message : 'Failed to save bill entry')
       throw err
     } finally {
       setIsSaving(false)
