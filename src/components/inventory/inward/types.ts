@@ -25,7 +25,6 @@ export interface InwardFormData {
   // Step 2: Material & Yard
   qualityGradeId: string
   targetYardLot: YardLot
-  basicRatePerKg?: number | ''
   /** null = not set. Never defaulted. */
   billType: BillType | null
   billTo: BillTo
@@ -66,7 +65,6 @@ export interface SavedWeighbridgeRecord {
   lorryNumber: string
   transporterName?: string
   saudaRatePerMt?: number
-  basicRatePerKg?: number
   /** Missing on slips reprinted from older records. */
   billType?: BillType | null
   billTo?: BillTo

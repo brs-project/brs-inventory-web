@@ -7,7 +7,6 @@ import { createInventoryTransaction } from '@/services/inventoryService'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
-import { canSeeMoney } from '@lib/permissions'
 import { BILL_ROW_FAILED_MESSAGE, canEnterBillRate, inwardBillRatePayload } from '@lib/billRate'
 import { toast } from 'sonner'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
@@ -134,7 +133,6 @@ export function InwardWeighbridgeWorkflow() {
     transporterName: '',
     qualityGradeId: '',
     targetYardLot: 'Main Yard',
-    basicRatePerKg: '',
     billType: INITIAL_BILL_TYPE,
     billTo: 'Godown',
     billRate: '',
@@ -157,7 +155,6 @@ export function InwardWeighbridgeWorkflow() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
 
-  const showBasicRate = canSeeMoney(user?.role)
   const showBillRate = canEnterBillRate(user?.role)
   const rateUnit = useRateUnit()
 
@@ -288,12 +285,10 @@ export function InwardWeighbridgeWorkflow() {
         // Bill rate (per kg) is billing-tier only: null for every other role, so nothing is sent.
         bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit),
         bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
-        // Basic rate is money: never sent from an operator/viewer session.
-        basic_rate_per_kg: showBasicRate && formData.basicRatePerKg !== '' && formData.basicRatePerKg != null ? Number(formData.basicRatePerKg) : null,
       })
       const notices: string[] = []
       if (createdTxn.billFieldsSkipped) {
-        notices.push('Saved, but some bill details (bill type, bill to or basic rate) were not stored. Check that both database migrations have been run.')
+        notices.push('Saved, but some bill details (bill type or bill to) were not stored. Check that the database migration has been run.')
       }
       if (createdTxn.billRowFailed) {
         notices.push(BILL_ROW_FAILED_MESSAGE)
@@ -410,7 +405,6 @@ export function InwardWeighbridgeWorkflow() {
           values={formData}
           onChange={updateField}
           netWeightMt={netWeightMt}
-          showRate={showBasicRate}
           showBillRate={showBillRate}
           rateUnit={rateUnit}
           isSubmitting={isSubmitting}

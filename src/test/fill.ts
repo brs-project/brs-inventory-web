@@ -27,11 +27,6 @@ export async function fillInwardBase(user: UserEvent, container: HTMLElement) {
   await user.type(inputUnder(container, 'Tare weight (MT)'), '6')
 }
 
-export async function openRates(user: UserEvent) {
-  const b = screen.queryByText('Add rates (optional)')
-  if (b) await user.click(b)
-}
-
 /**
  * Saves, then waits until the cursor is back in the first field. The page moves it there on a 50 ms timer;
  * left running, that timer would steal the focus from the next test's form.

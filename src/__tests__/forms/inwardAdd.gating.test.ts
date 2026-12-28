@@ -10,7 +10,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ALL_ROLES, IDS, renderApp, seedMasterData, type Role } from '../../test/harness'
 import { fixtures, resetStub, rpcCalls, writes } from '../../test/supabaseStub'
 import { expectNoNetwork } from '../../test/net'
-import { fieldName, inputUnder, leaks, openRates, pageMarkup, pickOption } from '../../test/fill'
+import { fieldName, inputUnder, leaks, pageMarkup, pickOption } from '../../test/fill'
 
 vi.mock('@/services/supabaseClient', async () => (await import('../../test/supabaseStub')).moduleMock)
 vi.setConfig({ testTimeout: 60_000 })
@@ -25,13 +25,10 @@ async function open(role: Role) {
   await waitFor(() => expect(screen.getByText('Lorry no.')).toBeTruthy())
   return { user, ...out }
 }
-/** The Basic rate expander is the only one on the form. */
-const expandAll = openRates
 
 describe('Inward add: DOM gating by role (gated fields are absent, not hidden)', () => {
   it.each(ALL_ROLES)('%s: nothing about Actual/Agreed rate, Pay, Recover or Billed above/below anywhere in the markup', async (role) => {
-    const { user, container } = await open(role)
-    await expandAll(user)
+    const { container } = await open(role)
     expect(leaks(pageMarkup(container))).toEqual([])
     expect(screen.queryByLabelText(/agreed|actual/i)).toBeNull()
     expect(screen.queryByText(/agreed|actual rate/i)).toBeNull()
@@ -42,27 +39,16 @@ describe('Inward add: DOM gating by role (gated fields are absent, not hidden)',
     expect(pageMarkup(container)).not.toMatch(/challan/i)
   })
 
-  it.each(['operator', 'viewer'] as Role[])('%s: no Invoice/Bill rate, no Basic rate, and no rates expander at all', async (role) => {
-    const { user, container } = await open(role)
-    await expandAll(user)
+  it.each(['operator', 'viewer'] as Role[])('%s: no rate of any kind', async (role) => {
+    const { container } = await open(role)
     const html = pageMarkup(container)
     expect(html).not.toMatch(/invoice rate/i)
     expect(html).not.toMatch(/bill rate/i)
-    expect(html).not.toMatch(/basic rate/i)
-    expect(screen.queryByText('Add rates (optional)')).toBeNull()
     expect(screen.queryByLabelText(/rate/i)).toBeNull()
   })
 
-  it('admin sees Bill rate (current wording) and Basic rate', async () => {
-    const { user } = await open('admin')
-    await openRates(user)
-    expect(screen.getByLabelText(/^Bill rate/)).toBeTruthy()
-    expect(screen.getByText('Basic rate (₹/kg)')).toBeTruthy()
-  })
-
-  it.each(['manager', 'accountant'] as Role[])('%s: Bill rate field present', async (role) => {
-    const { user } = await open(role)
-    await openRates(user)
+  it.each(['admin', 'manager', 'accountant'] as Role[])('%s: Bill rate field present', async (role) => {
+    await open(role)
     expect(screen.getByLabelText(/^Bill rate/)).toBeTruthy()
   })
 
@@ -71,15 +57,9 @@ describe('Inward add: DOM gating by role (gated fields are absent, not hidden)',
     expect(screen.queryByLabelText(/^Bill rate/)).toBeNull()
   })
 
-  it('Basic rate, as it is today (OTHER - owner decision pending): visible to every money role, never to operator or viewer', async () => {
-    const seen: Record<string, boolean> = {}
-    for (const role of ALL_ROLES) {
-      const { user, unmount } = await open(role)
-      await openRates(user)
-      seen[role] = !!screen.queryByText('Basic rate (₹/kg)')
-      unmount()
-    }
-    expect(seen).toEqual({ admin: true, manager: true, accountant: true, auditor: true, operator: false, viewer: false })
+  it.each(ALL_ROLES)('%s: no Basic rate and no rates expander', async (role) => {
+    const { container } = await open(role)
+    expect(pageMarkup(container)).not.toMatch(/basic rate|add rates|hide rates/i)
   })
 })
 
@@ -93,8 +73,6 @@ const EXPECTED_ADMIN_ORDER: string[] = [
   'Tare weight (MT)',
   'Deduction (kg)',
   'Bill rate (₹/kg)',
-  'Hide rates',
-  'Basic rate (₹/kg)',
   'Type of bill [NC]',
   'Type of bill [C]',
   'Bill to [Ship to]',
@@ -106,12 +84,11 @@ const EXPECTED_ADMIN_ORDER: string[] = [
   'Save',
 ]
 
-/** The visible order of the fields for each role, top to bottom. `open` = the Basic rate expander is open. */
-const fieldsFor = (role: Role, open = false) => [
+/** The visible order of the fields for each role, top to bottom. */
+const fieldsFor = (role: Role) => [
   'Date', 'Supplier', 'Lorry no.', 'Grade',
   'Gross weight (MT)', 'Tare weight (MT)', 'Deduction (kg)',
   ...(role === 'operator' ? [] : ['Bill rate (₹/kg)']),
-  ...(role !== 'operator' && open ? ['Basic rate (₹/kg)'] : []),
   'Type of bill', 'Bill to', 'Godown bay', 'Transporter',
 ]
 const FORM_ROLES: Role[] = ['admin', 'manager', 'operator']
@@ -119,20 +96,23 @@ const FORM_ROLES: Role[] = ['admin', 'manager', 'operator']
 describe('Inward add: sections', () => {
   const headings = (c: HTMLElement) => Array.from(c.querySelectorAll('form h2')).map((h) => h.textContent)
 
-  it.each(['admin', 'manager', 'accountant', 'auditor'] as Role[])('%s: Consignment, Weights, Rates, Bill and delivery', async (role) => {
+  it.each(['admin', 'manager', 'accountant'] as Role[])('%s: Consignment, Weights, Rates, Bill and delivery', async (role) => {
     const { container } = await open(role)
     expect(headings(container)).toEqual(['Consignment', 'Weights', 'Rates', 'Bill and delivery'])
   })
-  it.each(['operator', 'viewer'] as Role[])('%s: no Rates section, because the role has no rate field', async (role) => {
+  it.each(['auditor', 'operator', 'viewer'] as Role[])('%s: no Rates section, because the role has no rate field', async (role) => {
     const { container } = await open(role)
     expect(headings(container)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
   })
-  it('Transporter shows without opening anything; Basic rate stays behind its expander', async () => {
+  it('Transporter shows without opening anything', async () => {
     const { container } = await open('admin')
     expect(container.querySelector('#inward-transporter')).toBeTruthy()
     expect(screen.queryByText(/transporter or challan|transporter & challan/)).toBeNull()
-    expect(screen.queryByText('Basic rate (₹/kg)')).toBeNull()
-    expect(screen.getByText('Add rates (optional)')).toBeTruthy()
+  })
+  it.each(['admin', 'manager', 'accountant'] as Role[])('%s: the Rates section holds Bill rate and nothing else', async (role) => {
+    const { container } = await open(role)
+    const rates = Array.from(container.querySelectorAll('form h2')).find((h) => h.textContent === 'Rates')!.closest('section, fieldset')!
+    expect(Array.from(rates.querySelectorAll('input, select, button')).map(fieldName)).toEqual(['Bill rate (₹/kg)'])
   })
 })
 
@@ -148,8 +128,7 @@ describe('Inward add: keyboard order', () => {
   }
 
   it.each(['admin', 'manager', 'operator'] as Role[])('%s: no positive tabindex anywhere', async (role) => {
-    const { user, container } = await open(role)
-    await expandAll(user)
+    const { container } = await open(role)
     const positive = Array.from(container.querySelectorAll('[tabindex]')).filter((e) => Number(e.getAttribute('tabindex')) > 0)
     expect(positive).toEqual([])
   })
@@ -157,12 +136,9 @@ describe('Inward add: keyboard order', () => {
   const steps = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-seq]'))
 
   it.each(FORM_ROLES)('%s: data-seq rises 1, 2, 3 ... in DOM order, so Enter and Tab agree (Date included)', async (role) => {
-    const { user, container } = await open(role)
-    for (const expanded of [false, true]) {
-      if (expanded) await expandAll(user)
-      expect(steps(container).map(fieldName)).toEqual(fieldsFor(role, expanded))
-      expect(steps(container).map((e) => Number(e.dataset.seq))).toEqual(steps(container).map((_, i) => i + 1))
-    }
+    const { container } = await open(role)
+    expect(steps(container).map(fieldName)).toEqual(fieldsFor(role))
+    expect(steps(container).map((e) => Number(e.dataset.seq))).toEqual(steps(container).map((_, i) => i + 1))
   })
 
   /** Presses Enter from the first field to the Save button. A required list is passed by choosing its first option; Transporter by Enter alone. */
@@ -187,12 +163,6 @@ describe('Inward add: keyboard order', () => {
     expect(await walkWithEnter(user, container)).toEqual([...fieldsFor(role), 'Save'])
     expect(container.querySelector('#inward-transporter')?.textContent).toBe('Search transporter') // passed, not picked
     expect(writes).toEqual([])
-  })
-
-  it('admin with the Basic rate open: Enter visits it after Bill rate', async () => {
-    const { user, container } = await open('admin')
-    await expandAll(user)
-    expect(await walkWithEnter(user, container)).toEqual([...fieldsFor('admin', true), 'Save'])
   })
 
   it.each(FORM_ROLES)('%s: Tab visits the fields in the same order', async (role) => {
@@ -246,8 +216,7 @@ describe('Inward add: keyboard order', () => {
   })
 
   it('admin: DOM order of focusable controls (jsdom has no layout, so visual order is checked in Phase 5)', async () => {
-    const { user, container } = await open('admin')
-    await expandAll(user)
+    const { container } = await open('admin')
     expect(focusables(container).map(describeEl)).toEqual(EXPECTED_ADMIN_ORDER)
   })
 })
@@ -290,8 +259,7 @@ describe('Inward add: auto-fill, any fill order', () => {
   it.each(['admin', 'manager'] as Role[])('%s: the same fills never call the contract lookup and show nothing about it', async (role) => {
     for (const order of orders) {
       resetStub(); seedMasterData()
-      const { user, container } = await fillInOrder(role, order)
-      await openRates(user)
+      const { container } = await fillInOrder(role, order)
       await new Promise((r) => setTimeout(r, 450)) // past the 300 ms auto-fill debounce
       expect(lookups()).toHaveLength(0)
       expect(leaks(pageMarkup(container))).toEqual([])
