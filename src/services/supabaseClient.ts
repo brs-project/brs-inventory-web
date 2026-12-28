@@ -64,7 +64,7 @@ export type Database = {
           amount_paid: number | null
           bank_utr: string | null
           bill_date: string
-          bill_rate: number
+          bill_rate: number | null
           billing_type: string | null
           created_at: string | null
           dispatch_id: string | null
@@ -88,7 +88,7 @@ export type Database = {
           amount_paid?: number | null
           bank_utr?: string | null
           bill_date?: string
-          bill_rate: number
+          bill_rate?: number | null
           billing_type?: string | null
           created_at?: string | null
           dispatch_id?: string | null
@@ -112,7 +112,7 @@ export type Database = {
           amount_paid?: number | null
           bank_utr?: string | null
           bill_date?: string
-          bill_rate?: number
+          bill_rate?: number | null
           billing_type?: string | null
           created_at?: string | null
           dispatch_id?: string | null

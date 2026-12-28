@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { toRateOrNull } from './agreedRate'
+import { toInvoiceRateOrNull, toRateOrNull } from './agreedRate'
 
 /**
  * The agreed rate on the billing form. Only Admin sees and enters it; for everyone else the field is hidden and the
@@ -33,3 +33,17 @@ export const agreedRateToSend = (isAdmin: boolean, value: unknown): number | und
 
 /** Whether contract and grade defaults may fill the agreed rate. Never on an existing unrated bill: the Admin must enter it. */
 export const mayAutofillAgreedRate = (isAdmin: boolean, editingUnrated: boolean): boolean => isAdmin && !editingUnrated
+
+/** The invoice rate on the form. Like the agreed rate, an empty value gets past the schema and is checked at submit. */
+export const invoiceRateField = z.preprocess(
+  (v) => (v === '' || v == null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
+  z
+    .number({ error: 'Enter the invoice rate' })
+    .positive('Enter an invoice rate above 0')
+    .max(1000, 'Rate looks too high. Check it is per kg.')
+    .optional()
+) as unknown as z.ZodOptional<z.ZodNumber>
+
+/** `editingMissing`: an existing bill with no invoice rate may be saved with the field still blank. Any other bill needs one. */
+export const invoiceRateProblem = (value: unknown, editingMissing: boolean): string | null =>
+  toInvoiceRateOrNull(value) !== null || editingMissing ? null : 'Enter the invoice rate'

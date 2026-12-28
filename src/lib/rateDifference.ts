@@ -79,19 +79,22 @@ export function groupDealsByParty(rows: Deal[]): PartyDealGroup[] {
 
 export function summarizeDealsByItem(rows: Deal[]) {
   const map = new Map<string, {
-    itemName: string; hsnCode: string; totalDeals: number; totalQty: number; ratedQty: number
+    itemName: string; hsnCode: string; totalDeals: number; totalQty: number; ratedQty: number; invoicedQty: number
     sumBillAmount: number; sumSaudaAmount: number; totalDiffAmount: number; unratedCount: number
   }>()
   for (const r of rows) {
     const key = r.item_name || GRADE_FALLBACK
     let e = map.get(key)
     if (!e) {
-      e = { itemName: key, hsnCode: r.hsn_code || '7204', totalDeals: 0, totalQty: 0, ratedQty: 0, sumBillAmount: 0, sumSaudaAmount: 0, totalDiffAmount: 0, unratedCount: 0 }
+      e = { itemName: key, hsnCode: r.hsn_code || '7204', totalDeals: 0, totalQty: 0, ratedQty: 0, invoicedQty: 0, sumBillAmount: 0, sumSaudaAmount: 0, totalDiffAmount: 0, unratedCount: 0 }
       map.set(key, e)
     }
     e.totalDeals += 1
     e.totalQty += r.qty
-    e.sumBillAmount += r.qty * r.bill_rate
+    if (r.bill_rate !== null) {
+      e.sumBillAmount += r.qty * r.bill_rate
+      e.invoicedQty += r.qty
+    }
     if (r.sauda_rate === null || r.total_amount === null) {
       e.unratedCount += 1
       continue
@@ -103,7 +106,7 @@ export function summarizeDealsByItem(rows: Deal[]) {
   return Array.from(map.values())
     .map((e) => ({
       ...e,
-      avgBillRate: e.totalQty > 0 ? e.sumBillAmount / e.totalQty : 0,
+      avgBillRate: e.invoicedQty > 0 ? e.sumBillAmount / e.invoicedQty : null,
       weightedAvgSaudaRate: e.ratedQty > 0 ? e.sumSaudaAmount / e.ratedQty : null,
       weightedAvgDiff: e.ratedQty > 0 ? e.totalDiffAmount / (e.ratedQty * 1000) : null,
     }))
@@ -179,7 +182,7 @@ export function statementLines(group: Omit<PartyDealGroup, 'partyId'>, dateFrom:
   ]
   group.rows.forEach((r, idx) => {
     lines.push(`${idx + 1}. ${r.bill_date} | ${r.item_name}${r.lorry_no ? ` | Lorry: ${r.lorry_no}` : ''}`)
-    lines.push(`   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ₹${r.bill_rate} | Agreed: ${r.sauda_rate === null ? NOT_RATED : `₹${r.sauda_rate}`}`)
+    lines.push(`   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ${r.bill_rate === null ? '—' : `₹${r.bill_rate}`} | Agreed: ${r.sauda_rate === null ? NOT_RATED : `₹${r.sauda_rate}`}`)
     if (r.difference === null || r.total_amount === null || r.balance_amount === null) {
       lines.push(`   • Paid: ${inr(r.paid_amount)} [${r.payment_status.toUpperCase()}]`)
       return
@@ -208,7 +211,7 @@ export const dealExportRows = (rows: Deal[]) =>
     'HSN Code': r.hsn_code || '7204',
     'Lorry no.': r.lorry_no || '',
     'Quantity (MT)': r.qty.toFixed(3),
-    'Invoice rate (INR)': r.bill_rate,
+    'Invoice rate (INR)': r.bill_rate ?? '—',
     'Agreed rate (INR)': r.sauda_rate ?? NOT_RATED,
     'Difference (INR)': r.difference ?? NOT_RATED,
     'Total Amount (INR)': r.total_amount ?? NOT_RATED,

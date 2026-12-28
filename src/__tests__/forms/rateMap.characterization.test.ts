@@ -29,7 +29,7 @@ describe('RATE MAP: who sees each rate field on Inward add (from the real predic
     expect(who(canEditBilling)).toEqual(['admin', 'manager', 'accountant'])
     expect(QUICK).toContain("onChange('billRate'")
     expect(FLOW).toContain('bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit)')
-    expect(SERVICE).toMatch(/bill_rate: payload\.bill_rate != null/)
+    expect(SERVICE).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
     // Only admin, manager and operator can open the Inward add page at all.
     expect([...WEIGHT_ROLES].sort()).toEqual(['admin', 'manager', 'operator'])
   })

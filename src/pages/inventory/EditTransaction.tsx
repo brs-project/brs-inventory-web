@@ -30,7 +30,7 @@ export function EditTransaction() {
       vehicle_out_id: transaction.vehicles_out?.lorry_number || transaction.vehicle_out_id || '',
       outward_weight: transaction.outward_weight,
       remarks: transaction.remarks || '',
-      status: transaction.status === 'cancelled' ? 'completed' : transaction.status,
+      status: transaction.status === 'draft' ? 'draft' as const : 'completed' as const,   // cancelled never reaches the form
     }
   }, [transaction])
 
@@ -102,14 +102,20 @@ export function EditTransaction() {
         </div>
       </div>
 
-      {/* Form */}
-      <TransactionForm
-        key={transaction.id}
-        transactionId={transaction.id}
-        isEditing={true}
-        initialValues={initialValues}
-        onSuccess={handleSuccess}
-      />
+      {/* Form. Saving a cancelled entry would bring it, and its stock, back. */}
+      {transaction.status === 'cancelled' ? (
+        <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+          This entry is cancelled and cannot be edited. Add a new entry instead.
+        </p>
+      ) : (
+        <TransactionForm
+          key={transaction.id}
+          transactionId={transaction.id}
+          isEditing={true}
+          initialValues={initialValues}
+          onSuccess={handleSuccess}
+        />
+      )}
 
       {/* Audit Meta Footer */}
       <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2 select-none">

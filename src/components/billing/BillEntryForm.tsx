@@ -1,8 +1,8 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
-import { agreedRateField, agreedRateProblem, agreedRateToSend, mayAutofillAgreedRate } from '@lib/billFormRules'
-import { NOT_RATED, isUnrated, settleProblem, toRateOrNull } from '@lib/agreedRate'
+import { agreedRateField, agreedRateProblem, agreedRateToSend, invoiceRateField, invoiceRateProblem, mayAutofillAgreedRate } from '@lib/billFormRules'
+import { NOT_RATED, invoiceProblem, settleProblem, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -37,10 +37,7 @@ const billFormSchema = z.object({
     .number({ error: 'Enter the weight in MT' })
     .positive('Weight must be more than 0')
     .max(100, 'Weight cannot be more than 100 MT'),
-  bill_rate: z
-    .number({ error: 'Enter the invoice rate' })
-    .nonnegative('Rate cannot be negative')
-    .max(1000, 'Rate looks too high. Check it is per kg.'),
+  bill_rate: invoiceRateField,
   actual_rate: agreedRateField,
   payment_status: z.enum(['pending', 'paid', 'partial', 'na']),
   rtgs_reference: z.string().optional(),
@@ -83,7 +80,8 @@ export function BillEntryForm({
 }: BillEntryFormProps) {
   const formId = useId()
   /** An existing bill with no agreed rate. It opens blank and stays unrated unless a rate is typed in. */
-  const editingUnrated = isAdmin && !!initialData && isUnrated(initialData)
+  const editingUnrated = isAdmin && !!initialData && initialData.actual_rate === null
+  const editingNoInvoice = !!initialData && initialData.bill_rate === null
   const autofillAgreed = mayAutofillAgreedRate(isAdmin, editingUnrated)
   // Dynamically load party & quality options from live Supabase tables
   const [parties, setParties] = useState<
@@ -390,6 +388,13 @@ export function BillEntryForm({
       toast.error('Future dates are not allowed. Please select today or a past date.');
       return;
     }
+    const invoiceMsg =
+      invoiceRateProblem(data.bill_rate, editingNoInvoice) ??
+      invoiceProblem(toInvoiceRateOrNull(data.bill_rate), data.payment_status, initialData?.payment_status)
+    if (invoiceMsg) {
+      setError('bill_rate', { type: 'required', message: invoiceMsg })
+      return
+    }
     // Only Admin enters the agreed rate; for everyone else the field is hidden and optional.
     const rateMsg =
       agreedRateProblem(isAdmin, data.actual_rate, editingUnrated) ??
@@ -435,7 +440,7 @@ export function BillEntryForm({
         lorry_number: data.lorry_number.trim().toUpperCase(),
         lorry_no: data.lorry_number.trim().toUpperCase(),
         quantity_mt: data.quantity_mt,
-        bill_rate: data.bill_rate,
+        bill_rate: toInvoiceRateOrNull(data.bill_rate),
         // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
         actual_rate: agreedRateToSend(isAdmin, data.actual_rate),
         payment_status: data.payment_status,
@@ -492,7 +497,7 @@ export function BillEntryForm({
             />
             <div>
               <label className={lab} htmlFor={`${formId}-billno`}>Bill no.</label>
-              <input id={`${formId}-billno`} type="text" placeholder="e.g. INV-2451" {...register('bill_number')} className={cn(inp(), 'font-id')} />
+              <input id={`${formId}-billno`} type="text" placeholder="e.g. INV-2451" {...register('bill_number')} readOnly={!!initialData} className={cn(inp(), 'font-id')} />
             </div>
           </div>
 
@@ -593,7 +598,9 @@ export function BillEntryForm({
                 aria-invalid={!!errors.bill_rate}
                 className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums')}
               />
-              <p className="mt-1 text-sm text-slate-600">Rate on the supplier's bill</p>
+              <p className="mt-1 text-sm text-slate-600">
+                {editingNoInvoice ? 'Not entered yet. Leave blank until you have the bill.' : "Rate on the supplier's bill"}
+              </p>
               {err(errors.bill_rate?.message)}
               {noContract && !errors.bill_rate && (
                 <p className="mt-1 text-xs text-slate-500">No rate contract found for this date.</p>

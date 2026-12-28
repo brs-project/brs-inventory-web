@@ -109,7 +109,7 @@ export function PendingTable({
           comparison = a.quantity_mt - b.quantity_mt
           break
         case 'bill_rate':
-          comparison = a.bill_rate - b.bill_rate
+          comparison = (a.bill_rate ?? 0) - (b.bill_rate ?? 0)
           break
         case 'actual_rate':
           comparison = (a.actual_rate ?? -Infinity) === (b.actual_rate ?? -Infinity) ? 0 : (a.actual_rate ?? -Infinity) - (b.actual_rate ?? -Infinity)
@@ -409,7 +409,7 @@ export function PendingTable({
                     Spread (Bill → Actual)
                   </span>
                   <span className="font-mono text-[#4B5563] text-xs">
-                    {formatRate(entry.bill_rate)} → {entry.actual_rate === null ? NOT_RATED : formatRate(entry.actual_rate)}
+                    {entry.bill_rate === null ? '—' : formatRate(entry.bill_rate)} → {entry.actual_rate === null ? NOT_RATED : formatRate(entry.actual_rate)}
                   </span>
                 </div>
               </div>

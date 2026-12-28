@@ -15,7 +15,7 @@ import {
   type RateDifferenceDetailRow,
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
-import { NOT_RATED, SETTLE_NEEDS_RATE, excludedNote } from '@lib/agreedRate'
+import { NOT_RATED, SETTLE_NEEDS_INVOICE_RATE, SETTLE_NEEDS_RATE, excludedNote } from '@lib/agreedRate'
 import {
   buildPartyItemMatrix,
   compareDeals,
@@ -38,6 +38,9 @@ type ReportTab = 'party' | 'item' | 'matrix' | 'sheet'
 /** Rupees, or "Not rated" when there is no agreed rate behind the figure. */
 const rupees = (n: number | null, digits = 2) =>
   n === null ? NOT_RATED : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits })}`
+const invoiceRate = (n: number | null) => (n === null ? '—' : `₹${n.toFixed(2)}`)
+/** Why this load cannot be paid yet. */
+const whyNot = (row: RateDifferenceDetailRow) => (row.bill_rate === null ? SETTLE_NEEDS_INVOICE_RATE : SETTLE_NEEDS_RATE)
 const rate = (n: number | null) => (n === null ? NOT_RATED : `₹${n.toFixed(2)}`)
 
 export function RateDifferenceReport() {
@@ -172,11 +175,11 @@ export function RateDifferenceReport() {
   // Open Payment Modal
   const openPayModal = (item: RateDifferenceDetailRow) => {
     if (item.total_amount === null || item.balance_amount === null) {
-      toast.error(SETTLE_NEEDS_RATE)
+      toast.error(whyNot(item))
       return
     }
     setPaymentModalRow(item)
-    setPayAmount(item.balance_amount > 0 ? item.balance_amount : item.total_amount)
+    setPayAmount(Math.abs(item.balance_amount || item.total_amount))   // over-billed loads are negative; payments are not
     setPayMode('Bank Transfer / RTGS')
     setPayRef('')
   }
@@ -501,7 +504,7 @@ export function RateDifferenceReport() {
                                             {row.qty.toFixed(3)}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono text-slate-600">
-                                            ₹{row.bill_rate.toFixed(2)}
+                                            {invoiceRate(row.bill_rate)}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
                                             {rate(row.sauda_rate)}
@@ -533,7 +536,7 @@ export function RateDifferenceReport() {
                                                 type="button"
                                                 onClick={() => openPayModal(row)}
                                                 disabled={row.total_amount === null}
-                                                title={row.total_amount === null ? SETTLE_NEEDS_RATE : undefined}
+                                                title={row.total_amount === null ? whyNot(row) : undefined}
                                                 className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                                               >
                                                 Record payment
@@ -617,7 +620,7 @@ export function RateDifferenceReport() {
                           {item.totalQty.toFixed(3)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-slate-600">
-                          ₹{item.avgBillRate.toFixed(2)}
+                          {invoiceRate(item.avgBillRate)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
                           {rate(item.weightedAvgSaudaRate)}
@@ -879,7 +882,7 @@ export function RateDifferenceReport() {
                           {row.qty.toFixed(3)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-600">
-                          ₹{row.bill_rate.toFixed(2)}
+                          {invoiceRate(row.bill_rate)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-semibold text-slate-900">
                           {rate(row.sauda_rate)}
@@ -908,7 +911,7 @@ export function RateDifferenceReport() {
                               type="button"
                               onClick={() => openPayModal(row)}
                               disabled={row.total_amount === null}
-                              title={row.total_amount === null ? SETTLE_NEEDS_RATE : undefined}
+                              title={row.total_amount === null ? whyNot(row) : undefined}
                               className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Record payment

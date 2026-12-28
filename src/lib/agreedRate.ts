@@ -13,7 +13,16 @@ export function toRateOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** True only for an Admin session: for other roles the rate is hidden, not missing, and billing_type is never 'unrated'. */
+/** The invoice rate, or null when there is none. An invoice rate of 0 is never real: it is how a missing one used to be stored. */
+export function toInvoiceRateOrNull(value: unknown): number | null {
+  const n = toRateOrNull(value)
+  return n !== null && n > 0 ? n : null
+}
+
+/**
+ * True when the difference cannot be worked out because a rate is missing. Admin session only: for other roles the
+ * agreed rate is hidden, not missing, and billing_type is never 'unrated'.
+ */
 export const isUnrated = (bill: Pick<BillEntry, 'billing_type'>): boolean => bill.billing_type === 'unrated'
 
 /** What to pay (+) or recover (-), or null when there is no agreed rate to work it out from. */
@@ -25,8 +34,20 @@ export const excludedNote = (count: number): string => (count > 0 ? `${count} no
 
 export const SETTLE_NEEDS_RATE = 'Enter the agreed rate before marking this bill paid or part paid.'
 
+export const SETTLE_NEEDS_INVOICE_RATE = 'Enter the invoice rate before marking this bill paid or part paid.'
+
+/** Why this bill cannot be paid yet, or null when it can. Every role can see the invoice rate, so every role is told about it. */
+export const payBlock = (bill: Pick<BillEntry, 'billing_type' | 'bill_rate'>): string | null =>
+  toInvoiceRateOrNull(bill.bill_rate) === null ? SETTLE_NEEDS_INVOICE_RATE : isUnrated(bill) ? SETTLE_NEEDS_RATE : null
+
+const isPayment = (status?: string | null) => status === 'paid' || status === 'partial'
+
 /** Why this bill may not be saved with this payment status, or null when it may. Keeping a status it already has is fine. */
 export function settleProblem(rate: number | null, status?: string | null, savedStatus?: string | null): string | null {
-  if (rate !== null || (status !== 'paid' && status !== 'partial')) return null
-  return status === savedStatus ? null : SETTLE_NEEDS_RATE
+  return rate !== null || !isPayment(status) || status === savedStatus ? null : SETTLE_NEEDS_RATE
+}
+
+/** The same check for the invoice rate. */
+export function invoiceProblem(invoiceRate: number | null, status?: string | null, savedStatus?: string | null): string | null {
+  return invoiceRate !== null || !isPayment(status) || status === savedStatus ? null : SETTLE_NEEDS_INVOICE_RATE
 }
