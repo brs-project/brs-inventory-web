@@ -1,5 +1,7 @@
+import { databaseError } from '@lib/databaseError';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { toInvoiceRateOrNull } from '@lib/agreedRate';
+import { createBillFromTicket } from './billTicketService';
 import supabase from './supabaseClient';
 
 import type { InventoryTransaction, Party, Quality } from '../types';
@@ -74,8 +76,6 @@ export interface CreateInventoryTransactionInput {
   transactionType?: string;
   status?: string;
   remarks?: string;
-  saudaRatePerMt?: number | '';
-  saudaRate?: number | '';
   /** Inward bill details. Need the 20261211000000_inward_bill_fields migration. */
   bill_type?: 'NC' | 'C';
   bill_to?: 'Ship to' | 'Godown';
@@ -330,40 +330,14 @@ export async function createInventoryTransaction(
     }
   }
 
-  // Auto-sync inward entry into public.bill_settlements for commercial under-billing
+  // The database makes the bill from the saved entry and links the two. If that fails the entry is safe, and Billing
+  // lists it as an entry without a bill.
   let billRowFailed = false;
-  if (transaction_type === 'INWARD') {
+  if (transaction_type === 'INWARD' && status === 'Completed') {
     try {
-      const saudaKgRate = payload.saudaRatePerMt
-        ? Number(payload.saudaRatePerMt) / 1000
-        : payload.saudaRate
-        ? Number(payload.saudaRate)
-        : 0;
-
-      // The database works out quantity_kg, rate_diff, rtgs_amount and billing_type itself from the
-      // weight and the two rates; sending any of them is rejected.
-      const { error: billErr } = await supabase.from('bill_settlements').insert({
-        bill_date: transaction_date,
-        party_id,
-        quality_grade_id,
-        lorry_no: lorry_number,
-        quantity_mt: weight_mt,
-        // Agreed rate: only when one was entered (Admin). Every other role sends no actual_rate at all.
-        ...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {}),
-        // Empty when there is none, never 0. Only the billing tier sends one (the database enforces it for operators).
-        bill_rate: toInvoiceRateOrNull(payload.bill_rate),
-        payment_status: 'pending',
-        notes: invoice_no ? `Inward Slip: ${invoice_no}` : null,
-      });
-      if (billErr) {
-        // The weighment itself is saved; the bill row can be added later from Billing.
-        console.warn('[inventoryService] Bill row not created for this inward entry:', billErr.message);
-        billRowFailed = true;
-      } else {
-        console.log('[inventoryService] Successfully auto-synced inward consignment to bill_settlements.');
-      }
-    } catch (syncErr) {
-      console.warn('[inventoryService] Notice: auto-sync to bill_settlements warning:', syncErr);
+      await createBillFromTicket((data as { id: string }).id, toInvoiceRateOrNull(payload.bill_rate));
+    } catch (billErr) {
+      console.warn('[inventoryService] Bill not created for this inward entry:', billErr);
       billRowFailed = true;
     }
   }
@@ -477,7 +451,7 @@ export async function updateInventoryTransaction(
 
   if (error) {
     console.error('Error updating inventory transaction:', error);
-    throw error;
+    throw databaseError(error);
   }
 
   return mapRowToTransaction(data as unknown as InventoryTransactionRow);
@@ -488,6 +462,6 @@ export async function deleteInventoryTransaction(id: string): Promise<void> {
   const { error } = await supabase.from('inventory_transactions').delete().eq('id', id);
   if (error) {
     console.error('Error deleting inventory transaction:', error);
-    throw error;
+    throw databaseError(error);
   }
 }

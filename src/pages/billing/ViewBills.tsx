@@ -6,6 +6,7 @@ import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
 import { BillFilters } from '@components/billing/BillFilters'
+import { UnbilledTickets } from '@components/billing/UnbilledTickets'
 import { BillTable } from '@components/billing/BillTable'
 import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
 import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
@@ -25,6 +26,7 @@ export function ViewBills() {
     markAsPaid,
     isLoading,
     entries,
+    refetch,
   } = useBill()
 
   const [filters, setFilters] = useState<BillFiltersType>({})
@@ -133,6 +135,8 @@ export function ViewBills() {
           </div>
         }
       />
+
+      <UnbilledTickets canCreate={canEditBilling(user?.role)} onCreated={() => { toast.success('Bill created.'); void refetch() }} />
 
       <BillFilters filters={filters} onFiltersChange={setFilters} />
 

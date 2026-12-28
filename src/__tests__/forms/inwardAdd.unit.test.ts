@@ -9,7 +9,7 @@ import { createElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor } from '@testing-library/react'
-import { fixtures, resetStub, writesTo } from '../../test/supabaseStub'
+import { fixtures, resetStub, rpcCalls, writesTo } from '../../test/supabaseStub'
 import { renderApp, seedMasterData, type Role } from '../../test/harness'
 import { expectNoNetwork } from '../../test/net'
 import { fillInwardBase, saveInward } from '../../test/fill'
@@ -41,7 +41,8 @@ describe('Inward add: rate unit', () => {
     await fillInwardBase(user, container)
     await user.type(screen.getByLabelText('Bill rate (₹/MT)'), '44000') // invoice 44,000 per MT
     await saveInward(user)
-    await waitFor(() => expect(writesTo('bill_settlements', 'insert')).toHaveLength(1))
-    expect(writesTo('bill_settlements', 'insert')[0].payload).toMatchObject({ bill_rate: 44, quantity_mt: 4 })
+    await waitFor(() => expect(rpcCalls.filter((c) => c.name === 'create_bill_from_ticket')).toHaveLength(1))
+    expect(rpcCalls.find((c) => c.name === 'create_bill_from_ticket')?.args).toMatchObject({ p_bill_rate: 44 })
+    expect(writesTo('inventory_transactions', 'insert')[0].payload).toMatchObject({ weight_mt: 4 })
   })
 })

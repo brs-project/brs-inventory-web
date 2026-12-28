@@ -486,30 +486,12 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     expect(quickForm).toContain('{showBillRate && (')
   })
 
-  it('without a bill rate the bill row has an empty bill_rate, and the service sends no admin-only field of its own', () => {
-    expect(service).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
-    const insert = service.slice(service.indexOf("from('bill_settlements').insert({"), service.indexOf("from('bill_settlements').insert({") + 600)
-    for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(insert).not.toContain(k)
-  })
-
-  it('a bill row from an Inward save has no actual_rate key at all, for any role; a missing bill_rate is empty', () => {
-    const start = service.indexOf("from('bill_settlements').insert({")
-    const insert = service.slice(start, start + 900)
-    // actual_rate is only ever added by the spread that needs a positive agreed rate (Admin only).
-    expect(insert).toContain('...(saudaKgRate > 0 ? { actual_rate: saudaKgRate } : {})')
-    expect(insert).not.toMatch(/^\s*actual_rate\s*:/m)
-    expect(insert).not.toContain('actual_rate: 0')
-    expect(insert).toContain('bill_rate: toInvoiceRateOrNull(payload.bill_rate)')
-    // Inward add sends no agreed rate for any role, so the spread adds nothing.
-    expect(workflow).not.toContain('saudaRate')
-    // Mirror of the service rule: no rate, or a rate of 0, leaves actual_rate out.
-    const rowKeys = (sauda: number | '') => {
-      const kg = sauda ? Number(sauda) / 1000 : 0
-      return Object.keys({ bill_rate: 0, ...(kg > 0 ? { actual_rate: kg } : {}) })
-    }
-    expect(rowKeys('')).toEqual(['bill_rate'])
-    expect(rowKeys(0)).toEqual(['bill_rate'])
-    expect(rowKeys(42500)).toEqual(['bill_rate', 'actual_rate'])
+  it('an Inward save sends only the entry and the bill rate; the database makes the bill', () => {
+    expect(service).toContain('createBillFromTicket((data as { id: string }).id, toInvoiceRateOrNull(payload.bill_rate))')
+    expect(service).not.toContain("from('bill_settlements')")
+    const call = src('services/billTicketService.ts')
+    expect(call).toContain("rpc('create_bill_from_ticket', { p_inward_id: ticketId, p_bill_rate: billRate })")
+    for (const text of [service, call]) for (const k of ['actual_rate', 'rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(text).not.toContain(k)
   })
 
   it('a failed bill row is shown to the user, not only logged', () => {
