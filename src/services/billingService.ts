@@ -2,6 +2,7 @@ import supabase from './supabaseClient';
 import { useAuthStore } from '../store/authStore';
 import { SETTLE_NEEDS_RATE, settleProblem, toRateOrNull } from '../lib/agreedRate';
 import type { BillEntry, Party } from '../types';
+import { BillSavedError } from '../lib/billSavedError';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -454,10 +455,17 @@ export async function createBillSettlement(formData: CreateBillSettlementInput):
     resultData = data;
   }
 
-  if (!admin && payment_status === 'paid' && resultData?.id) {
-    return settleBillPayment(resultData.id, bank_utr || '');
+  // The bill exists from here on. A failure below must say so: a plain error reads as "not saved" and invites a duplicate.
+  const settling = !admin && payment_status === 'paid';
+  try {
+    return settling ? await settleBillPayment(resultData.id, bank_utr || '') : await fetchBillRow(resultData.id, admin);
+  } catch (err: unknown) {
+    // Read it (again) for its real status: settling may have worked even though its reply was lost.
+    const saved = await fetchBillRow(resultData.id, admin).catch(() => null);
+    if (saved && (!settling || saved.payment_status === 'paid')) return saved;
+    const reason = (err as { message?: string } | null)?.message || 'The connection failed.';
+    throw new BillSavedError(resultData.id, saved?.payment_status ?? null, reason);
   }
-  return fetchBillRow(resultData.id, admin);
 }
 
 /** Update bill settlement */
