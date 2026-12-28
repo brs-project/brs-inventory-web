@@ -11,9 +11,9 @@ import { canSeeMoney } from '@lib/permissions'
 import { BILL_ROW_FAILED_MESSAGE, canEnterBillRate, inwardBillRatePayload } from '@lib/billRate'
 import { toast } from 'sonner'
 import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUtils'
-import { usePartyRateLookup, useRateUnit } from '../../../hooks/usePartyRates'
+import { useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
-import { computeAutofillPatch } from '@lib/partyAutofill'
+import { computeAutofillPatch, lastTransporterByLorry, plateKey } from '@lib/partyAutofill'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -22,13 +22,12 @@ import type {
   SavedWeighbridgeRecord,
 } from './types'
 
-/** Starting values of the fields a party's last entry may pre-fill. */
+/** Starting values of the fields a party's last entry may pre-fill. The transporter has its own rule below. */
 const AUTOFILL_DEFAULTS: Partial<InwardFormData> = {
   qualityGradeId: '',
   billType: INITIAL_BILL_TYPE,
   billTo: 'Godown',
   targetYardLot: 'Main Yard',
-  transporterName: '',
 }
 
 export function InwardWeighbridgeWorkflow() {
@@ -40,7 +39,7 @@ export function InwardWeighbridgeWorkflow() {
   /** Master Hub transporter id for the picked name; null for own lorry or unknown names. */
   const transporterIdForName = (name?: string) =>
     transporters.find((t) => t.name.toLowerCase() === (name || '').trim().toLowerCase())?.id ?? null
-  const { transactions } = useInventory()
+  const { transactions, refetch: refetchTransactions } = useInventory()
 
   const todayIST = useMemo(() => getISTTodayDateString(), [])
 
@@ -133,10 +132,8 @@ export function InwardWeighbridgeWorkflow() {
     partyId: '',
     lorryNumber: '',
     transporterName: '',
-    supplierChallanNo: '',
     qualityGradeId: '',
     targetYardLot: 'Main Yard',
-    saudaRatePerMt: '',
     basicRatePerKg: '',
     billType: INITIAL_BILL_TYPE,
     billTo: 'Godown',
@@ -160,30 +157,9 @@ export function InwardWeighbridgeWorkflow() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [tareFilledFromVisit, setTareFilledFromVisit] = useState(false)
 
-  const isAdmin = (user?.role || '').toLowerCase() === 'admin'
   const showBasicRate = canSeeMoney(user?.role)
-  const showAgreedRate = isAdmin
   const showBillRate = canEnterBillRate(user?.role)
-
-  // Contract rate for this firm on this date. Strictly Admin-only: never queried or auto-filled for non-Admin roles.
-  const { rate: contractRate, notFound: noContract } = usePartyRateLookup(
-    showAgreedRate ? formData.partyId || undefined : undefined,
-    formData.transactionDate,
-    formData.qualityGradeId || null
-  )
   const rateUnit = useRateUnit()
-  const autoRate = useRef<number | ''>('')
-  useEffect(() => {
-    if (!showAgreedRate) return
-    // The field holds ₹ per MT; the contract is in the unit set in Settings.
-    const perMt: number | '' = contractRate
-      ? Math.round(contractRate.actual_rate * (rateUnit === '₹/MT' ? 1 : 1000) * 100) / 100
-      : ''
-    setFormData((f) =>
-      f.saudaRatePerMt === '' || f.saudaRatePerMt === autoRate.current ? { ...f, saudaRatePerMt: perMt } : f
-    )
-    autoRate.current = perMt
-  }, [contractRate, rateUnit, showAgreedRate])
 
   // Calculations: Net = Gross - Tare - (Deduction kg / 1000), exact to 3 decimal places
   const grossNum =
@@ -222,7 +198,7 @@ export function InwardWeighbridgeWorkflow() {
     setFormData((prev) => ({ ...prev, [key]: value }))
   }
 
-  // Pre-fill grade, godown, bill type and transporter from this supplier's last entry.
+  // Pre-fill grade, godown and bill type from this supplier's last entry.
   const suggestion = usePartyAutofill('inward', formData.partyId || undefined)
   useEffect(() => {
     if (!suggestion) return
@@ -231,21 +207,19 @@ export function InwardWeighbridgeWorkflow() {
     if (suggestion.billType) mapped.billType = suggestion.billType
     if (suggestion.billTo) mapped.billTo = suggestion.billTo
     if (suggestion.targetYardLot) mapped.targetYardLot = suggestion.targetYardLot
-    const tName = suggestion.transporterId ? transporters.find((t) => t.id === suggestion.transporterId)?.name : undefined
-    if (tName) mapped.transporterName = tName
     setFormData((prev) => {
       const patch = computeAutofillPatch(prev, mapped, touchedRef.current, autoRef.current, AUTOFILL_DEFAULTS)
       if (Object.keys(patch).length === 0) return prev
       autoRef.current = { ...autoRef.current, ...patch }
       return { ...prev, ...patch }
     })
-  }, [suggestion, transporters])
+  }, [suggestion])
 
-  // A lorry seen before brings back its usual tare and transporter, unless already filled in.
+  // A lorry seen before brings back its usual tare, unless already filled in.
   const matchedVehicle = useMemo(() => {
-    const clean = formData.lorryNumber.trim().toUpperCase().replace(/\s+/g, '')
+    const clean = plateKey(formData.lorryNumber)
     if (clean.length < 4) return null
-    return knownVehicles.find((v) => v.lorryNumber.trim().toUpperCase().replace(/\s+/g, '') === clean) || null
+    return knownVehicles.find((v) => plateKey(v.lorryNumber) === clean) || null
   }, [knownVehicles, formData.lorryNumber])
 
   const matchedLorry = matchedVehicle?.lorryNumber
@@ -259,14 +233,24 @@ export function InwardWeighbridgeWorkflow() {
         changed = true
         setTareFilledFromVisit(true)
       }
-      if (matchedVehicle.transporterName && !prev.transporterName) {
-        next.transporterName = matchedVehicle.transporterName
-        changed = true
-      }
       return changed ? next : prev
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchedLorry])
+
+  // Transporter: the lorry's last one, then the one on its Master Hub record, then the supplier's last one.
+  // It follows the lorry and supplier until the user picks or clears it; after that it is left alone.
+  const lorryHistory = useMemo(() => lastTransporterByLorry(transactions), [transactions])
+  const transporterNameOf = (id?: string) => (id ? transporters.find((t) => t.id === id)?.name : undefined)
+  const autoTransporter =
+    transporterNameOf(lorryHistory.get(plateKey(formData.lorryNumber))) ||
+    matchedVehicle?.transporterName ||
+    transporterNameOf(suggestion?.transporterId) ||
+    ''
+  useEffect(() => {
+    if (touchedRef.current.has('transporterName')) return
+    setFormData((prev) => (prev.transporterName === autoTransporter ? prev : { ...prev, transporterName: autoTransporter }))
+  }, [autoTransporter])
 
   const nextSlipAfter = (slip: string) => {
     const m = slip.match(/^(.*-)(\d+)$/)
@@ -299,8 +283,6 @@ export function InwardWeighbridgeWorkflow() {
         weight_mt: netWeightMt,
         transaction_type: 'INWARD',
         status: 'Completed',
-        // Agreed rate is strictly Admin-only: never sent from non-Admin sessions.
-        saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : '',
         bill_type: formData.billType ?? undefined, // not set stays NULL: never guessed
         bill_to: formData.billTo,
         // Bill rate (per kg) is billing-tier only: null for every other role, so nothing is sent.
@@ -360,7 +342,6 @@ export function InwardWeighbridgeWorkflow() {
         shipToAddress: formData.billTo === 'Ship to' ? formData.shipToAddress.trim() || undefined : undefined,
         lorryNumber: formData.lorryNumber.trim().toUpperCase(),
         transporterName: formData.transporterName || undefined,
-        supplierChallanNo: formData.supplierChallanNo || undefined,
         grossWeightMt: grossNum,
         tareWeightMt: tareNum,
         deductionMt,
@@ -372,6 +353,7 @@ export function InwardWeighbridgeWorkflow() {
 
       // Ready for the next truck straight away
       invalidateAutofill()
+      void refetchTransactions() // so this trip counts as the lorry's last one
       resetAutofillState()
       setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
       setTareFilledFromVisit(false)
@@ -429,10 +411,8 @@ export function InwardWeighbridgeWorkflow() {
           onChange={updateField}
           netWeightMt={netWeightMt}
           showRate={showBasicRate}
-          showAgreedRate={showAgreedRate}
           showBillRate={showBillRate}
           rateUnit={rateUnit}
-          rateHint={showAgreedRate && noContract ? 'No rate contract found for this date. Enter the rate by hand.' : undefined}
           isSubmitting={isSubmitting}
           submitError={submitError}
           tareFilledFromVisit={tareFilledFromVisit}

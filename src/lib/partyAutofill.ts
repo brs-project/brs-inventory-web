@@ -87,3 +87,29 @@ export function computeAutofillPatch<T extends object>(
   }
   return patch
 }
+
+/** A lorry number as it is compared: capitals, no spaces. */
+export const plateKey = (plate: string | null | undefined): string => (plate || '').toUpperCase().replace(/\s+/g, '')
+
+export interface LorryTrip {
+  lorry_number?: string
+  /** Set only on outward trips. */
+  vehicle_out_id?: string
+  transporter_id?: string | null
+  transaction_date: string
+  created_at: string
+  status: string
+}
+
+/** Each lorry's last transporter id, by plateKey: from its latest completed inward trip that names one. */
+export function lastTransporterByLorry(trips: readonly LorryTrip[]): Map<string, string> {
+  const latest = new Map<string, LorryTrip>()
+  const when = (t: LorryTrip) => `${t.transaction_date}|${t.created_at}`
+  for (const t of trips) {
+    const plate = plateKey(t.lorry_number)
+    if (!plate || !t.transporter_id || t.vehicle_out_id || t.status !== 'completed') continue
+    const seen = latest.get(plate)
+    if (!seen || when(t) > when(seen)) latest.set(plate, t)
+  }
+  return new Map([...latest].map(([plate, t]) => [plate, t.transporter_id as string]))
+}

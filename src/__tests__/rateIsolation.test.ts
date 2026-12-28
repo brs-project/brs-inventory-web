@@ -475,12 +475,9 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     for (const k of adminOnlyKeys) expect(quickForm).not.toContain(k)
   })
 
-  it('the Inward save flow names no admin-only field except the Admin-gated contract lookup', () => {
+  it('the Inward save flow names no admin-only field and never looks up a contract rate', () => {
     for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(workflow).not.toContain(k)
-    // actual_rate appears only as the contract result, read behind the Admin gate.
-    expect(workflow.match(/actual_rate/g)).toHaveLength(1)
-    expect(workflow).toContain('showAgreedRate ? formData.partyId')
-    expect(workflow).not.toMatch(/actual_rate\s*:/)
+    expect(workflow).not.toMatch(/actual_rate|sauda|usePartyRateLookup/i)
   })
 
   it('the Bill rate field is gated on the billing permission and sent through the role-checked helper', () => {
@@ -495,7 +492,7 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     for (const k of ['rate_diff', 'rtgs_amount', 'contract_id', 'rate_source']) expect(insert).not.toContain(k)
   })
 
-  it('a bill row from a non-Admin Inward save has no actual_rate key at all; bill_rate stays 0 (NOT NULL)', () => {
+  it('a bill row from an Inward save has no actual_rate key at all, for any role; bill_rate stays 0 (NOT NULL)', () => {
     const start = service.indexOf("from('bill_settlements').insert({")
     const insert = service.slice(start, start + 900)
     // actual_rate is only ever added by the spread that needs a positive agreed rate (Admin only).
@@ -503,8 +500,8 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
     expect(insert).not.toMatch(/^\s*actual_rate\s*:/m)
     expect(insert).not.toContain('actual_rate: 0')
     expect(insert).toContain('payload.bill_rate >= 0 ? payload.bill_rate : 0')
-    // The workflow gives non-Admin sessions an empty agreed rate, so the spread adds nothing.
-    expect(workflow).toContain("saudaRatePerMt: showAgreedRate ? formData.saudaRatePerMt : ''")
+    // Inward add sends no agreed rate for any role, so the spread adds nothing.
+    expect(workflow).not.toContain('saudaRate')
     // Mirror of the service rule: no rate, or a rate of 0, leaves actual_rate out.
     const rowKeys = (sauda: number | '') => {
       const kg = sauda ? Number(sauda) / 1000 : 0

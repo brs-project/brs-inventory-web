@@ -47,15 +47,13 @@ describe('Bill to', () => {
 })
 
 describe('labels are real labels', () => {
-  it('Transporter and Challan No. stay two fields, each with its own label tied to its control', () => {
+  it('Transporter has its own label tied to its control, and there is no Challan No. field', () => {
     expect(TRANSPORTER_LABEL).toBe('Transporter')
     expect(CHALLAN_LABEL).toBe('Challan No.')
     expect(form).toContain('htmlFor="inward-transporter"')
     expect(form).toContain('id="inward-transporter"')
-    expect(form).toContain('htmlFor="inward-challan-no"')
-    expect(form).toContain('id="inward-challan-no"')
     expect(form).toContain("onChange('transporterName'")
-    expect(form).toContain("onChange('supplierChallanNo'")
+    expect(form).not.toMatch(/challan/i)
   })
   it('the two radio groups are named with aria-labelledby, not an unconnected label', () => {
     expect(form).toContain('labelId="inward-bill-type-label"')

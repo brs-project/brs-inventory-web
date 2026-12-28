@@ -9,6 +9,8 @@ export interface FormSectionProps {
   badgeColor?: string
   children: React.ReactNode
   className?: string
+  /** 'card' is a box of its own (Inward edit). 'plain' is a ruled heading, for a form that already sits in one card. */
+  variant?: 'card' | 'plain'
 }
 
 export function FormSection({
@@ -19,7 +21,20 @@ export function FormSection({
   badgeColor = 'bg-blue-50 text-blue-600 border border-blue-200/60',
   children,
   className,
+  variant = 'card',
 }: FormSectionProps) {
+  if (variant === 'plain') {
+    return (
+      <section className={cn('space-y-4', className)}>
+        <div className="border-b border-slate-100 pb-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+        </div>
+        {children}
+      </section>
+    )
+  }
+
   return (
     <div
       className={cn(

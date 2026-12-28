@@ -13,5 +13,7 @@ export default defineConfig({
       '@hooks': fileURLToPath(new URL('./src/hooks', import.meta.url)),
     },
   },
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  // Default stays node. DOM tests opt in per file with `// @vitest-environment jsdom`.
+  // The setup file blocks and records every network call in every test file.
+  test: { include: ['src/**/*.test.ts'], environment: 'node', setupFiles: ['./src/test/setup.ts'] },
 })

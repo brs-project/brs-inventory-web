@@ -81,7 +81,6 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
     { label: 'Supplier', value: record.partyName },
     { label: 'Grade', value: record.qualityName },
     { label: 'Transporter', value: record.transporterName || 'Own vehicle' },
-    { label: 'Challan no.', value: record.supplierChallanNo, mono: true },
     { label: 'Type of bill', value: billTypeText(record.billType) },
     record.billTo === 'Ship to'
       ? { label: 'Ship to', value: record.shipToAddress || 'Ship to' }

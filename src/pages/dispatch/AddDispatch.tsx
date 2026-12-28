@@ -2,11 +2,14 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
+import { FormSection } from '@components/inventory/transaction-form/FormSection'
 import { SlipSheet } from '@components/print/SlipSheet'
+import { Field } from '@components/ui/Field'
 import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { availableMt, overDispatchMessage } from '@lib/dispatchGuard'
+import { FIELD_LABELS } from '@lib/fieldLabels'
 
 interface FormDataState {
   dispatchDate: string
@@ -33,55 +36,6 @@ const emptyForm = (): FormDataState => ({
 
 const inputCls =
   'h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
-
-function Field({
-  label,
-  htmlFor,
-  labelRight,
-  error,
-  help,
-  children,
-}: {
-  label: string
-  /** id of the control this label belongs to */
-  htmlFor?: string
-  labelRight?: React.ReactNode
-  error?: string
-  help?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-800">{label}</label>
-        {labelRight}
-      </div>
-      {children}
-      {error ? (
-        <p className="text-xs text-red-600">{error}</p>
-      ) : help ? (
-        <p className="text-xs text-slate-500">{help}</p>
-      ) : null}
-    </div>
-  )
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
-  return (
-    <section className="space-y-2.5">
-      <div className="border-b border-slate-100 pb-1.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">{title}</h2>
-      </div>
-      {children}
-    </section>
-  )
-}
 
 export function AddDispatch() {
   const [parties, setParties] = useState<any[]>([])
@@ -193,7 +147,7 @@ export function AddDispatch() {
     e.preventDefault()
     setTouched({ lorryNo: true, partyId: true, qualityGradeId: true, billWtMt: true, dispatchDate: true })
     if (Object.keys(errors).length > 0) {
-      const first = (['lorryNo', 'partyId', 'qualityGradeId', 'billWtMt', 'dispatchDate'] as const).find((k) => errors[k])
+      const first = (['dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt'] as const).find((k) => errors[k])
       formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
       return
     }
@@ -291,12 +245,54 @@ export function AddDispatch() {
           onKeyDown={handleKeyDown}
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
         >
-          {/* Group 1: Vehicle & Customer */}
-          <Section title="Vehicle & Customer">
+          {/* 1. Consignment */}
+          <FormSection variant="plain" className="space-y-2.5" title="Consignment">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label="Lorry no." error={err('lorryNo')}>
+              <Field
+                label={FIELD_LABELS.date}
+                labelRight={
+                  formattedDate ? (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
+                      {formattedDate}
+                    </span>
+                  ) : null
+                }
+                error={err('dispatchDate')}
+              >
                 <input
                   data-seq="1"
+                  name="dispatchDate"
+                  type="date"
+                  max={todayIST()}
+                  value={form.dispatchDate}
+                  onChange={(e) => set('dispatchDate', e.target.value)}
+                  onBlur={() => touch('dispatchDate')}
+                  className={`${inputCls} font-mono tabular-nums`}
+                />
+              </Field>
+
+              <Field label={FIELD_LABELS.buyer} error={err('partyId')}>
+                <select
+                  data-seq="2"
+                  name="partyId"
+                  value={form.partyId}
+                  onChange={(e) => set('partyId', e.target.value)}
+                  onBlur={() => touch('partyId')}
+                  className={inputCls}
+                >
+                  <option value="">Pick a buyer</option>
+                  {buyers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.city ? `, ${p.city}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label={FIELD_LABELS.lorryNo} error={err('lorryNo')}>
+                <input
+                  data-seq="3"
                   name="lorryNo"
                   value={form.lorryNo}
                   onPointerDown={() => {
@@ -315,33 +311,9 @@ export function AddDispatch() {
                 />
               </Field>
 
-              <Field label="Buyer" error={err('partyId')}>
+              <Field label={FIELD_LABELS.grade} error={err('qualityGradeId')}>
                 <select
-                  data-seq="2"
-                  name="partyId"
-                  value={form.partyId}
-                  onChange={(e) => set('partyId', e.target.value)}
-                  onBlur={() => touch('partyId')}
-                  className={inputCls}
-                >
-                  <option value="">Pick a buyer</option>
-                  {buyers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.city ? `, ${p.city}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          </Section>
-
-          {/* Group 2: Grade & Weight */}
-          <Section title="Grade & Weight">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label="Grade" error={err('qualityGradeId')}>
-                <select
-                  data-seq="3"
+                  data-seq="4"
                   name="qualityGradeId"
                   value={form.qualityGradeId}
                   onChange={(e) => set('qualityGradeId', e.target.value)}
@@ -356,10 +328,15 @@ export function AddDispatch() {
                   ))}
                 </select>
               </Field>
+            </div>
+          </FormSection>
 
+          {/* 2. Weights */}
+          <FormSection variant="plain" className="space-y-2.5" title="Weights">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
               <Field
                 help={availMt != null ? `In stock for this grade: ${availMt.toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT` : undefined}
-                label="Weight on bill (MT)"
+                label={FIELD_LABELS.weightOnBill}
                 labelRight={
                   weightKg > 0 ? (
                     <span className="font-mono text-xs text-slate-600 tabular-nums">
@@ -370,7 +347,7 @@ export function AddDispatch() {
                 error={err('billWtMt')}
               >
                 <input
-                  data-seq="4"
+                  data-seq="5"
                   name="billWtMt"
                   type="number"
                   inputMode="decimal"
@@ -384,15 +361,15 @@ export function AddDispatch() {
                 />
               </Field>
             </div>
-          </Section>
+          </FormSection>
 
-          {/* Group 3 & 4: Transporter, Bill Reference & Date */}
-          <Section title="Transporter, Bill Reference & Date">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-3">
-              <Field label="Transporter" htmlFor="dispatch-transporter">
+          {/* 3. Bill and delivery */}
+          <FormSection variant="plain" className="space-y-2.5" title="Bill and delivery">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+              <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter">
                 <select
                   id="dispatch-transporter"
-                  data-seq="5"
+                  data-seq="6"
                   name="transporterId"
                   value={form.transporterId}
                   onChange={(e) => set('transporterId', e.target.value)}
@@ -408,40 +385,17 @@ export function AddDispatch() {
                 </select>
               </Field>
 
-              <Field label="Bill no.">
+              <Field label={FIELD_LABELS.dispatchBillNo}>
                 <input
-                  data-seq="6"
+                  data-seq="7"
                   name="outwardBillNo"
                   value={form.outwardBillNo}
                   onChange={(e) => set('outwardBillNo', e.target.value)}
                   className={`${inputCls} font-mono tabular-nums`}
                 />
               </Field>
-
-              <Field
-                label="Date"
-                labelRight={
-                  formattedDate ? (
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
-                      {formattedDate}
-                    </span>
-                  ) : null
-                }
-                error={err('dispatchDate')}
-              >
-                <input
-                  data-seq="7"
-                  name="dispatchDate"
-                  type="date"
-                  max={todayIST()}
-                  value={form.dispatchDate}
-                  onChange={(e) => set('dispatchDate', e.target.value)}
-                  onBlur={() => touch('dispatchDate')}
-                  className={`${inputCls} font-mono tabular-nums`}
-                />
-              </Field>
             </div>
-          </Section>
+          </FormSection>
 
           <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
             <button
@@ -453,7 +407,7 @@ export function AddDispatch() {
                 setServerError(null)
                 focusSeq(1)
               }}
-              className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="mr-auto h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Clear
             </button>
