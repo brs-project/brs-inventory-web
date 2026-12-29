@@ -1129,6 +1129,10 @@ export type Database = {
       }
     }
     Functions: {
+      get_stock_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: { grade_id: string; grade_name: string; closing_mt: number; avg_cost: number | null; stock_value: number | null }[]
+      }
       get_rate_variance_report: {
         Args: { p_filters: Json; p_page: number; p_page_size: number; p_sort: string; p_dir: string }
         Returns: Database['public']['Views']['v_rate_variance_rows']['Row'][]

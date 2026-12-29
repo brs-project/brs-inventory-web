@@ -8,6 +8,7 @@ import { useDashboard } from '@hooks/useDashboard'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
+import { formatStockMt } from '@lib/stockSummary'
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
@@ -209,19 +210,22 @@ function Kpi({
 }
 
 export function Dashboard() {
-  const { data, isLoading } = useDashboard()
+  const { data, stock, isLoading } = useDashboard()
   const { user } = useAuth()
   const showMoney = canSeeMoney(user?.role)
   const k = data.kpis
   const mt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
+  const withStock = stock.grades.filter((g) => g.closingMt !== 0)
+  const belowZero = stock.grades.filter((g) => g.closingMt < 0)
+
   const handleExport = () => {
     const rows = [
       { metric: 'Inward today', value: k.totalInwardToday.toFixed(3), unit: 'MT' },
       { metric: 'Dispatch today', value: k.totalOutwardToday.toFixed(3), unit: 'MT' },
-      { metric: 'Yard stock', value: k.currentStock.toFixed(3), unit: 'MT' },
+      { metric: 'Yard stock', value: stock.totalMt === null ? 'Not available' : stock.totalMt.toFixed(3), unit: 'MT' },
       { metric: 'Pending bills', value: String(k.pendingBills), unit: 'bills' },
-      ...data.qualityStock.map((g) => ({ metric: `Stock: ${g.name}`, value: g.value.toFixed(3), unit: 'MT' })),
+      ...withStock.map((g) => ({ metric: `Stock: ${g.gradeName}`, value: g.closingMt.toFixed(3), unit: 'MT' })),
     ]
     exportToCSV(rows, `dashboard-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}`, [
       { key: 'metric', label: 'Metric' },
@@ -229,8 +233,6 @@ export function Dashboard() {
       { key: 'unit', label: 'Unit' },
     ])
   }
-
-  const reconciled = !isLoading && data.overDispatched.length === 0
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -276,13 +278,13 @@ export function Dashboard() {
         />
         <Kpi
           label="Yard Stock"
-          value={mt(k.currentStock)}
-          unit="MT"
+          value={stock.totalMt === null ? 'Not available' : formatStockMt(stock.totalMt)}
+          unit={stock.totalMt === null ? undefined : 'MT'}
           icon={<Warehouse className="h-4 w-4" />}
           tone="yard"
           scene="yard"
-          note="Calculated net inventory"
-          loading={isLoading}
+          note={stock.totalMt === null ? 'Stock could not be read' : 'Total of all grades'}
+          loading={stock.isLoading}
         />
         {showMoney ? (
           <Kpi
@@ -315,27 +317,27 @@ export function Dashboard() {
           <InwardOutwardChart data={data.dailyTrend} isLoading={isLoading} />
         </div>
         <div>
-          <QualityPieChart data={data.qualityStock} isLoading={isLoading} />
+          <QualityPieChart data={withStock} totalMt={stock.totalMt} isLoading={stock.isLoading} error={stock.error} onRetry={stock.retry} />
         </div>
       </div>
 
-      {!isLoading && data.overDispatched.length > 0 && (
+      {belowZero.length > 0 && (
         <div role="note" className="flex gap-3 rounded-xl border border-[#F3D9A4] bg-[#FEF7E6] px-4 py-3 text-[13px] text-[#7A4A0B]">
           <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-semibold">Stock does not add up for some grades</p>
+            <p className="font-semibold">Some grades are below zero</p>
             <p className="mt-0.5">
-              More was sent out than received for {data.overDispatched.map((g) => `${g.name} (${g.shortBy} MT)`).join(', ')}. Yard stock already subtracts this. Check the entries before relying on it.
+              More was sent out than the records show coming in: {belowZero.map((g) => `${g.gradeName} (${formatStockMt(g.closingMt)} MT)`).join(', ')}. Yard stock already subtracts this. Check the entries before relying on it.
             </p>
           </div>
         </div>
       )}
-      {reconciled && (
+      {stock.totalMt !== null && belowZero.length === 0 && (
         <div role="note" className="flex gap-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-[13px] text-[#065F46]">
           <CircleCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-semibold">Stock reconciles</p>
-            <p className="mt-0.5">Every grade has received at least as much as it has dispatched.</p>
+            <p className="font-semibold">No grade is below zero</p>
+            <p className="mt-0.5">Opening stock, inward entries and adjustments cover every dispatch.</p>
           </div>
         </div>
       )}

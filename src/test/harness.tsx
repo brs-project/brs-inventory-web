@@ -32,6 +32,7 @@ export function seedMasterData() {
   fixtures['quality_grades'] = [{ ...base, id: IDS.grade, name: 'ZZSEED-HMS1', hsn_code: '7204', inventory_stocks: [{ current_stock_kg: 50000, current_stock_mt: 50 }] }]
   fixtures['transporters'] = [{ id: IDS.transporter, name: 'ZZSEED Roadways', city: 'Pune' }]
   fixtures['view_transporters_with_trips'] = [{ ...base, id: IDS.transporter, name: 'ZZSEED Roadways', inward_trips: 0, dispatch_trips: 0 }]
+  fixtures['rpc:get_stock_summary'] = [{ grade_id: IDS.grade, grade_name: 'ZZSEED-HMS1', closing_mt: 50, avg_cost: null, stock_value: null }]
   fixtures['inventory_stocks'] = [{ quality_grade_id: IDS.grade, current_stock_kg: 50000, current_stock_mt: 50 }]
 }
 
