@@ -1,0 +1,28 @@
+# Local scratch Supabase only. It has its own folder so that it never runs ../../../supabase/migrations
+# and is never linked to a live project. See docs/scratch-testing.md.
+project_id = "brs-scratch"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+site_url = "http://127.0.0.1:5174"
+enable_signup = false
+
+# The app uses only the database, its API and sign-in.
+[realtime]
+enabled = false
+[studio]
+enabled = false
+[local_smtp]
+enabled = false
+[storage]
+enabled = false
+[edge_runtime]
+enabled = false
+[analytics]
+enabled = false
