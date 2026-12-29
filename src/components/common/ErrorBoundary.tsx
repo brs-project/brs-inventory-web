@@ -32,10 +32,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     window.location.reload()
   }
 
-  private handleGoHome = () => {
-    window.location.href = '/'
-  }
-
   public override render() {
     if (this.state.hasError) {
       if (this.props.fallback) {
@@ -52,9 +48,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <button type="button" onClick={this.handleReload} className={primaryBtn}>
                 Reload page
               </button>
-              <button type="button" onClick={this.handleGoHome} className={secondaryBtn}>
+              <a href={`${import.meta.env.BASE_URL}dashboard`} className={secondaryBtn}>
                 Go to dashboard
-              </button>
+              </a>
             </>
           }
         >

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AnimatePresence } from 'framer-motion'
@@ -8,6 +8,7 @@ import { AppLayout } from '@components/layout/AppLayout'
 import { PageSkeleton } from '@components/ui/Skeleton'
 import { ErrorBoundary } from '@components/common/ErrorBoundary'
 import { useAuthStore } from '@store/authStore'
+import { lazyPage } from '@lib/lazyPage'
 import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES } from '@lib/permissions'
 import { restoreSession } from '@/services/authService'
 import { supabase } from '@/services/supabaseClient'
@@ -16,29 +17,29 @@ import { TransitionOverlay } from '@components/transition/TransitionOverlay'
 import { PageTransition } from '@components/transition/PageTransition'
 
 // Lazy-loaded Page Components for Optimized Code-Splitting
-const Login = lazy(() => import('@pages/auth/Login').then((m) => ({ default: m.Login })))
-const ForgotPassword = lazy(() => import('@pages/auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword })))
-const Dashboard = lazy(() => import('@pages/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })))
-const MasterHub = lazy(() => import('@pages/master/MasterHub').then((m) => ({ default: m.MasterHub })))
-const PartyRates = lazy(() => import('@pages/master/PartyRates').then((m) => ({ default: m.PartyRates })))
-const Transports = lazy(() => import('@pages/master/Transports').then((m) => ({ default: m.Transports })))
-const InventoryHub = lazy(() => import('@pages/inventory/InventoryHub').then((m) => ({ default: m.InventoryHub })))
-const AddTransaction = lazy(() => import('@pages/inventory/AddTransaction').then((m) => ({ default: m.AddTransaction })))
-const ViewTransactions = lazy(() => import('@pages/inventory/ViewTransactions').then((m) => ({ default: m.ViewTransactions })))
-const EditTransaction = lazy(() => import('@pages/inventory/EditTransaction').then((m) => ({ default: m.EditTransaction })))
-const AddDispatch = lazy(() => import('@pages/dispatch/AddDispatch').then((m) => ({ default: m.AddDispatch })))
-const ViewDispatches = lazy(() => import('@pages/dispatch/ViewDispatches').then((m) => ({ default: m.ViewDispatches })))
-const EditDispatch = lazy(() => import('@pages/dispatch/EditDispatch').then((m) => ({ default: m.EditDispatch })))
-const AddBillEntry = lazy(() => import('@pages/billing/AddBillEntry').then((m) => ({ default: m.AddBillEntry })))
-const ViewBills = lazy(() => import('@pages/billing/ViewBills').then((m) => ({ default: m.ViewBills })))
-const EditBillEntry = lazy(() => import('@pages/billing/EditBillEntry').then((m) => ({ default: m.EditBillEntry })))
-const SaudaRateReport = lazy(() => import('@pages/reports/SaudaRateReport').then((m) => ({ default: m.SaudaRateReport })))
-const RateVarianceReport = lazy(() => import('@pages/reports/RateVarianceReport').then((m) => ({ default: m.RateVarianceReport })))
-const RateDifferenceReport = lazy(() => import('@pages/reports/RateDifferenceReport').then((m) => ({ default: m.RateDifferenceReport })))
-const MyProfile = lazy(() => import('@pages/profile/MyProfile').then((m) => ({ default: m.MyProfile })))
-const UserManagement = lazy(() => import('@pages/settings/UserManagement').then((m) => ({ default: m.UserManagement })))
-const AppSettings = lazy(() => import('@pages/settings/AppSettings').then((m) => ({ default: m.AppSettings })))
-const NotFound = lazy(() => import('@pages/NotFound').then((m) => ({ default: m.NotFound })))
+const Login = lazyPage(() => import('@pages/auth/Login').then((m) => ({ default: m.Login })))
+const ForgotPassword = lazyPage(() => import('@pages/auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword })))
+const Dashboard = lazyPage(() => import('@pages/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })))
+const MasterHub = lazyPage(() => import('@pages/master/MasterHub').then((m) => ({ default: m.MasterHub })))
+const PartyRates = lazyPage(() => import('@pages/master/PartyRates').then((m) => ({ default: m.PartyRates })))
+const Transports = lazyPage(() => import('@pages/master/Transports').then((m) => ({ default: m.Transports })))
+const InventoryHub = lazyPage(() => import('@pages/inventory/InventoryHub').then((m) => ({ default: m.InventoryHub })))
+const AddTransaction = lazyPage(() => import('@pages/inventory/AddTransaction').then((m) => ({ default: m.AddTransaction })))
+const ViewTransactions = lazyPage(() => import('@pages/inventory/ViewTransactions').then((m) => ({ default: m.ViewTransactions })))
+const EditTransaction = lazyPage(() => import('@pages/inventory/EditTransaction').then((m) => ({ default: m.EditTransaction })))
+const AddDispatch = lazyPage(() => import('@pages/dispatch/AddDispatch').then((m) => ({ default: m.AddDispatch })))
+const ViewDispatches = lazyPage(() => import('@pages/dispatch/ViewDispatches').then((m) => ({ default: m.ViewDispatches })))
+const EditDispatch = lazyPage(() => import('@pages/dispatch/EditDispatch').then((m) => ({ default: m.EditDispatch })))
+const AddBillEntry = lazyPage(() => import('@pages/billing/AddBillEntry').then((m) => ({ default: m.AddBillEntry })))
+const ViewBills = lazyPage(() => import('@pages/billing/ViewBills').then((m) => ({ default: m.ViewBills })))
+const EditBillEntry = lazyPage(() => import('@pages/billing/EditBillEntry').then((m) => ({ default: m.EditBillEntry })))
+const SaudaRateReport = lazyPage(() => import('@pages/reports/SaudaRateReport').then((m) => ({ default: m.SaudaRateReport })))
+const RateVarianceReport = lazyPage(() => import('@pages/reports/RateVarianceReport').then((m) => ({ default: m.RateVarianceReport })))
+const RateDifferenceReport = lazyPage(() => import('@pages/reports/RateDifferenceReport').then((m) => ({ default: m.RateDifferenceReport })))
+const MyProfile = lazyPage(() => import('@pages/profile/MyProfile').then((m) => ({ default: m.MyProfile })))
+const UserManagement = lazyPage(() => import('@pages/settings/UserManagement').then((m) => ({ default: m.UserManagement })))
+const AppSettings = lazyPage(() => import('@pages/settings/AppSettings').then((m) => ({ default: m.AppSettings })))
+const NotFound = lazyPage(() => import('@pages/NotFound').then((m) => ({ default: m.NotFound })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
