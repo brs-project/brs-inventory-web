@@ -1,6 +1,6 @@
 /**
  * Sidebar navigation: who sees what. BASELINE below is the table the sidebar had before the regrouping,
- * copied from the old Sidebar.tsx rules. The regrouped sidebar must show every role exactly the same items.
+ * copied from the old Sidebar.tsx rules, plus the items added since. The sidebar must show every role exactly these items.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -8,6 +8,7 @@ import {
   activeGroupId,
   defaultOpenGroups,
   displayName,
+  isNavItemActive,
   readOpenGroups,
   visibleNavGroups,
 } from '@lib/navConfig'
@@ -20,6 +21,7 @@ const BASELINE: Record<string, readonly string[]> = {
   Inward: ALL,
   Dispatch: ALL,
   Billing: ['admin', 'manager', 'accountant', 'auditor'],
+  'All bills': ['admin', 'manager', 'accountant', 'auditor'], // added 2026-12-29: the page had no link
   Parties: ALL,
   Transporters: ALL,
   'Quality Grades': ALL,
@@ -76,6 +78,19 @@ describe('sidebar: groups', () => {
     expect(activeGroupId(groups, '/reports/rate-diff-qty', '')).toBe('reports')
     expect(activeGroupId(groups, '/inventory', '?tab=bills')).toBe('operations')
     expect(activeGroupId(groups, '/nowhere', '')).toBeNull()
+  })
+})
+
+describe('sidebar: All bills', () => {
+  const operations = NAV_GROUPS.find((g) => g.id === 'operations')!.items
+  const active = (path: string, search = '') => operations.filter((i) => isNavItemActive(i, path, search)).map((i) => i.label)
+  it('opens the bills page and comes straight after Billing', () => {
+    expect(operations.map((i) => [i.label, i.to]).slice(-2)).toEqual([['Billing', '/inventory?tab=bills'], ['All bills', '/billing/list']])
+  })
+  it('is marked only on its own page', () => {
+    expect(active('/billing/list')).toEqual(['All bills'])
+    expect(active('/inventory', '?tab=bills')).toEqual(['Billing'])
+    expect(active('/billing/add')).toEqual([])
   })
 })
 

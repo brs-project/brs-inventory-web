@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Part payments: one record per payment, on every screen. The Supabase client is a recorder; nothing reaches a network. */
 import { createElement } from 'react'
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -499,6 +499,53 @@ describe('money to pay and money to receive are never netted', () => {
     expect(dialog.textContent).toContain('PAY-PART · Supplier A')
     await waitFor(() => expect(calls('get_bill_payments').map((c) => c.payload)).toContainEqual({ p_bill_id: 'PAY-PART' }))
     expect(document.getElementById('modal-bill-rate')).toBeNull()
+  })
+  const details = () => screen.findByRole('dialog', { name: /BILL-/ })
+  it('Billing tab, Admin: clicking a bill opens its details with the payments and Reverse, and a reversal reloads the list', async () => {
+    await openBilling('admin')
+    fireEvent.click(rowOf('PAY-PAID').querySelector('td')!)
+    const drawer = await details()
+    await waitFor(() => expect(drawer.textContent).toContain('UTR123'))
+    expect(drawer.textContent).toContain('Supplier B')
+    expect(drawer.textContent).toContain('Agreed rate')
+    expect(calls('get_bill_payments').map((c) => c.payload)).toEqual([{ p_bill_id: 'PAY-PAID' }])
+    const loadsBefore = calls('get_bill_settlements_admin').length
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Reverse/ }))
+    fireEvent.change(within(drawer).getByLabelText('Reason'), { target: { value: 'Wrong amount' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Confirm reversal' }))
+    await waitFor(() => expect(calls('reverse_bill_payment').map((c) => c.payload)).toEqual([{ p_payment_id: 'p1', p_reason: 'Wrong amount', p_request_id: expect.any(String) }]))
+    await waitFor(() => expect(calls('get_bill_settlements_admin').length).toBe(loadsBefore + 1))
+    expect(await details()).toBeTruthy() // stays open, so the reversal can be seen
+  })
+  it.each(['manager', 'accountant', 'auditor'])('Billing tab, %s: details show the payments, without Reverse or the agreed rate', async (role) => {
+    await openBilling(role)
+    fireEvent.click(rowOf('PAY-PART').querySelector('td')!)
+    const drawer = await details()
+    await waitFor(() => expect(drawer.textContent).toContain('UTR123'))
+    expect(within(drawer).queryByRole('button', { name: /Reverse/ })).toBeNull()
+    expect(drawer.textContent).not.toMatch(RATE)
+    for (const name of ['Record payment', 'Edit rates', 'Delete']) expect([name, within(drawer).queryByRole('button', { name }) !== null]).toEqual([name, role !== 'auditor'])
+  })
+  it('Billing tab: a bill opens with the Enter key, and its buttons do not open the details', async () => {
+    await openBilling('admin')
+    fireEvent.click([...rowOf('PAY-PART').querySelectorAll('button')].find((b) => b.textContent === 'Record payment')!)
+    expect(await screen.findByRole('dialog', { name: 'Record payment' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: /BILL-/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.keyDown(rowOf('PAY-PART'), { key: 'Enter' })
+    expect(rowOf('PAY-PART').tabIndex).toBe(0)
+    expect(await details()).toBeTruthy()
+  })
+  it('Billing tab: "Record payment" and "Delete" in the details work on that bill', async () => {
+    await openBilling('admin')
+    fireEvent.click(rowOf('REC-PART').querySelector('td')!)
+    fireEvent.click(within(await details()).getByRole('button', { name: 'Record payment' }))
+    expect((await screen.findByRole('dialog', { name: 'Record payment' })).textContent).toContain('REC-PART · Supplier A')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(rowOf('REC-NEW').querySelector('td')!)
+    fireEvent.click(within(await details()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(text()).toContain('This permanently deletes the bill for REC-NEW'))
+    expect(db.calls.filter((c) => c.op === 'delete' || /delete/.test(c.target))).toEqual([])
   })
   it.each(['admin', 'manager'])('Billing tab, %s: the foot shows To pay and To receive, using what is left, never netted', async (role) => {
     await openBilling(role)
