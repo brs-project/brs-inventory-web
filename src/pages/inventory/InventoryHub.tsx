@@ -488,10 +488,10 @@ export function InventoryHub() {
   const inwardCount = filteredInwards.length
   const dispatchCount = filteredDispatches.length
   const pendingBillCount = useMemo(() => {
-    return billSettlements.filter(
+    return filteredSettlements.filter(
       (s) => !s.bill_rate || s.bill_rate <= 0 || s.payment_status === 'pending'
     ).length
-  }, [billSettlements])
+  }, [filteredSettlements])
 
   // Export CSV Handler (respects active filters, active sort, and strict rate isolation)
   const handleExportActiveTab = () => {
