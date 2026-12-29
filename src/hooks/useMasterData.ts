@@ -48,14 +48,19 @@ export function useParties() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  /** The list itself could not be read. Unlike `error`, a failed save does not set it. */
+  const [loadFailed, setLoadFailed] = useState(false)
+
   const loadParties = useCallback(async () => {
     setIsLoading(true)
     setError(null)
+    setLoadFailed(false)
     try {
       const data = await fetchParties()
       setParties(data)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch parties from database'
+      setLoadFailed(true)
       setError(msg)
       toast.error(msg)
     } finally {
@@ -164,6 +169,7 @@ export function useParties() {
     stats,
     isLoading,
     error,
+    loadFailed,
     refetch: loadParties,
     getNextPartyCode,
     createParty,
@@ -181,14 +187,19 @@ export function useQualities() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  /** The list itself could not be read. Unlike `error`, a failed save does not set it. */
+  const [loadFailed, setLoadFailed] = useState(false)
+
   const loadQualities = useCallback(async () => {
     setIsLoading(true)
     setError(null)
+    setLoadFailed(false)
     try {
       const data = await fetchQualityGrades()
       setQualities(data)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch commodity grades'
+      setLoadFailed(true)
       setError(msg)
       toast.error(msg)
     } finally {
@@ -298,6 +309,7 @@ export function useQualities() {
     stats,
     isLoading,
     error,
+    loadFailed,
     refetch: loadQualities,
     getNextQualityCode,
     createQuality,
@@ -480,14 +492,19 @@ export function useTransporters() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  /** The list itself could not be read. Unlike `error`, a failed save does not set it. */
+  const [loadFailed, setLoadFailed] = useState(false)
+
   const loadTransporters = useCallback(async () => {
     setIsLoading(true)
     setError(null)
+    setLoadFailed(false)
     try {
       const data = await apiFetchTransporters()
       setTransporters(data)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch transporters from database'
+      setLoadFailed(true)
       setError(msg)
       toast.error(msg)
     } finally {
@@ -571,6 +588,7 @@ export function useTransporters() {
     stats,
     isLoading,
     error,
+    loadFailed,
     refresh: loadTransporters,
     createTransporter,
     updateTransporter,

@@ -66,6 +66,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     parties,
     stats: _partyStats,
     isLoading: loadingParties,
+    loadFailed: partiesFailed,
+    refetch: reloadParties,
     createParty,
     updateParty,
     deleteParty,
@@ -77,6 +79,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     transporters,
     stats: transporterStats,
     isLoading: loadingTransporters,
+    loadFailed: transportersFailed,
+    refresh: reloadTransporters,
     createTransporter,
     updateTransporter,
     deleteTransporter,
@@ -87,6 +91,8 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     qualities,
     stats: qualityStats,
     isLoading: loadingQualities,
+    loadFailed: gradesFailed,
+    refetch: reloadGrades,
     createQuality,
     updateQuality,
     deleteQuality,
@@ -718,9 +724,9 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       <div role="tablist" aria-label="Master data" className="flex items-center gap-6 border-b border-zinc-200">
         {(
           [
-            { id: 'parties', label: 'Parties', count: tradingPartyStats.total },
-            { id: 'transporters', label: 'Transporters', count: transporterStats.total },
-            { id: 'grades', label: 'Grades', count: qualityStats.total },
+            { id: 'parties', label: 'Parties', count: partiesFailed ? null : tradingPartyStats.total },
+            { id: 'transporters', label: 'Transporters', count: transportersFailed ? null : transporterStats.total },
+            { id: 'grades', label: 'Grades', count: gradesFailed ? null : qualityStats.total },
           ] as const
         ).map((tab) => {
           const isCurrent = activeTab === tab.id
@@ -738,7 +744,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
                   : 'border-transparent text-zinc-500 hover:text-zinc-800'
               )}
             >
-              <span>{`${tab.label} (${tab.count})`}</span>
+              <span>{tab.count === null ? tab.label : `${tab.label} (${tab.count})`}</span>
             </button>
           )
         })}
@@ -752,18 +758,20 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           columns={withActions(partyColumns)}
           data={filteredParties}
           isLoading={loadingParties}
+          loadError={partiesFailed ? 'The parties could not be loaded. Check the connection.' : undefined}
+          onRetry={() => void reloadParties()}
           variant="flat"
           searchPlaceholder="Search name, code, GSTIN, phone, city"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={{
+          statusCounts={partiesFailed ? undefined : {
             all: tradingPartyStats.total,
             active: tradingPartyStats.active,
             inactive: tradingPartyStats.inactive,
           }}
-          onAdd={canEditMaster ? handleOpenAdd : undefined}
+          onAdd={canEditMaster && !partiesFailed ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No parties match.' : 'No parties yet.'}
           emptyDescription=""
@@ -775,25 +783,27 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           columns={withActions(transporterColumns)}
           data={filteredTransporters}
           isLoading={loadingTransporters}
+          loadError={transportersFailed ? 'The transporters could not be loaded. Check the connection.' : undefined}
+          onRetry={() => void reloadTransporters()}
           variant="flat"
           searchPlaceholder="Search name, contact, phone, GSTIN"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={{
+          statusCounts={transportersFailed ? undefined : {
             all: transporterStats.total,
             active: transporterStats.active,
             inactive: transporterStats.inactive,
           }}
-          onAdd={canEditMaster ? handleOpenAdd : undefined}
+          onAdd={canEditMaster && !transportersFailed ? handleOpenAdd : undefined}
           addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No transporters match.' : 'No transporters yet.'}
           emptyDescription=""
         />
       )}
 
-      {activeTab === 'grades' && canEditMaster && (
+      {activeTab === 'grades' && canEditMaster && !gradesFailed && (
         <AddGradeRow nextCode={getNextQualityCode()} showRate={canSeeMoney(user?.role)} onAdd={createQuality} />
       )}
 
@@ -802,13 +812,15 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           columns={withActions(visibleGradeColumns)}
           data={filteredGrades}
           isLoading={loadingQualities}
+          loadError={gradesFailed ? 'The grades could not be loaded. Check the connection.' : undefined}
+          onRetry={() => void reloadGrades()}
           variant="flat"
           searchPlaceholder="Search grade, code, HSN"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={{
+          statusCounts={gradesFailed ? undefined : {
             all: qualityStats.total,
             active: qualityStats.active,
             inactive: qualityStats.inactive,
