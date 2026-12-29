@@ -1,6 +1,6 @@
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useLocation, useParams, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { ArrowLeft, AlertCircle } from 'lucide-react'
 import { useBill } from '@hooks/useBill'
@@ -13,7 +13,10 @@ export function EditBillEntry() {
   const { user } = useAuth()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getBillById, updateBillEntry, isSaving } = useBill()
+  const { getBillById, updateBillEntry, isLoading, isSaving } = useBill()
+  // The Billing tab says it sent the person here. Everyone else goes back to All bills.
+  const { state } = useLocation()
+  const backTo = (state as { from?: string } | null)?.from === 'billing-tab' ? '/inventory?tab=bills' : '/billing/list'
 
   const entry = useMemo(() => {
     if (!id) return undefined
@@ -36,7 +39,11 @@ export function EditBillEntry() {
   ) => {
     if (!id) return
     await updateBillEntry(id, data)
-    navigate('/billing/list')
+    navigate(backTo)
+  }
+
+  if (!entry && isLoading) {
+    return <p role="status" className="py-16 text-center text-sm text-slate-600">Loading the bill…</p>
   }
 
   if (!entry) {
@@ -53,7 +60,7 @@ export function EditBillEntry() {
         </p>
         <button
           type="button"
-          onClick={() => navigate('/billing/list')}
+          onClick={() => navigate(backTo)}
           className="px-5 py-2.5 bg-primary text-primary-foreground text-sm font-semibold rounded-xl shadow-sm hover:bg-primary/90 transition-all inline-flex items-center gap-2"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -76,7 +83,7 @@ export function EditBillEntry() {
         actions={
           <button
             type="button"
-            onClick={() => navigate('/billing/list')}
+            onClick={() => navigate(backTo)}
             className="px-4 py-2 border border-input hover:bg-muted text-foreground text-sm font-medium rounded-xl transition-colors flex items-center gap-2"
           >
             <ArrowLeft className="h-4 w-4 text-muted-foreground" />
@@ -89,7 +96,7 @@ export function EditBillEntry() {
       <BillEntryForm
         initialData={entry}
         onSubmit={handleUpdate}
-        onCancel={() => navigate('/billing/list')}
+        onCancel={() => navigate(backTo)}
         isSubmitting={isSaving}
         isAdmin={user?.role === 'admin'}
       />

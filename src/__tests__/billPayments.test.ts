@@ -2,7 +2,7 @@
 /** Part payments: one record per payment, on every screen. The Supabase client is a recorder; nothing reaches a network. */
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,6 +53,8 @@ import { useDashboard } from '@hooks/useDashboard'
 import RateDifferenceReport from '../pages/reports/RateDifferenceReport'
 import RateVarianceReport from '../pages/reports/RateVarianceReport'
 import { InventoryHub } from '../pages/inventory/InventoryHub'
+import { EditBillEntry } from '../pages/billing/EditBillEntry'
+import { ViewBills } from '../pages/billing/ViewBills'
 import { BillSummaryBar } from '@components/billing/BillSummaryBar'
 import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
 import { PendingTable } from '@components/billing/pending/PendingTable'
@@ -490,7 +492,7 @@ describe('money to pay and money to receive are never netted', () => {
     await openBilling(role)
     const action = { pending: ['Mark settled'], partial: ['Record payment'], paid: [] } as Record<string, string[]>
     for (const l of loads) expect([l.lorry, buttons(l.lorry).filter((b) => /Mark settled|Record payment/.test(b!))]).toEqual([l.lorry, action[l.status]])
-    for (const l of loads) expect([l.lorry, buttons(l.lorry).length]).toEqual([l.lorry, l.status === 'paid' ? 1 : 2]) // delete stays
+    for (const l of loads) expect([l.lorry, buttons(l.lorry).length]).toEqual([l.lorry, { pending: 2, partial: 1, paid: 0 }[l.status]]) // delete only without a payment
   })
   it.each(['admin', 'manager'])('Billing tab, %s: "Record payment" on a part-paid bill opens the payment window for that bill', async (role) => {
     await openBilling(role)
@@ -524,7 +526,7 @@ describe('money to pay and money to receive are never netted', () => {
     await waitFor(() => expect(drawer.textContent).toContain('UTR123'))
     expect(within(drawer).queryByRole('button', { name: /Reverse/ })).toBeNull()
     expect(drawer.textContent).not.toMatch(RATE)
-    for (const name of ['Record payment', 'Edit rates', 'Delete']) expect([name, within(drawer).queryByRole('button', { name }) !== null]).toEqual([name, role !== 'auditor'])
+    expect(within(drawer).queryByRole('button', { name: 'Record payment' }) !== null).toBe(role !== 'auditor')
   })
   it('Billing tab: a bill opens with the Enter key, and its buttons do not open the details', async () => {
     await openBilling('admin')
@@ -546,6 +548,104 @@ describe('money to pay and money to receive are never netted', () => {
     fireEvent.click(within(await details()).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(text()).toContain('This permanently deletes the bill for REC-NEW'))
     expect(db.calls.filter((c) => c.op === 'delete' || /delete/.test(c.target))).toEqual([])
+  })
+
+  // The database refuses to change or delete a bill that is part paid or settled, for every role, also when it was settled at 0.
+  const LOCK_NOTE = /has a payment, so its rates cannot be changed and it cannot be deleted\. An Admin can reverse the payment first\./
+  it.each(['admin', 'manager', 'accountant', 'auditor'])('details, %s: a bill with a payment has no Edit rates or Delete and says why; a pending bill has both', async (role) => {
+    await openBilling(role)
+    const canEdit = role !== 'auditor'
+    for (const [lorry, locked] of [['PAY-PART', true], ['PAY-PAID', true], ['REC-NEW', false]] as const) {
+      fireEvent.click(rowOf(lorry).querySelector('td')!)
+      const drawer = await details()
+      for (const name of ['Edit rates', 'Delete']) expect([lorry, name, within(drawer).queryByRole('button', { name }) !== null]).toEqual([lorry, name, canEdit && !locked])
+      expect([lorry, LOCK_NOTE.test(drawer.textContent!)]).toEqual([lorry, canEdit && locked])
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
+    }
+  })
+  it('details: a bill settled at 0 is locked too', () => {
+    as('admin')
+    show(createElement(BillDetailDrawer, { open: true, onClose: none, entry: bill({ payment_status: 'paid', amount_paid: 0 }), isAdmin: true, onEdit: none, onDelete: none }))
+    expect(screen.queryByRole('button', { name: 'Edit rates' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(text()).toMatch(LOCK_NOTE)
+  })
+  it.each(['admin', 'manager'])('Billing tab, %s: the delete button in the row is only on bills without a payment', async (role) => {
+    await openBilling(role)
+    expect(loads.filter((l) => buttons(l.lorry).includes('Delete bill')).map((l) => l.lorry)).toEqual(['UNRATED', 'PAY-NEW', 'REC-NEW'])
+  })
+  it.each(['admin', 'manager'])('Bills, %s: the edit and delete buttons in the row are only on bills without a payment', async (role) => {
+    withLoads(role)
+    show(createElement(BillTable, { data: await fetchBillSettlements(), onView: none, onEdit: none, onDelete: none }))
+    for (const name of ['Edit entry', 'Delete entry']) expect([name, loads.filter((l) => buttons(l.lorry).includes(name)).map((l) => l.lorry)]).toEqual([name, ['UNRATED', 'PAY-NEW', 'REC-NEW']])
+  })
+
+  const Where = () => { const l = useLocation(); return createElement('span', { 'data-testid': 'where' }, l.pathname + l.search) }
+  const where = () => screen.getByTestId('where').textContent
+  const app = (start: string) => render(createElement(MemoryRouter, { initialEntries: [start] }, createElement(Where), createElement(Routes, null,
+    createElement(Route, { path: '/inventory', element: createElement(InventoryHub) }),
+    createElement(Route, { path: '/billing/list', element: createElement(ViewBills) }),
+    createElement(Route, { path: '/billing/edit/:id', element: createElement(EditBillEntry) }))))
+  const editFrom = async (start: string) => {
+    withLoads('manager')
+    db.bill = (db.bill as never as Record<string, unknown>[]).map((b) => ({ ...b, party_code: 'SUP-B' })) as never
+    app(start)
+    await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
+    fireEvent.click(rowOf('REC-NEW').querySelector('td')!)
+    fireEvent.click(within(await details()).getByRole('button', { name: 'Edit rates' }))
+    expect(where()).toBe('/billing/edit/REC-NEW')
+    await screen.findByRole('button', { name: 'Save changes' })
+  }
+  it('Edit rates: says it is loading, never "not found", until the bill is there', async () => {
+    withLoads('manager')
+    app('/billing/edit/REC-NEW')
+    expect(text()).not.toMatch(/not found/i)
+    expect(screen.getByRole('status').textContent).toMatch(/loading/i)
+    expect(await screen.findByRole('button', { name: 'Save changes' })).toBeTruthy()
+  })
+  it('Edit rates: a bill that does not exist is still "not found" once loading is done', async () => {
+    withLoads('manager')
+    app('/billing/edit/NO-SUCH-BILL')
+    await waitFor(() => expect(text()).toContain('Bill Entry Not Found'))
+  })
+  it.each([['/inventory?tab=bills'], ['/billing/list']])('Edit rates opened from %s goes back there on Cancel, Back and Save', async (start) => {
+    for (const leave of ['Cancel', /^Back to/, 'Save changes']) {
+      await editFrom(start)
+      if (leave === 'Save changes') db.bill = (db.bill as never as Record<string, unknown>[]).find((b) => b.id === 'REC-NEW')! // read back as one row
+      fireEvent.click(screen.getByRole('button', { name: leave }))
+      await waitFor(() => expect(where()).toBe(start))
+      if (leave === 'Save changes') expect(db.calls.some((c) => c.op === 'update')).toBe(true)
+      cleanup()
+    }
+  })
+  it('Edit rates opened by its address goes back to All bills', async () => {
+    withLoads('manager')
+    app('/billing/edit/REC-NEW')
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(where()).toBe('/billing/list'))
+  })
+
+  it.each([['admin', 'get_bill_settlements_admin'], ['manager', 'get_bill_settlements_billing']])('Billing tab, %s: when %s fails it says so and can try again', async (role, source) => {
+    withLoads(role)
+    db.refuse[source] = 'offline'
+    app('/inventory?tab=bills')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('The bills could not be loaded')
+    expect(text()).not.toContain('No commercial settlements found')
+    expect(screen.queryByTestId('billing-totals')).toBeNull()
+    expect(screen.getByRole('tab', { name: /bill/i }).textContent).not.toMatch(/\d/)
+    delete db.refuse[source]
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+  it('Billing tab: no bills at all is not an error', async () => {
+    withLoads('admin')
+    db.bill = [] as never
+    app('/inventory?tab=bills')
+    await waitFor(() => expect(text()).toContain('No commercial settlements found'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('billing-totals').textContent).toContain('0 bills')
   })
   it.each(['admin', 'manager'])('Billing tab, %s: the foot shows To pay and To receive, using what is left, never netted', async (role) => {
     await openBilling(role)

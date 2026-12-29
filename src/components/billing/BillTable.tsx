@@ -11,7 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
-import { NOT_RATED, billBalance, excludedNote, isUnrated, payBlock, signedLeft, toInvoiceRateOrNull, sumLeft } from '@lib/agreedRate'
+import { NOT_RATED, billBalance, excludedNote, isUnrated, payBlock, signedLeft, toInvoiceRateOrNull, sumLeft, isLockedByPayment } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import { BillAmount } from './BillAmount'
 import { useAuth } from '@hooks/useAuth'
@@ -447,9 +447,10 @@ export function BillTable({
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
 
-                              {canModify && (
+                              {canModify && !isLockedByPayment(entry) && (
                               <button
                                 type="button"
+                                aria-label="Edit entry"
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   onEdit(entry)
@@ -476,9 +477,10 @@ export function BillTable({
                                 </button>
                               )}
 
-                              {canModify && (
+                              {canModify && !isLockedByPayment(entry) && (
                               <button
                                 type="button"
+                                aria-label="Delete entry"
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   onDelete(entry)
@@ -604,9 +606,10 @@ export function BillTable({
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        {canModify && (
+                        {canModify && !isLockedByPayment(entry) && (
                         <button
                           type="button"
+                          aria-label="Edit entry"
                           onClick={(e) => {
                             e.stopPropagation()
                             onEdit(entry)
@@ -630,9 +633,10 @@ export function BillTable({
                           <CreditCard className="w-3.5 h-3.5" />
                         </button>
                         )}
-                        {canModify && (
+                        {canModify && !isLockedByPayment(entry) && (
                         <button
                           type="button"
+                          aria-label="Delete entry"
                           onClick={(e) => {
                             e.stopPropagation()
                             onDelete(entry)

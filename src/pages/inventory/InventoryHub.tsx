@@ -25,7 +25,7 @@ import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
-import { NOT_RATED, excludedNote, sumBalances, toInvoiceRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, excludedNote, isLockedByPayment, sumBalances, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { BillAmount } from '@components/billing/BillAmount'
 import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
@@ -177,15 +177,18 @@ export function InventoryHub() {
   // Bill Settlements Data
   const [billSettlements, setBillSettlements] = useState<BillSettlementItem[]>([])
   const [isSettlementsLoading, setIsSettlementsLoading] = useState(true)
+  const [settlementsFailed, setSettlementsFailed] = useState(false)
 
   const loadSettlements = useCallback(async () => {
     setIsSettlementsLoading(true)
+    setSettlementsFailed(false)
     try {
       if (isAdmin) {
         const { data, error } = await fetchAdminBills('*, parties(name, code, gstin, city), quality_grades(name, hsn_code), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)', { orderBy: 'bill_date' })
 
         if (error) {
           console.error('Error fetching settlements:', error)
+          setSettlementsFailed(true)
         } else {
           setBillSettlements((data as unknown as BillSettlementItem[]) || [])
         }
@@ -195,6 +198,7 @@ export function InventoryHub() {
         const [{ data, error }, balances] = await Promise.all([(supabase.rpc as any)('get_bill_settlements_billing', {}), fetchBillBalances()])
         if (error) {
           console.error('Error fetching billing-safe settlements:', error)
+          setSettlementsFailed(true)
         } else {
           const rows = (data as Array<Record<string, any>>) || []
           setBillSettlements(
@@ -227,6 +231,7 @@ export function InventoryHub() {
       }
     } catch (err) {
       console.error('Error loading settlements:', err)
+      setSettlementsFailed(true)
     } finally {
       setIsSettlementsLoading(false)
     }
@@ -531,6 +536,7 @@ export function InventoryHub() {
         { key: 'bill_no', label: 'Bill no.' },
       ])
     } else {
+      if (settlementsFailed) return void toast.error('The bills could not be loaded, so they cannot be exported.')
       const rows = filteredSettlements.map((s) => hubBillExportRow(s, isAdmin))
 
       const headers = isAdmin
@@ -675,8 +681,8 @@ export function InventoryHub() {
           {([
             [1, 'Inward', inwardCount],
             [2, 'Dispatch', dispatchCount],
-            ...(!isOperator ? [[3, 'Billing', pendingBillCount > 0 ? `${pendingBillCount} pending` : filteredSettlements.length]] : []),
-          ] as Array<[1 | 2 | 3, string, number | string]>).map(([id, label, count]) => (
+            ...(!isOperator ? [[3, 'Billing', settlementsFailed ? null : pendingBillCount > 0 ? `${pendingBillCount} pending` : filteredSettlements.length]] : []),
+          ] as Array<[1 | 2 | 3, string, number | string | null]>).map(([id, label, count]) => (
             <button
               key={id}
               type="button"
@@ -690,7 +696,7 @@ export function InventoryHub() {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               )}
             >
-              {label} <span className="text-slate-500">({count})</span>
+              {label} {count !== null && <span className="text-slate-500">({count})</span>}
             </button>
           ))}
         </div>
@@ -941,6 +947,15 @@ export function InventoryHub() {
                       Loading commercial records...
                     </td>
                   </tr>
+                ) : settlementsFailed ? (
+                  <tr>
+                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center">
+                      <div role="alert" className="text-red-700">
+                        The bills could not be loaded. Check the connection.
+                        <button type="button" onClick={() => void loadSettlements()} className="ml-2 cursor-pointer font-medium underline">Try again</button>
+                      </div>
+                    </td>
+                  </tr>
                 ) : filteredSettlements.length === 0 ? (
                   <tr>
                     <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center text-slate-500">
@@ -1067,7 +1082,7 @@ export function InventoryHub() {
                               <span>{item.payment_status === 'partial' ? 'Record payment' : 'Mark settled'}</span>
                             </button>
                           )}
-                          {canDeleteBills && deleteBtn(() => askToDeleteBill(item), 'bill')}
+                          {canDeleteBills && !isLockedByPayment(item) && deleteBtn(() => askToDeleteBill(item), 'bill')}
                         </td>
                       </tr>
                     )
@@ -1076,7 +1091,7 @@ export function InventoryHub() {
               </tbody>
             </table>
           </div>
-          {!isSettlementsLoading && (
+          {!isSettlementsLoading && !settlementsFailed && (
             <div data-testid="billing-totals" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-sm text-slate-700 tabular-nums">
               <span>
                 {filteredSettlements.length} {filteredSettlements.length === 1 ? 'bill' : 'bills'}, <span className="font-mono">{billTotals.mt}</span> MT
@@ -1121,7 +1136,7 @@ export function InventoryHub() {
         onClose={closeDetails}
         entry={viewedBill}
         isAdmin={isAdmin}
-        onEdit={canDeleteBills ? (entry) => navigate(`/billing/edit/${entry.id}`) : undefined}
+        onEdit={canDeleteBills ? (entry) => navigate(`/billing/edit/${entry.id}`, { state: { from: 'billing-tab' } }) : undefined}
         onMarkAsPaid={canDeleteBills ? () => setPayingItem(viewedItem ?? null) : undefined}
         onDelete={canDeleteBills ? () => viewedItem && askToDeleteBill(viewedItem) : undefined}
         onPaymentsChanged={() => void loadSettlements()}

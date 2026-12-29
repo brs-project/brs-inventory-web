@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { formatCurrency } from '@lib/billCalculations'
-import { NOT_RATED, billBalance, isUnrated, payBlock } from '@lib/agreedRate'
+import { NOT_RATED, PAYMENT_LOCK_NOTE, billBalance, isLockedByPayment, isUnrated, payBlock } from '@lib/agreedRate'
 import { StatusText } from '@components/ui/StatusDot'
 import { PaymentPanel } from './PaymentPanel'
 import type { BillEntry } from '@types'
@@ -67,6 +67,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
   const left = billBalance(entry)?.left ?? 0
   const supplier = entry.parties?.party_name || '—'
 
+  const locked = isLockedByPayment(entry)
   const settled = entry.payment_status === 'paid'
   const partial = entry.payment_status === 'partial'
   const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact && payBlock(entry) === null && !(entry.balance && !entry.balance.left)
@@ -152,9 +153,12 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
           </section>
         </div>
 
-        <footer className="flex items-center justify-between gap-3 border-t border-zinc-200 px-5 py-3">
+        {locked && (onEdit || onDelete) && (
+          <p className="border-t border-zinc-200 px-5 pt-3 text-sm text-zinc-600">{PAYMENT_LOCK_NOTE}</p>
+        )}
+        <footer className={`flex items-center justify-between gap-3 px-5 py-3 ${locked ? '' : 'border-t border-zinc-200'}`}>
           <div>
-            {onDelete && (
+            {onDelete && !locked && (
               <button
                 type="button"
                 onClick={() => {
@@ -168,7 +172,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
             )}
           </div>
           <div className="flex items-center gap-2">
-            {onEdit && (
+            {onEdit && !locked && (
               <button
                 type="button"
                 onClick={() => {
