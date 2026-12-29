@@ -1,0 +1,134 @@
+/** Wording, number formats and export rows for Supplier Ledger and Transport Payments. The sums are done in the database. */
+import { getISTTodayDateString } from './dateUtils'
+import { BILL_TYPE_REASON_LABEL } from './rateVariance'
+import type { FreightBasis, LedgerEntry, LedgerKind, SupplierLedger, SupplierRow, TransporterRow, TripRow, TripState } from '../types/payables'
+
+const two = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const three = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+export const NOT_AVAILABLE = 'Not available'
+
+export const rupees = (n: number): string => `${n < 0 ? '−' : ''}₹${two.format(Math.abs(n))}`
+export const plain2 = (n: number): string => two.format(n)
+export const tonnes = (n: number): string => three.format(n)
+export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100
+
+/** Bills exist but none has an agreed rate: what is owed is not known, so it is never shown as 0. */
+export const owedUnknown = (r: { bills: number; agreed_value: number | null }): boolean => r.bills > 0 && r.agreed_value === null
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Values from the page address. Anything broken is ignored, so a bad link never breaks the page. */
+export const uuidOrNull = (v: string | null): string | null => (v && UUID.test(v) ? v : null)
+export const oneOf = <T extends string>(v: string | null, allowed: readonly T[]): T | null => allowed.find((a) => a === v) ?? null
+export const pastDate = (v: string | null): string | null => {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v > getISTTodayDateString()) return null
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null
+}
+
+export const KIND_LABEL: Record<LedgerKind, string> = {
+  BILL: 'Bill',
+  PAYMENT: 'Payment',
+  REVERSAL: 'Payment reversed',
+  DIFF_PAID: 'Rate difference paid',
+  DIFF_RECEIVED: 'Rate difference received',
+  DIFF_REVERSAL: 'Rate difference reversed',
+  DIFF_EARLIER: 'Rate difference settled earlier (no details)',
+}
+export const STATE_LABEL: Record<TripState, string> = {
+  NO_FREIGHT: 'No freight entered',
+  NOT_OURS: 'Not paid by us',
+  NO_TRANSPORTER: 'No transporter',
+  PENDING: 'Pending',
+  PART: 'Part paid',
+  PAID: 'Paid',
+}
+export const tripStateText = (t: TripRow): string => (t.payer === 'SUPPLIER' ? 'Supplier pays' : t.payer === 'CUSTOMER' ? 'Customer pays' : STATE_LABEL[t.state])
+export const basisText = (b: FreightBasis): string => (b === 'PER_MT' ? 'per MT' : 'per trip')
+export const typeText = (e: Pick<LedgerEntry, 'bill_type' | 'bill_type_reason'>): string =>
+  e.bill_type ?? (e.bill_type_reason ? `Not set (${BILL_TYPE_REASON_LABEL[e.bill_type_reason]})` : 'Not set')
+
+/** Same sum as the database, to show the total while typing. */
+export function freightFigures(f: { basis: FreightBasis; rate: number; hamali: number; weighment: number; advance: number }, mt: number): { freight: number; owed: number } {
+  // Whole paise x whole kg, so a half paisa rounds up as it does in the database.
+  const freight = f.basis === 'PER_MT' ? Math.round((Math.round(f.rate * 100) * Math.round(mt * 1000)) / 1000) / 100 : round2(f.rate)
+  return { freight, owed: round2(freight + f.hamali + f.weighment - f.advance) }
+}
+
+type Cell = string | number
+export type CsvRow = Record<string, Cell>
+const known = (n: number | null | undefined): Cell => n ?? NOT_AVAILABLE
+
+export const SUPPLIER_CSV = [
+  ['supplier', 'Supplier'], ['code', 'Code'], ['city', 'City'], ['bills', 'Bills'], ['mt', 'MT'], ['c_mt', 'C MT'], ['nc_mt', 'NC MT'], ['not_set_mt', 'Not set MT'], ['invoice', 'Invoice value (₹)'],
+  ['agreed', 'Agreed value (₹)'], ['diff_to_pay', 'Rate diff to pay (₹)'], ['diff_to_recover', 'Rate diff to recover (₹)'], ['paid', 'Paid (₹)'], ['diff_paid', 'Rate diff paid (₹)'], ['diff_received', 'Rate diff received (₹)'],
+  ['net_payable', 'Net payable (₹)'], ['advance', 'Advance (₹)'], ['to_15', '0-15 days (₹)'], ['to_30', '16-30 days (₹)'], ['over_30', 'Over 30 days (₹)'], ['oldest_days', 'Oldest unpaid bill (days)'],
+  ['no_agreed_rate', 'Bills without an agreed rate'], ['no_invoice_rate', 'Bills without an invoice rate'],
+].map(([key, label]) => ({ key, label }))
+
+export const supplierCsv = (rows: SupplierRow[]): CsvRow[] =>
+  rows.map((r) => {
+    const unknown = owedUnknown(r)
+    const owed = (n: number): Cell => (unknown ? NOT_AVAILABLE : n)
+    return {
+      supplier: r.party_name, code: r.code ?? '', city: r.city ?? '', bills: r.bills, mt: r.mt, c_mt: r.c_mt, nc_mt: r.nc_mt, not_set_mt: r.not_set_mt,
+      invoice: r.bills === 0 ? 0 : known(r.invoice_value), agreed: r.bills === 0 ? 0 : known(r.agreed_value), diff_to_pay: r.diff_to_pay, diff_to_recover: r.diff_to_recover, paid: r.paid,
+      diff_paid: r.diff_paid, diff_received: r.diff_received, net_payable: owed(r.open_balance), advance: r.advance ?? '', to_15: owed(r.to_15), to_30: owed(r.to_30), over_30: owed(r.over_30),
+      oldest_days: r.oldest_days ?? '', no_agreed_rate: r.no_agreed_rate, no_invoice_rate: r.no_invoice_rate,
+    }
+  })
+
+export const SUPPLIER_LEDGER_CSV = [
+  ['date', 'Date'], ['entry', 'Entry'], ['lorry', 'Lorry No.'], ['grade', 'Grade'], ['bill_type', 'Type'], ['mt', 'MT'], ['agreed_rate', 'Agreed rate (₹/kg)'], ['bill_rate', 'Invoice rate (₹/kg)'], ['invoice', 'Invoice value (₹)'],
+  ['diff', 'Rate difference (₹)'], ['adds', 'Adds (₹)'], ['reduces', 'Reduces (₹)'], ['balance', 'Balance (₹)'], ['due', 'Due on this bill (₹)'], ['mode', 'Mode'], ['utr', 'UTR / Cheque No.'], ['note', 'Note'],
+].map(([key, label]) => ({ key, label }))
+
+const EMPTY_LEDGER: CsvRow = Object.fromEntries(SUPPLIER_LEDGER_CSV.map((c) => [c.key, '']))
+
+export function supplierLedgerCsv(l: SupplierLedger): CsvRow[] {
+  return [
+    { ...EMPTY_LEDGER, date: l.from ?? '', entry: 'Opening balance', balance: l.opening },
+    ...l.entries.map((e): CsvRow => {
+      const bill = e.kind === 'BILL'
+      return {
+        ...EMPTY_LEDGER, date: e.date, entry: KIND_LABEL[e.kind] + (e.reversed ? ' (reversed)' : ''), lorry: e.lorry_no ?? '', grade: e.grade ?? '', bill_type: e.bill_id ? typeText(e) : '',
+        ...(bill ? { mt: known(e.mt), agreed_rate: known(e.agreed_rate), bill_rate: known(e.bill_rate), invoice: known(e.invoice_value), diff: known(e.diff_value), due: known(e.open_balance) } : {}),
+        adds: e.change === null ? NOT_AVAILABLE : e.change > 0 ? e.change : '', reduces: e.change !== null && e.change < 0 ? -e.change : '', balance: e.balance,
+        mode: e.payment_mode ?? '', utr: e.utr ?? '', note: e.note ?? '',
+      }
+    }),
+    { ...EMPTY_LEDGER, date: l.to, entry: 'Closing balance', balance: l.closing },
+  ]
+}
+
+export const TRANSPORT_CSV = [
+  ['transporter', 'Transporter'], ['trips', 'Trips'], ['mt', 'MT'], ['avg', 'Average freight (₹/MT)'], ['freight', 'Freight (₹)'], ['hamali', 'Hamali (₹)'], ['weighment', 'Weighment (₹)'], ['advance', 'Trip advance (₹)'],
+  ['paid', 'Paid (₹)'], ['pending', 'Pending (₹)'], ['older', 'Pending from before (₹)'], ['extra', 'Paid beyond trips (₹)'], ['to_15', '0-15 days (₹)'], ['to_30', '16-30 days (₹)'], ['over_30', 'Over 30 days (₹)'], ['oldest_days', 'Oldest unpaid trip (days)'],
+].map(([key, label]) => ({ key, label }))
+
+const EMPTY_TRANSPORT: CsvRow = Object.fromEntries(TRANSPORT_CSV.map((c) => [c.key, '']))
+
+/** The last lines carry the trips that belong to no transporter, so the export never drops them. */
+export const transportCsv = (s: { rows: TransporterRow[]; unassigned: { trips: number; mt: number; open_balance: number }; missing: { trips: number; mt: number }; not_ours: { trips: number; mt: number } }): CsvRow[] => [
+  ...s.rows.map((r) => ({
+    transporter: r.transporter, trips: r.trips, mt: r.mt, avg: r.avg_per_mt ?? NOT_AVAILABLE, freight: r.freight, hamali: r.hamali, weighment: r.weighment, advance: r.trip_advance, paid: r.paid, pending: r.open_balance,
+    older: r.older_open, extra: r.extra_paid ?? '', to_15: r.to_15, to_30: r.to_30, over_30: r.over_30, oldest_days: r.oldest_days ?? '',
+  })),
+  { ...EMPTY_TRANSPORT, transporter: 'No transporter', trips: s.unassigned.trips, mt: s.unassigned.mt, pending: s.unassigned.open_balance },
+  { ...EMPTY_TRANSPORT, transporter: 'No freight entered (may include trips with a transporter)', trips: s.missing.trips, mt: s.missing.mt, pending: NOT_AVAILABLE },
+  { ...EMPTY_TRANSPORT, transporter: 'Freight paid by supplier or customer', trips: s.not_ours.trips, mt: s.not_ours.mt },
+]
+
+export const TRIP_CSV = [
+  ['date', 'Date'], ['direction', 'Direction'], ['lorry', 'Lorry No.'], ['party', 'Party'], ['grade', 'Grade'], ['mt', 'MT'], ['basis', 'Basis'], ['rate', 'Rate (₹)'], ['freight', 'Freight (₹)'], ['hamali', 'Hamali (₹)'],
+  ['weighment', 'Weighment (₹)'], ['advance', 'Advance (₹)'], ['paid', 'Paid (₹)'], ['balance', 'Balance (₹)'], ['status', 'Status'],
+].map(([key, label]) => ({ key, label }))
+
+export const tripCsv = (trips: TripRow[]): CsvRow[] =>
+  trips.map((t) => {
+    const money = (n: number | null): Cell => (t.payer === 'US' ? known(n) : t.payer === null ? NOT_AVAILABLE : '')
+    return {
+      date: t.date, direction: t.direction, lorry: t.lorry_no ?? '', party: t.party ?? '', grade: t.grade ?? '', mt: t.mt, basis: t.basis ? basisText(t.basis) : '', rate: money(t.rate), freight: money(t.freight),
+      hamali: money(t.hamali), weighment: money(t.weighment), advance: money(t.advance), paid: money(t.paid), balance: money(t.open_balance), status: tripStateText(t),
+    }
+  })
