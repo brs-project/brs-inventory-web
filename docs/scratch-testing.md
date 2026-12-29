@@ -37,6 +37,8 @@ powershell -ExecutionPolicy Bypass -File scripts/scratch/restore.ps1 -Backup ..\
 
 Continue only if the last line is `SCRATCH RESTORE PASSED`. The project name in the folder is only where the backup came from: the script has no address setting and writes only to the local database. It reads the backup and does not change it. Live passwords are removed from the copy, so live logins do not work there.
 
+Keep the backup inside the `backups` folder. Docker remembers each folder it shares and will not start while one is missing, so never share a folder of this project with it.
+
 ## 4. Point scratch mode at it
 
 ```powershell

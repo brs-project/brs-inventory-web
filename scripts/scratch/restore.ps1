@@ -15,5 +15,16 @@ if ((docker ps --filter "name=^/$db$" --format '{{.Names}}') -ne $db) { throw 'S
 $open = Get-NetTCPConnection -State Listen -LocalPort 54321, 54322 -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -notin '127.0.0.1', '::1' }
 if ($open) { throw 'STOP: other computers on your network could open the scratch database. Set the Docker port setting in docs/scratch-testing.md, then start it again. Nothing was changed.' }
 
-docker run --rm --pull never --network "container:$db" -v "${dir}:/backup:ro" -v "${PSScriptRoot}:/work:ro" $image sh /work/restore.sh
-exit $LASTEXITCODE
+# Docker remembers every folder it is given, and will not start while one is missing. So share only the parent backups
+# folder, as the runbook scripts do, and send restore.sh in as text: this project folder changes with the branch.
+$root = Split-Path $dir -Parent
+$oldEncoding = $global:OutputEncoding
+try {
+    $global:OutputEncoding = New-Object Text.UTF8Encoding $false
+    Get-Content -LiteralPath (Join-Path $PSScriptRoot 'restore.sh') -Raw -Encoding UTF8 |
+        docker run --rm -i --pull never --network "container:$db" -e "BACKUP_NAME=$(Split-Path $dir -Leaf)" -v "${root}:/backups:ro" `
+            $image sh -c 'ln -s /backups/$BACKUP_NAME /backup && tr -d ''\r'' > /tmp/restore.sh && exec sh /tmp/restore.sh'
+    $code = $LASTEXITCODE
+}
+finally { $global:OutputEncoding = $oldEncoding }
+exit $code
