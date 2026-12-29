@@ -70,6 +70,13 @@ export const hasBeenPaid = (b: Balance): boolean => b.left !== b.owed
 /** Shown beside a total that leaves unrated rows out. Empty when nothing was left out. */
 export const excludedNote = (count: number): string => (count > 0 ? `${count} not rated, left out` : '')
 
+/** The database refuses to change the rates of such a bill, or to delete it, for every role. Also when it was settled at 0. */
+export const isLockedByPayment = (bill: { payment_status?: string | null; amount_paid?: number | null }): boolean =>
+  bill.payment_status === 'paid' || bill.payment_status === 'partial' || Number(bill.amount_paid ?? 0) > 0
+
+export const PAYMENT_LOCK_NOTE =
+  'This bill has a payment, so its rates cannot be changed and it cannot be deleted. An Admin can reverse the payment first.'
+
 export const SETTLE_NEEDS_RATE = 'Enter the agreed rate before marking this bill paid or part paid.'
 
 export const SETTLE_NEEDS_INVOICE_RATE = 'Enter the invoice rate before marking this bill paid or part paid.'
