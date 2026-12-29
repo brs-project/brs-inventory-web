@@ -1,33 +1,86 @@
 # Testing against a scratch database
 
-**Not set up yet.** This note says what must be in place before anyone clicks through the app with test data.
+This runs the app on your own computer, against a local copy of a backup. Nothing you save there reaches the live database.
 
-`npm run dev` is not safe for testing. `.env`, `.env.local` and the default in `src/services/supabaseClient.ts` can all point at the live database, so anything saved on localhost may be saved live.
+**Never test with `npm run dev`.** `.env`, `.env.local` and the default in `src/services/supabaseClient.ts` point at the live database. Always use `npx vite --mode scratch`, which refuses to start unless the database is on `127.0.0.1`.
 
-The plan is to run `npx vite --mode scratch` with the address of a local Supabase in `.env.scratch.local` (never committed). Vite reads that file last, so it wins over `.env.local`. If the file or the address is missing, Vite falls back to the live address. So this mode must check the address and refuse to start.
+**Status:** the guard is tested. The restore was rehearsed on an offline stand-in database. Steps 2, 4 and 5 have not yet been run with a real local Supabase.
 
-Add this to `vite.config.ts` **before** the first use of scratch mode:
+Run every command in PowerShell from the `inventory-web` folder.
 
-```ts
-import { defineConfig, loadEnv } from 'vite'
+## Once only
 
-/** Scratch mode may only talk to this computer. A missing, live or any other address stops Vite. */
-function requireLocalDatabase(mode: string) {
-  if (mode !== 'scratch') return
-  const address = loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL ?? ''
-  const host = URL.canParse(address) ? new URL(address).hostname : ''
-  if (host !== '127.0.0.1') {
-    throw new Error(`Scratch mode refused: VITE_SUPABASE_URL must be on 127.0.0.1, not "${host || 'missing'}".`)
-  }
-}
+1. In Docker Desktop, open **Settings > Resources > Network** and set **Port binding behavior** to bind to localhost by default. Apply and restart. Without this, other computers on your network could open the local database, and the restore script refuses to run. If the setting is somewhere else in your version, search the settings for "port binding".
+2. The first start downloads the Supabase images, which are large.
 
-export default defineConfig(({ mode }) => {
-  requireLocalDatabase(mode)
-  return { /* the current settings */ }
-})
+No Supabase login or link is needed. Never run `supabase login`, `supabase link` or `supabase db push` for this.
+
+## 1. Check that Docker is ready
+
+```powershell
+docker image inspect postgres:17-alpine --format '{{.Id}}'
 ```
 
-- Allow only `127.0.0.1`. Do not make a list of blocked addresses: a new live project would not be on it.
-- The guard covers only `--mode scratch`. Plain `npm run dev` still uses the live address.
-- Start Vite with `--host 127.0.0.1` as well. The current settings let other computers on the network open it.
-- Before saving anything, check in the browser's Network tab that requests go to `127.0.0.1`.
+## 2. Start the local Supabase
+
+```powershell
+npx supabase@3.8.0 start --workdir scripts/scratch
+```
+
+`--workdir scripts/scratch` matters. That folder has its own settings and no migrations, so the database starts empty and the backup can fill it.
+
+## 3. Restore the 13:04 backup
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/scratch/restore.ps1 -Backup ..\backups\2026-12-29_130429_ddsmjjkjsvwvvpgyoblc
+```
+
+Continue only if the last line is `SCRATCH RESTORE PASSED`. The project name in the folder is only where the backup came from: the script has no address setting and writes only to the local database. It reads the backup and does not change it. Live passwords are removed from the copy, so live logins do not work there.
+
+## 4. Point scratch mode at it
+
+```powershell
+npx supabase@3.8.0 status -o env --workdir scripts/scratch
+```
+
+Create `.env.scratch.local` with the values it prints. Git ignores this file. Leave `.env` and `.env.local` alone.
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=<ANON_KEY>
+SCRATCH_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY>
+```
+
+## 5. Make the test logins
+
+```powershell
+node scripts/scratch/seed-logins.ts
+```
+
+This makes one login per role: `scratch-admin@example.test`, and the same for `manager`, `accountant`, `auditor`, `operator` and `viewer`. They share one password, saved as `SCRATCH_LOGIN_PASSWORD` in `.env.scratch.local`. The helper stops unless that file points at `127.0.0.1`. It needs Node 22.18 or later. You can run it again safely.
+
+## 6. Open the app
+
+```powershell
+npx vite --mode scratch
+```
+
+Open <http://127.0.0.1:5174/brs-inventory-web/>. **Check the port: 5174 is scratch, 5173 is live.** Before saving anything, open the browser's Network tab and check that requests go to `127.0.0.1:54321`.
+
+The records run from 1 October to 22 December 2026. If a tab looks empty, check its date filter first.
+
+## Stop, or start again
+
+Stop and keep the data:
+
+```powershell
+npx supabase@3.8.0 stop --workdir scripts/scratch
+```
+
+Stop and delete the scratch data, to restore afresh from step 2:
+
+```powershell
+npx supabase@3.8.0 stop --no-backup --workdir scripts/scratch
+```
+
+Always include `--workdir scripts/scratch`, and never add `--all`.

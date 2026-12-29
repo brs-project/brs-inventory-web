@@ -1,0 +1,2 @@
+# Runs inside a Linux container, which cannot read Windows line endings.
+scripts/scratch/restore.sh text eol=lf
