@@ -51,6 +51,19 @@ export const billBalance = (bill: Pick<BillEntry, 'balance' | 'rate_difference' 
 
 export const signedLeft = (b: Balance): number => (b.direction === 'RECEIVE' ? 0 - b.left : b.left)
 
+/** What is left on these bills, each way. Never netted. Bills with no known amount are in neither figure; `known` counts the others. */
+export function sumLeft(bills: Parameters<typeof billBalance>[0][]): { toPay: number; toReceive: number; known: number } {
+  const total = { toPay: 0, toReceive: 0, known: 0 }
+  for (const bill of bills) {
+    const b = billBalance(bill)
+    if (!b) continue
+    total.known += 1
+    const key = b.direction === 'PAY' ? 'toPay' : 'toReceive'
+    total[key] = Math.round((total[key] + b.left) * 100) / 100
+  }
+  return total
+}
+
 export const hasBeenPaid = (b: Balance): boolean => b.left !== b.owed
 
 /** Shown beside a total that leaves unrated rows out. Empty when nothing was left out. */

@@ -64,10 +64,9 @@ export function ItemWiseSaudaTable({
         acc.totalDeals += row.total_deals
         acc.totalQuantityMt += row.total_quantity_mt
         acc.totalTurnoverInr += row.total_sauda_value_inr
-        acc.totalRtgsDiff += row.total_rtgs_difference_inr
         return acc
       },
-      { totalDeals: 0, totalQuantityMt: 0, totalTurnoverInr: 0, totalRtgsDiff: 0 }
+      { totalDeals: 0, totalQuantityMt: 0, totalTurnoverInr: 0 }
     )
   }, [filteredData])
 
@@ -86,7 +85,6 @@ export function ItemWiseSaudaTable({
       'Lowest agreed rate (INR)': row.min_sauda_rate?.toFixed(2) ?? NOT_RATED,
       'Highest agreed rate (INR)': row.max_sauda_rate?.toFixed(2) ?? NOT_RATED,
       'Total agreed value (INR)': row.total_sauda_value_inr.toFixed(2),
-      'Total RTGS Difference (INR)': row.total_rtgs_difference_inr.toFixed(2),
     }))
     exportToCSV(exportRows, 'Item_Wise_Sauda_Rate_Summary')
   }

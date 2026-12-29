@@ -333,20 +333,18 @@ export interface BillSummary {
   totalEntries: number
   totalQuantityMT: number
   totalQuantityKG: number
-  totalRtgsAmount: number
   underBillingCount: number
   overBillingCount: number
   exactBillingCount: number
+  /** What is left to pay and to receive. Kept apart: never add or net them. */
   totalUnderBillingAmount: number
   totalOverBillingAmount: number
-  netRtgsPayable: number
   avgBillRate: number
   avgActualRate: number
   totalBills?: number
   totalMT?: number
   totalPayableRTGS?: number
   totalReceivableRTGS?: number
-  netRTGS?: number
   underCount?: number
   overCount?: number
   exactCount?: number

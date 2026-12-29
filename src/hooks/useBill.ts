@@ -8,7 +8,7 @@ import {
   fetchLinkedContractId,
   deleteBillSettlement as apiDeleteBill,
 } from '@/services/billingService'
-import { amountLeft, isUnrated, payBlock } from '@lib/agreedRate'
+import { sumLeft, isUnrated, payBlock } from '@lib/agreedRate'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
 import { BillSavedError, savedTitle } from '@lib/billSavedError'
 
@@ -129,32 +129,23 @@ export function useBill() {
       const underCount = filtered.filter((e) => e.billing_type === 'under').length
       const overCount = filtered.filter((e) => e.billing_type === 'over').length
       const exactCount = filtered.filter((e) => e.billing_type === 'exact').length
-      const totalPayableRTGS = filtered
-        .filter((e) => e.billing_type === 'under' && e.payment_status !== 'paid')
-        .reduce((acc, curr) => acc + Math.abs(amountLeft(curr)), 0)
-      const totalReceivableRTGS = filtered
-        .filter((e) => e.billing_type === 'over' && e.payment_status !== 'paid')
-        .reduce((acc, curr) => acc + Math.abs(amountLeft(curr)), 0)
-      const netRTGS = totalPayableRTGS - totalReceivableRTGS
+      const { toPay, toReceive } = sumLeft(filtered.filter((e) => e.payment_status !== 'paid'))
 
       return {
         totalEntries: totalBills,
         totalQuantityMT: Number(totalMT.toFixed(3)),
         totalQuantityKG: Math.round(totalMT * 1000),
-        totalRtgsAmount: totalPayableRTGS + totalReceivableRTGS,
         underBillingCount: underCount,
         overBillingCount: overCount,
         exactBillingCount: exactCount,
-        totalUnderBillingAmount: totalPayableRTGS,
-        totalOverBillingAmount: totalReceivableRTGS,
-        netRtgsPayable: netRTGS,
+        totalUnderBillingAmount: toPay,
+        totalOverBillingAmount: toReceive,
         avgBillRate: 0,
         avgActualRate: 0,
         totalBills,
         totalMT: Number(totalMT.toFixed(3)),
-        totalPayableRTGS,
-        totalReceivableRTGS,
-        netRTGS,
+        totalPayableRTGS: toPay,
+        totalReceivableRTGS: toReceive,
         underCount,
         overCount,
         exactCount,

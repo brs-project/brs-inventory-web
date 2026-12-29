@@ -11,7 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
-import { NOT_RATED, billBalance, excludedNote, isUnrated, payBlock, signedLeft, toInvoiceRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, billBalance, excludedNote, isUnrated, payBlock, signedLeft, toInvoiceRateOrNull, sumLeft } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import { BillAmount } from './BillAmount'
 import { useAuth } from '@hooks/useAuth'
@@ -173,8 +173,8 @@ export function BillTable({
     () => data.reduce((sum, e) => sum + (e.quantity_mt || 0), 0),
     [data]
   )
-  const overallLeft = useMemo(() => data.reduce((sum, e) => sum + leftOn(e), 0), [data])
-  const anyKnown = useMemo(() => data.some((e) => billBalance(e) !== null), [data])
+  const left = useMemo(() => sumLeft(data), [data])
+  const leftText = (n: number) => (data.length > 0 && left.known === 0 ? '—' : `₹${plain(n)}`)
   // Admin's total leaves out bills with either rate missing; the other roles' total leaves out bills with no invoice rate.
   const leftOutCount = useMemo(() => data.filter(isAdmin ? isUnrated : isAwaitingRate).length, [data, isAdmin])
   const leftOut = isAdmin ? excludedNote(leftOutCount) : leftOutCount > 0 ? `${leftOutCount} without an invoice rate, left out` : ''
@@ -657,10 +657,9 @@ export function BillTable({
           {data.length} bills, <span className="font-mono">{overallTotalMT.toFixed(3)}</span> MT
         </span>
         <span>
-          {isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}{' '}
-          <strong className="font-mono">{leftOutCount > 0 && leftOutCount === data.length ? '—' : plain(isAdmin ? overallLeft : overallInvoiceAmt)}</strong>
+          {!isAdmin && <>Invoice amount (₹) <strong className="font-mono">{leftOutCount > 0 && leftOutCount === data.length ? '—' : plain(overallInvoiceAmt)}</strong> · </>}
+          To pay <strong className="font-mono">{leftText(left.toPay)}</strong> · To receive <strong className="font-mono">{leftText(left.toReceive)}</strong>
           {leftOut && <span className="text-slate-500"> · {leftOut}</span>}
-          {!isAdmin && <> · Left to pay (₹) <strong className="font-mono">{anyKnown ? `${overallLeft < 0 ? '−' : ''}${plain(overallLeft)}` : '—'}</strong></>}
         </span>
       </div>
     </div>

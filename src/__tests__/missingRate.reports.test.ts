@@ -73,7 +73,7 @@ describe('bill exports', () => {
   })
   it('register totals leave unrated bills out and state the count', () => {
     const xl = getBillExcelConfig([bill(), unrated], undefined, undefined, true)
-    expect(xl.totalsRow?.rtgs_amount).toBe(20000)
+    expect(xl.totalsRow).toEqual({ date: 'TOTALS', quantity_mt: 20, to_pay: 20000, to_receive: 0 })
     expect(xl.summaryData).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
     expect(getBillPDFConfig([bill(), unrated], undefined, undefined, true).summaryItems).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
   })

@@ -288,15 +288,14 @@ export function RateVarianceReport() {
 function KpiStrip({ summary, loading, flagged, onFlagged }: { summary: RateVarianceSummary | undefined; loading: boolean; flagged: number; onFlagged: () => void }) {
   if (loading || !summary) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-20" />)}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}
       </div>
     )
   }
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      <Kpi label="Total quantity" value={`${qtyFmt.format(summary.total_qty_mt)} MT`} sub={`${qtyFmt.format(summary.total_qty_kg)} kg`} />
-      <Kpi label="Net variance" value={money(summary.net_variance)} accent={amountTone(summary.net_variance)} sub={`${summary.row_count} bills`} />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Kpi label="Total quantity" value={`${qtyFmt.format(summary.total_qty_mt)} MT`} sub={`${qtyFmt.format(summary.total_qty_kg)} kg · ${summary.row_count} bills`} />
       <Kpi label="Over-billed" value={`₹${inr.format(Math.abs(summary.over_billed_total))}`} accent="text-red-700" sub="Billed above actual" />
       <Kpi label="Under-billed" value={money(summary.under_billed_total)} accent="text-blue-700" sub="Billed below actual" />
       <Kpi
@@ -366,8 +365,10 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim }: { rows: RateVar
                 {qtyFmt.format(summary.total_qty_mt)} MT
                 <span className="block text-xs font-normal text-slate-500">{qtyFmt.format(summary.total_qty_kg)} kg</span>
               </td>
-              <td colSpan={3} />
-              <td className={cn('px-3 py-2.5 text-right tabular-nums', amountTone(summary.net_variance))}>{money(summary.net_variance)}</td>
+              <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums" colSpan={4}>
+                <span className="block text-red-700">Over-billed {money(summary.over_billed_total)}</span>
+                <span className="block text-blue-700">Under-billed {money(summary.under_billed_total)}</span>
+              </td>
               <td />
             </tr>
           </tfoot>
@@ -389,7 +390,6 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
             <th scope="col" className={thr}>Total qty (MT)</th>
             <th scope="col" className={thr}>Over-billed ₹</th>
             <th scope="col" className={thr}>Under-billed ₹</th>
-            <th scope="col" className={thr}>Net ₹</th>
             <th scope="col" className={thr}>Flagged</th>
           </tr>
         </thead>
@@ -405,7 +405,6 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
               <td className="px-3 py-2 text-right tabular-nums">{qtyFmt.format(g.total_qty_mt)}<span className="block text-xs text-slate-500">{qtyFmt.format(g.total_qty_kg)} kg</span></td>
               <td className="px-3 py-2 text-right tabular-nums text-red-700">{money(g.over_billed_total)}</td>
               <td className="px-3 py-2 text-right tabular-nums text-blue-700">{money(g.under_billed_total)}</td>
-              <td className={cn('px-3 py-2 text-right font-semibold tabular-nums', amountTone(g.net_variance))}>{money(g.net_variance)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{g.flagged_count}</td>
             </tr>
           ))}
@@ -418,7 +417,6 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
               <td className="px-3 py-2.5 text-right tabular-nums">{qtyFmt.format(summary.total_qty_mt)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums text-red-700">{money(summary.over_billed_total)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums text-blue-700">{money(summary.under_billed_total)}</td>
-              <td className={cn('px-3 py-2.5 text-right tabular-nums', amountTone(summary.net_variance))}>{money(summary.net_variance)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums">{summary.no_contract_count + summary.mismatch_count}</td>
             </tr>
           </tfoot>

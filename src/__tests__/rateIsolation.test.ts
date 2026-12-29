@@ -205,14 +205,17 @@ describe('getBillExcelConfig', () => {
     }
   })
 
-  it('non-admin totalsRow has no rtgs_amount', () => {
+  it('non-admin totalsRow has no rtgs_amount, to_pay or to_receive', () => {
     const cfg = getBillExcelConfig([bill], undefined, undefined, false)
     expect('rtgs_amount' in (cfg.totalsRow ?? {})).toBe(false)
+    expect('to_pay' in (cfg.totalsRow ?? {})).toBe(false)
+    expect('to_receive' in (cfg.totalsRow ?? {})).toBe(false)
   })
 
-  it('admin totalsRow includes rtgs_amount', () => {
+  it('admin totalsRow includes to_pay and to_receive', () => {
     const cfg = getBillExcelConfig([bill], undefined, undefined, true)
-    expect('rtgs_amount' in (cfg.totalsRow ?? {})).toBe(true)
+    expect('to_pay' in (cfg.totalsRow ?? {})).toBe(true)
+    expect('to_receive' in (cfg.totalsRow ?? {})).toBe(true)
   })
 })
 

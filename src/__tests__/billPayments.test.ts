@@ -7,12 +7,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Call = { target: string; op: string; payload?: Record<string, unknown> }
-const db = vi.hoisted(() => ({ calls: [] as Call[], info: {} as Record<string, unknown>, refuse: {} as Record<string, string>, bill: {} as Record<string, unknown>, balances: [] as unknown[], report: [] as unknown[], filters: [] as string[] }))
+const db = vi.hoisted(() => ({ calls: [] as Call[], info: {} as Record<string, unknown>, refuse: {} as Record<string, string>, bill: {} as Record<string, unknown>, balances: [] as unknown[], report: [] as unknown[], rpc: {} as Record<string, unknown>, filters: [] as string[] }))
 const session = vi.hoisted(() => ({ role: 'admin' }))
 
 vi.mock('@hooks/useAuth', () => ({ useAuth: () => ({ user: { role: session.role } }) }))
 vi.mock('@hooks/useMasterData', () => ({ useVehicles: () => ({ vehicles: [] }) }))
-vi.mock('@/hooks/usePartyRates', () => ({ usePartyRateLookup: () => ({ rate: null, notFound: false, isLoading: false }) }))
+vi.mock('@/hooks/usePartyRates', () => ({ usePartyRateLookup: () => ({ rate: null, notFound: false, isLoading: false }), useRateUnit: () => '₹/kg' }))
 vi.mock('@/services/masterRatesService', () => ({ fetchRateMap: async () => new Map() }))
 vi.mock('@/services/supabaseClient', () => {
   const chain = (call: Call, rows: () => unknown) => {
@@ -30,7 +30,7 @@ vi.mock('@/services/supabaseClient', () => {
   const client = {
     from: (t: string) => chain({ target: t, op: 'select' }, () => (t === 'bill_settlements' ? db.bill : [])),
     rpc: (fn: string, payload?: Record<string, unknown>) =>
-      chain({ target: fn, op: 'rpc', payload }, () => (fn === 'get_bill_payments' ? db.info : fn === 'get_bill_balances' ? db.balances : fn === 'get_rate_difference_details' ? db.report : fn.startsWith('get_bill_settlements') ? [db.bill].flat() : 'id')),
+      chain({ target: fn, op: 'rpc', payload }, () => (fn in db.rpc ? db.rpc[fn] : fn === 'get_bill_payments' ? db.info : fn === 'get_bill_balances' ? db.balances : fn === 'get_rate_difference_details' ? db.report : fn.startsWith('get_bill_settlements') ? [db.bill].flat() : 'id')),
   }
   return { default: client, supabase: client }
 })
@@ -44,14 +44,20 @@ import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
 import { QuickSettleModal } from '@components/inventory/hub/QuickSettleModal'
 import { useBill } from '@hooks/useBill'
-import { getBillCSVData, getPendingRTGSExcelConfig, getPendingRTGSPDFConfig, unpaidForBank } from '@lib/reportConfigs'
+import { getBillCSVData, getBillExcelConfig, getBillPDFConfig, getPendingRTGSExcelConfig, getPendingRTGSPDFConfig, unpaidForBank } from '@lib/reportConfigs'
 import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { agreedRateField, agreedRateProblem } from '@lib/billFormRules'
 import { fetchRateDifferenceDetails } from '../services/reportService'
 import { groupDealsByParty, statementLines, summarizeDeals } from '@lib/rateDifference'
 import { useDashboard } from '@hooks/useDashboard'
 import RateDifferenceReport from '../pages/reports/RateDifferenceReport'
+import RateVarianceReport from '../pages/reports/RateVarianceReport'
 import { InventoryHub } from '../pages/inventory/InventoryHub'
+import { BillSummaryBar } from '@components/billing/BillSummaryBar'
+import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
+import { PendingTable } from '@components/billing/pending/PendingTable'
+import { ItemWiseSaudaTable } from '@components/reports/ItemWiseSaudaTable'
+import { fetchVarianceByParty } from '../services/rateVarianceService'
 import { createBillSettlement, deleteBillSettlement, fetchBillSettlements, settleBillPayment, updateBillSettlement } from '../services/billingService'
 
 const P = '11111111-1111-4111-8111-111111111111'
@@ -71,6 +77,7 @@ beforeEach(() => {
   db.refuse = {}
   db.balances = []
   db.report = []
+  db.rpc = {}
   db.filters.length = 0
   db.bill = { id: 'b1-0000-0000', party_id: P, quality_grade_id: G, lorry_no: 'L1', bill_date: '2026-12-01', quantity_mt: 10, quantity_kg: 10000, bill_rate: 38, actual_rate: 40, payment_status: 'pending', created_at: null }
   as('admin')
@@ -228,7 +235,7 @@ describe('a part-paid bill counts only what is left', () => {
     db.bill = { ...db.bill, payment_status: 'partial', amount_paid: 15000 }
     const { result } = renderHook(() => useBill())
     await waitFor(() => expect(result.current.entries).toHaveLength(1))
-    expect(result.current.getBillSummary()).toMatchObject({ totalPayableRTGS: 5000, netRTGS: 5000 })
+    expect(result.current.getBillSummary()).toMatchObject({ totalPayableRTGS: 5000, totalReceivableRTGS: 0 })
   })
   it.each([['under', 20000, [5000, 20000], '25,000.00'], ['over', -20000, [20000], '20,000.00']] as const)('in the bank export, %s-billed', (billing_type, rtgs_amount, rows, total) => {
     const c = getPendingRTGSExcelConfig([bill({ billing_type, rtgs_amount, amount_paid: 15000 }), bill({ payment_status: 'pending' })], true)
@@ -487,6 +494,155 @@ describe('money to pay and money to receive are never netted', () => {
     const data = await fetchBillSettlements()
     show(createElement(BillTable, { data, onView: none, onEdit: none, onDelete: none, onMarkAsPaid: none }))
     expect(loads.filter((l) => buttons(l.lorry).includes('Record payment')).map((l) => l.lorry).sort()).toEqual(['PAY-NEW', 'PAY-PART', 'REC-NEW', 'REC-PART'])
+  })
+
+  it.each(['admin', 'manager'])('Bills, %s: the total at the foot is split, using what is left', async (role) => {
+    withLoads(role)
+    show(createElement(BillTable, { data: await fetchBillSettlements(), onView: none, onEdit: none, onDelete: none }))
+    const foot = text().slice(text().lastIndexOf('7 bills'))
+    expect(foot).toContain('To pay ₹60,000.00')
+    expect(foot).toContain('To receive ₹42,000.00')
+    expect(foot).not.toMatch(NETTED)
+    expect(foot).not.toMatch(/Amount to pay|Left to pay/)
+    if (role === 'admin') expect(foot).toContain('1 not rated, left out')
+    else expect(foot).not.toMatch(RATE)
+  })
+  it.each(['admin', 'manager'])('Bills, %s: only money to receive is never shown as money to pay', async (role) => {
+    withLoads(role)
+    show(createElement(BillTable, { data: (await fetchBillSettlements()).filter((b) => b.lorry_number === 'REC-PART'), onView: none, onEdit: none, onDelete: none }))
+    const foot = text().slice(text().lastIndexOf('1 bills'))
+    expect(foot).toContain('To pay ₹0.00')
+    expect(foot).toContain('To receive ₹30,000.00')
+  })
+  it('Bills, Manager: a dash for both totals when no amount is known', async () => {
+    withLoads('manager')
+    show(createElement(BillTable, { data: [masked('PAY', { balance: undefined })], onView: none, onEdit: none, onDelete: none }))
+    expect(text().slice(text().lastIndexOf('1 bills'))).toMatch(/To pay —.*To receive —/)
+  })
+
+  it.each(['admin', 'manager'])('Bills summary, %s: what is left each way, and no netted or added figure', async (role) => {
+    withLoads(role)
+    const { result } = renderHook(() => useBill())
+    await waitFor(() => expect(result.current.entries).toHaveLength(7))
+    const summary = result.current.getBillSummary()
+    expect(summary).toMatchObject({ totalPayableRTGS: 60000, totalReceivableRTGS: 42000, totalUnderBillingAmount: 60000, totalOverBillingAmount: 42000 })
+    expect(Object.values(summary)).not.toContain(18000)
+    expect(Object.values(summary)).not.toContain(102000)
+    show(createElement(BillSummaryBar, { summary }))
+    expect(text()).toContain('To pay₹60,000.00')
+    expect(text()).toContain('To receive₹42,000.00')
+    expect(text()).not.toMatch(NETTED)
+    expect(text()).not.toMatch(/net /i)
+  })
+
+  it('Bill register, Excel and PDF: To pay and To receive have their own column and total', async () => {
+    withLoads('admin')
+    const bills = await fetchBillSettlements()
+    const { result } = renderHook(() => useBill())
+    await waitFor(() => expect(result.current.entries).toHaveLength(7))
+    for (const summary of [undefined, result.current.getBillSummary()]) {
+      const xl = getBillExcelConfig(bills, summary, undefined, true)
+      const pdf = getBillPDFConfig(bills, summary, undefined, true)
+      expect(xl.headers.map((h) => h.key)).toEqual(expect.arrayContaining(['rtgs_amount', 'to_pay', 'to_receive']))
+      expect(pdf.columns.map((c) => c.dataKey)).toEqual(expect.arrayContaining(['rtgs_amount', 'to_pay', 'to_receive']))
+      for (const [c, items] of [[xl, xl.summaryData!], [pdf, pdf.summaryItems!]] as const) {
+        expect(c.totalsRow).toMatchObject({ to_pay: 60000, to_receive: 42000 })
+        expect(c.totalsRow).not.toHaveProperty('rtgs_amount')
+        expect(items).toContainEqual({ label: 'To pay', value: '₹60,000.00' })
+        expect(items).toContainEqual({ label: 'To receive', value: '₹42,000.00' })
+        expect(JSON.stringify(items)).not.toMatch(NETTED)
+        expect(JSON.stringify(items)).not.toMatch(/net rtgs/i)
+        const cell = (lorry: string) => { const row = c.data.find((d) => d.lorry_number === lorry)!; return [row.to_pay, row.to_receive] }
+        expect([cell('PAY-PART'), cell('REC-PART'), cell('PAY-PAID'), cell('UNRATED')]).toEqual([[40000, 0], [0, 30000], [0, 0], ['Not rated', 'Not rated']])
+      }
+    }
+  })
+  it('Bill register, Manager: still no amounts from the agreed rate', async () => {
+    withLoads('manager')
+    const bills = await fetchBillSettlements()
+    const xl = getBillExcelConfig(bills, undefined, undefined, false)
+    expect(xl.headers.map((h) => h.key).join()).not.toMatch(/to_pay|to_receive|rtgs_amount/)
+    expect(xl.totalsRow).toEqual({ date: 'TOTALS', quantity_mt: 130 })
+  })
+
+  it('Unpaid bills table: both totals, using what is left', async () => {
+    withLoads('admin')
+    const data = (await fetchBillSettlements()).filter((b) => b.payment_status !== 'paid')
+    show(createElement(PendingTable, { data, selectedIds: [], onToggleSelectAll: none, onToggleSelectRow: none, onView: none, onEdit: none, onDelete: none, onMarkAsPaid: none, isFiltered: false } as never))
+    const foot = document.querySelector('tfoot')!.textContent!
+    expect(foot).toContain('To pay₹60,000.00')
+    expect(foot).toContain('To receive₹42,000.00')
+    expect(foot).not.toMatch(NETTED)
+    expect(foot).not.toMatch(/net payable/i)
+  })
+  it('Settling several bills: both totals, using what is left', async () => {
+    withLoads('admin')
+    const bulkEntries = (await fetchBillSettlements()).filter((b) => b.payment_status !== 'paid' && b.lorry_number !== 'UNRATED')
+    show(createElement(MarkAsPaidModal, { open: true, onClose: none, bulkEntries, onConfirm: async () => {} }))
+    expect(text()).toContain('To pay₹60,000.00')
+    expect(text()).toContain('To receive₹42,000.00')
+    expect(text()).not.toMatch(NETTED)
+  })
+
+  /** The same seven loads as the database returns them for Rate Variance. The database still sends its net figure; no screen may show it. */
+  const withVariance = () => {
+    withLoads('admin')
+    const rows = loads.map((l) => ({ id: l.lorry, txn_date: today, lorry_no: l.lorry, party_id: l.supplier, party_code: null, party_name: l.supplier, qty_kg: l.mt * 1000, qty_mt: l.mt, actual_rate: l.agreed, bill_rate: l.inv, rate_diff: l.agreed === null ? null : l.agreed - l.inv, variance_amount: l.signed, variance_type: l.signed === null ? 'UNRATED' : l.signed < 0 ? 'OVER' : 'UNDER' }))
+    const party = (id: string, over: number, under: number) => ({ party_id: id, party_code: null, party_name: id, party_city: null, bill_count: 3, total_qty_kg: 1, total_qty_mt: 1, over_billed_total: over, under_billed_total: under, net_variance: over + under, flagged_count: 0 })
+    db.rpc = {
+      get_rate_variance_report: rows,
+      get_rate_variance_summary: [{ row_count: 7, total_qty_kg: 130000, total_qty_mt: 130, net_variance: 48000, over_billed_total: -112000, under_billed_total: 160000, no_contract_count: 0, mismatch_count: 0 }],
+      // The database sorts by its net figure: C (net −90,000) first
+      get_rate_variance_by_party: [party('Supplier C', -90000, 0), party('Supplier A', -80000, 120000), party('Supplier B', -32000, 40000)],
+      get_rate_variance_unbilled: [],
+    }
+  }
+  const openVariance = async (tab?: string) => {
+    withVariance()
+    show(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(RateVarianceReport)))
+    await waitFor(() => expect(document.querySelector('tfoot')).toBeTruthy())
+    if (tab) fireEvent.click(screen.getByRole('tab', { name: tab }))
+  }
+  it('Rate Variance, cards and bill list: over-billed and under-billed, no net', async () => {
+    await openVariance()
+    expect(text()).toContain('Over-billed₹1,12,000.00')
+    expect(text()).toContain('Under-billed+₹1,60,000.00')
+    expect(text()).toContain('7 bills')
+    const foot = document.querySelector('tfoot')!.textContent!
+    expect(foot).toContain('Over-billed −₹1,12,000.00')
+    expect(foot).toContain('Under-billed +₹1,60,000.00')
+    expect(text()).not.toMatch(NETTED)
+    expect(text()).not.toMatch(/net variance/i)
+  })
+  it('Rate Variance, by firm: no net column or total', async () => {
+    await openVariance('Party-wise Summary')
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Under-billed ₹' })).toBeTruthy())
+    expect(screen.queryByRole('columnheader', { name: /net/i })).toBeNull()
+    const foot = document.querySelector('tfoot')!.textContent!
+    expect(foot).toContain('−₹1,12,000.00+₹1,60,000.00')
+    expect(document.querySelector('table')!.textContent).not.toMatch(NETTED)
+    expect(document.querySelector('tbody')!.textContent).not.toMatch(/₹8,000\.00/)
+  })
+  it('Rate Variance, by firm: sorted by under-billed, then over-billed, not by the net', async () => {
+    withVariance()
+    const f = { dateFrom: today, dateTo: today, partyId: 'all', gradeId: 'all', billType: 'all', settlement: 'all', flaggedOnly: false } as const
+    expect((await fetchVarianceByParty(f)).map((r) => r.party_id)).toEqual(['Supplier A', 'Supplier B', 'Supplier C'])
+  })
+
+  it('Item-wise CSV: no column with the two directions netted', async () => {
+    withLoads('admin')
+    db.rpc = { get_item_wise_sauda_summary: [{ scrap_grade_name: 'HMS', hsn_code: '7204', total_deals: 2, total_quantity_mt: 80, weighted_avg_sauda_rate: 42.5, min_sauda_rate: 40, max_sauda_rate: 45, total_sauda_value_inr: 3400000, total_rtgs_difference_inr: 40000 }] }
+    const files: Blob[] = []
+    Object.assign(URL, { createObjectURL: (b: Blob) => { files.push(b); return 'blob:x' }, revokeObjectURL: none })
+    show(createElement(ItemWiseSaudaTable))
+    await waitFor(() => expect(screen.getAllByText('HMS').length).toBeGreaterThan(0))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(none)
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/ }))
+    click.mockRestore()
+    const csv = await new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsText(files[0]) })
+    expect(csv).toContain('"Total agreed value (INR)"')
+    expect(csv).toContain('3400000.00')
+    expect(csv).not.toMatch(/RTGS Difference|40000\.00/)
   })
 
   it('Rate Difference totals', async () => {

@@ -125,8 +125,8 @@ const csvCell = (v: string | number | null): string => {
 
 /**
  * CSV text for the whole filtered set. Numbers are plain (no rupee sign, no commas) so Excel reads them.
- * Columns are in the same order as the ledger on screen. The last line is the footer, worked out from the rows
- * above it, so it can never disagree with them.
+ * Columns are in the same order as the ledger on screen. The last three lines are the footer, worked out from
+ * the rows above it, so it can never disagree with them.
  */
 export function buildVarianceCsv(args: {
   rows: RateVarianceRow[]
@@ -147,11 +147,9 @@ export function buildVarianceCsv(args: {
       `Actual rate (${rateUnit})`, `Bill rate (${rateUnit})`, 'Rate diff (Actual - Bill)', 'Variance (INR)', 'Variance type', 'Contract',
     ].map(csvCell).join(',')
   )
-  let total = 0
   let mt = 0
   let kg = 0
   for (const r of rows) {
-    total += r.variance_amount ?? 0
     mt += r.qty_mt
     kg += r.qty_kg
     lines.push(
@@ -162,15 +160,19 @@ export function buildVarianceCsv(args: {
       ].map(csvCell).join(',')
     )
   }
-  const r2 = (n: number) => Math.round(n * 100) / 100
   const r3 = (n: number) => Math.round(n * 1000) / 1000
-  lines.push(
-    ['Total', '', '', '', '', '', '', r3(mt), r3(kg), '', '', '', r2(total), '', ''].map(csvCell).join(',')
-  )
+  const { over, under } = varianceTotals(rows)
+  const totalLine = (label: string, qtyMt: number | '', qtyKg: number | '', amount: number | '') =>
+    lines.push([label, '', '', '', '', '', '', qtyMt, qtyKg, '', '', '', amount, '', ''].map(csvCell).join(','))
+  totalLine('Total', r3(mt), r3(kg), '')
+  totalLine('Total over-billed', '', '', over)
+  totalLine('Total under-billed', '', '', under)
   return '﻿' + lines.join('\r\n')
 }
 
-/** Sum of rounded row values, to 2 decimals: what a footer shows. */
-export function sumRows(rows: Pick<RateVarianceRow, 'variance_amount'>[]): number {
-  return Math.round(rows.reduce((t, r) => t + (r.variance_amount ?? 0), 0) * 100) / 100
+/** Sums of the rounded row values, to 2 decimals. Over-billed (negative) and under-billed are kept apart, never netted. */
+export function varianceTotals(rows: Pick<RateVarianceRow, 'variance_amount'>[]): { over: number; under: number } {
+  const total = (pick: (n: number) => boolean) =>
+    Math.round(rows.reduce((t, r) => t + (r.variance_amount !== null && pick(r.variance_amount) ? r.variance_amount : 0), 0) * 100) / 100
+  return { over: total((n) => n < 0), under: total((n) => n > 0) }
 }
