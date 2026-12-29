@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { X, Loader2, AlertCircle } from 'lucide-react'
 import { formatCurrency } from '@lib/billCalculations'
-import { NOT_RATED, payBlock } from '@lib/agreedRate'
+import { NOT_RATED, payBlock, sumLeft } from '@lib/agreedRate'
 import type { BillEntry } from '@types'
 
 export interface MarkAsPaidModalProps {
@@ -30,7 +30,11 @@ export function MarkAsPaidModal({
   const targets = isBulk ? bulkEntries : entry ? [entry] : []
   /** There is no amount to pay until every bill here has both rates. */
   const blocked = targets.map(payBlock).find((m) => m !== null) ?? null
-  const totalAmount = targets.reduce((sum, t) => sum + (t.rtgs_amount || 0), 0)
+  const { toPay, toReceive } = sumLeft(targets)
+  /** Both when there is money each way; otherwise only the one that applies. */
+  const amounts = blocked
+    ? [['To pay', NOT_RATED]]
+    : [...(toPay > 0 || toReceive === 0 ? [['To pay', formatCurrency(toPay)]] : []), ...(toReceive > 0 ? [['To receive', formatCurrency(toReceive)]] : [])]
 
   const [rtgsReference, setRtgsReference] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -130,11 +134,13 @@ export function MarkAsPaidModal({
         </div>
 
         {/* OUTSTANDING AMOUNT HERO STRIP */}
-        <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-          <span className="text-sm text-gray-600">To pay</span>
-          <span className="text-base font-semibold tabular-nums text-gray-900">
-            {blocked ? NOT_RATED : formatCurrency(totalAmount)}
-          </span>
+        <div className="px-5 py-3 border-b border-gray-100 space-y-1">
+          {amounts.map(([label, amount]) => (
+            <div key={label} className="flex items-center justify-between">
+              <span className="text-sm text-gray-600">{label}</span>
+              <span className="text-base font-semibold tabular-nums text-gray-900">{amount}</span>
+            </div>
+          ))}
         </div>
 
         {/* FORM */}

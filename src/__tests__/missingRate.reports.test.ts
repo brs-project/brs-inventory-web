@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BillEntry } from '@types'
 import type { RateDifferenceDetailRow } from '@/services/reportService'
-import { amountDue, excludedNote, isUnrated, settleProblem, toRateOrNull } from '@lib/agreedRate'
+import { amountDue, excludedNote, isUnrated, payBlock, toRateOrNull } from '@lib/agreedRate'
 import { agreedRateProblem, agreedRateToSend, mayAutofillAgreedRate } from '@lib/billFormRules'
 import { buildPartyItemMatrix, compareDeals, dealExportRows, groupDealsByParty, statementLines, summarizeDeals, summarizeDealsByItem } from '@lib/rateDifference'
 import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal } from '@lib/agreedRateReport'
@@ -33,12 +33,11 @@ describe('shared rules', () => {
     expect([bill(), unrated, zero].map(amountDue)).toEqual([20000, null, -380000])
     expect([bill(), unrated, zero].map(isUnrated)).toEqual([false, true, false])
   })
-  it('paying needs a rate, unless the bill already had that status', () => {
-    expect(settleProblem(null, 'paid', 'pending')).toMatch(/agreed rate/i)
-    expect(settleProblem(null, 'partial', 'pending')).toMatch(/agreed rate/i)
-    expect(settleProblem(null, 'pending', 'pending')).toBeNull()
-    expect(settleProblem(null, 'paid', 'paid')).toBeNull()
-    expect(settleProblem(0, 'paid', 'pending')).toBeNull()
+  it('paying needs both rates, whatever the status', () => {
+    for (const payment_status of ['pending', 'partial', 'paid'] as const) expect(payBlock(bill({ ...unrated, payment_status }))).toMatch(/agreed rate/i)
+    expect(payBlock(bill({ actual_rate: 0, billing_type: 'unrated' }))).toMatch(/agreed rate/i) // how a stored 0 loads
+    expect(payBlock(bill({ bill_rate: null }))).toMatch(/invoice rate/i)
+    expect(payBlock(bill())).toBeNull()
   })
   it('the note says how many were left out, and is empty for none', () => {
     expect(excludedNote(0)).toBe('')
@@ -74,7 +73,7 @@ describe('bill exports', () => {
   })
   it('register totals leave unrated bills out and state the count', () => {
     const xl = getBillExcelConfig([bill(), unrated], undefined, undefined, true)
-    expect(xl.totalsRow?.rtgs_amount).toBe(20000)
+    expect(xl.totalsRow).toEqual({ date: 'TOTALS', quantity_mt: 20, to_pay: 20000, to_receive: 0 })
     expect(xl.summaryData).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
     expect(getBillPDFConfig([bill(), unrated], undefined, undefined, true).summaryItems).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
   })
@@ -95,13 +94,13 @@ describe('bill exports', () => {
 
 describe('rate difference report', () => {
   it('money totals and the average leave unrated deals out; weight and deals keep them', () => {
-    expect(summarizeDeals([deal(), noRate])).toEqual({ totalQty: 40, totalPayable: 20000, totalPaid: 5000, netBalance: 15000, weightedAvgDiff: 2, highDiffCount: 0, unratedCount: 1 })
+    expect(summarizeDeals([deal(), noRate])).toEqual({ totalQty: 40, toPay: 15000, toReceive: 0, paid: 5000, received: 0, weightedAvgDiff: 2, highDiffCount: 0, unratedCount: 1 })
   })
   it('with no rated deal the average is null, not 0', () => {
     expect(summarizeDeals([noRate])).toMatchObject({ weightedAvgDiff: null, unratedCount: 1 })
   })
   it('by supplier', () => {
-    expect(groupDealsByParty([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, totalQty: 40, totalPayable: 20000, totalPaid: 5000, netBalance: 15000, unratedCount: 1 })
+    expect(groupDealsByParty([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, totalQty: 40, toPay: 15000, toReceive: 0, paid: 5000, received: 0, unratedCount: 1 })
   })
   it('by grade: the agreed average uses rated weight only', () => {
     expect(summarizeDealsByItem([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, avgBillRate: 38, weightedAvgSaudaRate: 40, weightedAvgDiff: 2, totalDiffAmount: 20000, unratedCount: 1 })
@@ -112,9 +111,9 @@ describe('rate difference report', () => {
   })
   it('matrix cells, rows and columns count unrated deals', () => {
     const m = buildPartyItemMatrix([deal(), noRate, { ...noRate, item_name: 'Turning' }])
-    expect(m.rows[0].items).toEqual({ HMS: { payable: 20000, qty: 40, rated: 1 }, Turning: { payable: 0, qty: 30, rated: 0 } })
-    expect(m.columnTotals.Turning).toEqual({ payable: 0, qty: 30, rated: 0 })
-    expect(m.grandPayable).toBe(20000)
+    expect(m.rows[0].items).toEqual({ HMS: { toPay: 15000, toReceive: 0, paid: 5000, received: 0, qty: 40, rated: 1 }, Turning: { toPay: 0, toReceive: 0, paid: 0, received: 0, qty: 30, rated: 0 } })
+    expect(m.columnTotals.Turning).toEqual({ toPay: 0, toReceive: 0, paid: 0, received: 0, qty: 30, rated: 0 })
+    expect(m.grand).toEqual({ toPay: 15000, toReceive: 0, paid: 5000, received: 0, qty: 70, rated: 1 })
   })
   it('the supplier statement and CSV say "Not rated" and never show 0 or null', () => {
     const text = statementLines(groupDealsByParty([deal(), noRate])[0], '2026-12-01', '2026-12-31').join('\n')
@@ -125,8 +124,10 @@ describe('rate difference report', () => {
   })
   it('the statement of a supplier with no rated deal shows no ₹0 total', () => {
     const text = statementLines(groupDealsByParty([noRate])[0], '2026-12-01', '2026-12-31').join('\n')
-    expect(text).toContain('*Total Payable:* Not rated')
-    expect(text).toContain('*Net Outstanding Balance:* Not rated')
+    expect(text).toContain('*To pay (BRS pays you):* Not rated')
+    expect(text).toContain('*To receive (you pay BRS):* Not rated')
+    expect(text).toContain('*Paid:* Not rated')
+    expect(text).toContain('*Received:* Not rated')
   })
   it('sorting puts unrated deals last in both directions', () => {
     for (const dir of ['asc', 'desc'] as const) {
@@ -158,13 +159,13 @@ describe('Inventory Hub', () => {
   it('difference and amount', () => {
     expect(hubBillMoney(item())).toEqual({ unrated: false, diff: 2, amount: 20000 })
     expect(hubBillMoney(item({ actual_rate: null }))).toEqual({ unrated: true, diff: null, amount: null })
-    expect(hubBillMoney(item({ actual_rate: 0 }))).toEqual({ unrated: false, diff: -38, amount: -380000 })
+    expect(hubBillMoney(item({ actual_rate: 0 }))).toEqual({ unrated: true, diff: null, amount: null })
     expect(hubBillMoney(item({ bill_rate: 0 }))).toEqual({ unrated: false, diff: null, amount: null })
   })
   it('export', () => {
     expect(hubBillExportRow(item({ actual_rate: null }), true)).toMatchObject({ rate_per_kg: 'Not rated', difference: 'Not rated', amount: 'Not rated' })
     expect(hubBillExportRow(item(), true)).toMatchObject({ rate_per_kg: '40.00', difference: '2.00', amount: 20000 })
-    expect(hubBillExportRow(item({ actual_rate: 0 }), true)).toMatchObject({ rate_per_kg: '—', difference: '-38.00', amount: -380000 })
+    expect(hubBillExportRow(item({ actual_rate: 0 }), true)).toMatchObject({ rate_per_kg: 'Not rated', difference: 'Not rated', amount: 'Not rated' })
     expect(JSON.stringify(hubBillExportRow(item({ actual_rate: null }), false))).not.toMatch(/Not rated|rate_per_kg/)
   })
 })

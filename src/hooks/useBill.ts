@@ -8,7 +8,7 @@ import {
   fetchLinkedContractId,
   deleteBillSettlement as apiDeleteBill,
 } from '@/services/billingService'
-import { isUnrated, payBlock } from '@lib/agreedRate'
+import { sumLeft, isUnrated, payBlock } from '@lib/agreedRate'
 import type { BillEntry, BillFilters, BillSummary, Party } from '@types'
 import { BillSavedError, savedTitle } from '@lib/billSavedError'
 
@@ -129,32 +129,23 @@ export function useBill() {
       const underCount = filtered.filter((e) => e.billing_type === 'under').length
       const overCount = filtered.filter((e) => e.billing_type === 'over').length
       const exactCount = filtered.filter((e) => e.billing_type === 'exact').length
-      const totalPayableRTGS = filtered
-        .filter((e) => e.billing_type === 'under' && e.payment_status !== 'paid')
-        .reduce((acc, curr) => acc + Math.abs(curr.rtgs_amount), 0)
-      const totalReceivableRTGS = filtered
-        .filter((e) => e.billing_type === 'over' && e.payment_status !== 'paid')
-        .reduce((acc, curr) => acc + Math.abs(curr.rtgs_amount), 0)
-      const netRTGS = totalPayableRTGS - totalReceivableRTGS
+      const { toPay, toReceive } = sumLeft(filtered.filter((e) => e.payment_status !== 'paid'))
 
       return {
         totalEntries: totalBills,
         totalQuantityMT: Number(totalMT.toFixed(3)),
         totalQuantityKG: Math.round(totalMT * 1000),
-        totalRtgsAmount: totalPayableRTGS + totalReceivableRTGS,
         underBillingCount: underCount,
         overBillingCount: overCount,
         exactBillingCount: exactCount,
-        totalUnderBillingAmount: totalPayableRTGS,
-        totalOverBillingAmount: totalReceivableRTGS,
-        netRtgsPayable: netRTGS,
+        totalUnderBillingAmount: toPay,
+        totalOverBillingAmount: toReceive,
         avgBillRate: 0,
         avgActualRate: 0,
         totalBills,
         totalMT: Number(totalMT.toFixed(3)),
-        totalPayableRTGS,
-        totalReceivableRTGS,
-        netRTGS,
+        totalPayableRTGS: toPay,
+        totalReceivableRTGS: toReceive,
         underCount,
         overCount,
         exactCount,
@@ -183,9 +174,6 @@ export function useBill() {
       quantityMt?: number
       actualRate?: number
       billRate?: number
-      paymentStatus?: string
-      bankUtr?: string | null
-      paymentMode?: string | null
       notes?: string | null
       quality_grade_id?: string
       qualityGradeId?: string
@@ -208,9 +196,6 @@ export function useBill() {
         bill_rate: data.billRate ?? data.bill_rate,
         lorry_no: data.lorry_no || data.lorryNo || data.lorry_number,
         lorry_number: data.lorry_number,
-        payment_status: data.paymentStatus || data.payment_status || 'pending',
-        bank_utr: data.bankUtr || data.bank_utr || data.rtgs_reference,
-        payment_mode: data.paymentMode || (data as any).payment_mode || 'RTGS',
         notes: data.notes || data.remarks,
       })
 
@@ -245,8 +230,6 @@ export function useBill() {
         quantity_mt: data.quantity_mt,
         actual_rate: data.actual_rate,
         bill_rate: data.bill_rate,
-        payment_status: data.payment_status,
-        bank_utr: data.rtgs_reference,
         notes: data.remarks,
       })
 

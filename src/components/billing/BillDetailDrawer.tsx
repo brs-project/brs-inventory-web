@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { formatCurrency } from '@lib/billCalculations'
-import { NOT_RATED, isUnrated, payBlock } from '@lib/agreedRate'
+import { NOT_RATED, billBalance, isUnrated, payBlock } from '@lib/agreedRate'
 import { StatusText } from '@components/ui/StatusDot'
+import { PaymentPanel } from './PaymentPanel'
 import type { BillEntry } from '@types'
 
 export interface BillDetailDrawerProps {
@@ -13,6 +14,8 @@ export interface BillDetailDrawerProps {
   onEdit?: (entry: BillEntry) => void
   onMarkAsPaid?: (entry: BillEntry) => void
   onDelete?: (entry: BillEntry) => void
+  /** A payment was reversed here, so the list is out of date. */
+  onPaymentsChanged?: () => void
   /** When false, actual_rate, rate_diff, and Pay/Recover text are hidden. */
   isAdmin?: boolean
 }
@@ -32,7 +35,7 @@ function Row({ label, value, strong }: { label: string; value: React.ReactNode; 
 }
 
 /** Right drawer: what the bill is, how the amount is worked out, and where settlement stands. */
-export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, onDelete, isAdmin = false }: BillDetailDrawerProps) {
+export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, onDelete, onPaymentsChanged, isAdmin = false }: BillDetailDrawerProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
 
@@ -54,17 +57,19 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
 
   const isUnder = entry.billing_type === 'under'
   const isOver = entry.billing_type === 'over'
-  const isExact = entry.billing_type === 'exact' && entry.bill_rate !== null
+  // Only Admin knows that nothing is owed. For everyone else 'exact' just means the agreed rate is hidden.
+  const isExact = isAdmin && entry.billing_type === 'exact' && entry.bill_rate !== null
   const unrated = isUnrated(entry)
   const needsInvoice = entry.bill_rate === null
   const kg = entry.quantity_kg || entry.quantity_mt * 1000
   const diff = Math.abs(entry.rate_difference ?? 0)
   const amount = Math.abs(entry.rtgs_amount)
+  const left = billBalance(entry)?.left ?? 0
   const supplier = entry.parties?.party_name || '—'
 
   const settled = entry.payment_status === 'paid'
   const partial = entry.payment_status === 'partial'
-  const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact && payBlock(entry) === null
+  const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact && payBlock(entry) === null && !(entry.balance && !entry.balance.left)
   const statusLabel = isExact ? 'Nothing to pay' : settled ? 'Settled' : partial ? 'Part paid' : 'Pending'
   const statusTone = isExact ? 'neutral' : settled ? 'success' : partial ? 'warning' : 'warning'
   const utr = entry.rtgs_reference || entry.bank_utr || entry.bankUtr
@@ -116,8 +121,8 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
             </dl>
             {isAdmin && (
               <p className="mt-2 text-sm text-zinc-700">
-                {isUnder && `Invoice is below the agreed rate. Pay ${formatCurrency(amount)} by RTGS.`}
-                {isOver && `Invoice is above the agreed rate. Recover ${formatCurrency(amount)} from the supplier.`}
+                {isUnder && `Invoice is below the agreed rate. ${left > 0 ? `Pay ${formatCurrency(left)} by RTGS.` : 'Paid in full.'}`}
+                {isOver && `Invoice is above the agreed rate. ${left > 0 ? `Recover ${formatCurrency(left)} from the supplier.` : 'Received in full.'}`}
                 {isExact && 'Invoice matches the agreed rate. No adjustment.'}
                 {unrated && !needsInvoice && 'This bill has no agreed rate yet. Enter it to work out the amount and settle the bill.'}
               </p>
@@ -131,6 +136,9 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
               <Row label="Status" value={<StatusText label={statusLabel} tone={statusTone} />} />
               <Row label="UTR / RTGS ref" value={utr ? <span className="font-id">{utr}</span> : '—'} />
             </dl>
+            {!needsInvoice && !unrated && (
+              <PaymentPanel key={`${entry.id}-${entry.payment_status}-${entry.updated_at}`} billId={entry.id} canReverse={isAdmin} onChanged={() => onPaymentsChanged?.()} />
+            )}
           </section>
 
           <section aria-label="Details">
@@ -181,7 +189,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                 }}
                 className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
               >
-                Mark settled
+                Record payment
               </button>
             )}
           </div>

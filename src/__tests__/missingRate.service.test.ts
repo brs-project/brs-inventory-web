@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   saved: {} as Record<string, unknown>,
   readError: null as null | { message: string; code?: string },
   view: [] as Record<string, unknown>[],
+  refuse: null as null | string,
 }))
 
 vi.mock('../services/supabaseClient', () => {
@@ -37,6 +38,7 @@ vi.mock('../services/supabaseClient', () => {
     },
     rpc: (fn: string, args?: unknown) =>
       chain({ target: fn, op: 'rpc', args }, () => {
+        if (db.refuse && ['settle_bill', 'record_bill_payment'].includes(fn)) return { data: null, error: { message: db.refuse } }
         if (fn === 'get_bill_settlements_admin') return { data: db.readError ? null : [db.saved], error: db.readError }
         if (fn === 'get_bill_settlements_billing') return { data: [db.saved], error: null }
         return { data: db.view, error: null }
@@ -47,8 +49,11 @@ vi.mock('../services/supabaseClient', () => {
 
 import { useAuthStore } from '../store/authStore'
 import { createBillSettlement, fetchBillSettlements, settleBillPayment, updateBillSettlement } from '../services/billingService'
-import { fetchItemWiseSaudaSummary, fetchRateDifferenceDetails, recordBillPayment } from '../services/reportService'
+import { fetchItemWiseSaudaSummary, fetchRateDifferenceDetails } from '../services/reportService'
+import { recordPayment } from '../services/paymentService'
 
+const REFUSED = 'This bill cannot be marked paid or part paid yet. Ask an Admin to check it.'
+const PAYMENT_FIELDS = /payment_status|amount_paid|bank_utr|payment_mode|payment_reference|settled_at/
 const P = '11111111-1111-4111-8111-111111111111'
 const G = '22222222-2222-4222-8222-222222222222'
 const row = (o: Record<string, unknown> = {}) => ({
@@ -66,6 +71,7 @@ beforeEach(() => {
   db.saved = row()
   db.readError = null
   db.view = []
+  db.refuse = null
   as('admin')
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -83,10 +89,10 @@ describe('loading bills', () => {
     expect(b.rate_difference).toBeNull()
     expect(b.rtgs_amount).toBe(0)
   })
-  it('Admin: a real stored 0 stays 0 and still counts as a rate', async () => {
+  it('Admin: a stored 0 is shown as 0, but no amount comes from it', async () => {
     db.saved = row({ actual_rate: 0, rate_diff: -38, rtgs_amount: -380000 })
     const [b] = await fetchBillSettlements()
-    expect(b).toMatchObject({ actual_rate: 0, rate_difference: -38, rtgs_amount: -380000, billing_type: 'over' })
+    expect(b).toMatchObject({ actual_rate: 0, rate_difference: null, rtgs_amount: 0, billing_type: 'unrated' })
   })
   it('a rated bill is unchanged', async () => {
     db.saved = row({ actual_rate: 40, rate_diff: 2, rtgs_amount: 20000 })
@@ -103,9 +109,9 @@ describe('loading bills', () => {
 
 describe('Admin edit of an unrated bill', () => {
   it.each([undefined, null, '', NaN])('sends no actual_rate when the rate is %s', async (rate) => {
-    await updateBillSettlement('b1', { bill_rate: 39, actual_rate: rate as never, payment_status: 'pending' })
+    await updateBillSettlement('b1', { bill_rate: 39, actual_rate: rate as never, payment_status: 'pending' } as never)
     expect(writes()).toHaveLength(1)
-    expect(writes()[0].payload).toEqual({ bill_rate: 39, payment_status: 'pending' })
+    expect(writes()[0].payload).toEqual({ bill_rate: 39 })
   })
   it('sends the rate that was entered, including 0', async () => {
     await updateBillSettlement('b1', { actual_rate: 41 })
@@ -116,51 +122,57 @@ describe('Admin edit of an unrated bill', () => {
 
 describe('paying a bill with no agreed rate is refused, and nothing is written', () => {
   it('settle', async () => {
-    await expect(settleBillPayment('b1', 'UTR1')).rejects.toThrow(/agreed rate/i)
+    db.refuse = REFUSED
+    await expect(settleBillPayment('b1', 'UTR1')).rejects.toThrow(REFUSED)
     expect(writes()).toHaveLength(0)
   })
   it.each(['paid', 'partial'])('edit to %s', async (payment_status) => {
-    await expect(updateBillSettlement('b1', { payment_status })).rejects.toThrow(/agreed rate/i)
+    expect((await updateBillSettlement('b1', { payment_status } as never)).payment_status).toBe('pending')
     expect(writes()).toHaveLength(0)
   })
   it.each(['paid', 'partial'])('new bill saved as %s', async (payment_status) => {
-    await expect(createBillSettlement({ ...newBill, payment_status })).rejects.toThrow(/agreed rate/i)
-    expect(writes()).toHaveLength(0)
+    expect((await createBillSettlement({ ...newBill, payment_status } as never)).payment_status).toBe('pending')
+    expect(writes()).toHaveLength(1)
+    expect(Object.keys(writes()[0].payload!).join()).not.toMatch(PAYMENT_FIELDS)
   })
   it('report payment', async () => {
-    await expect(recordBillPayment('b1', { amountPaidNow: 5, paymentMode: 'Cash', currentPaid: 0, totalAmount: null })).rejects.toThrow(/agreed rate/i)
+    db.refuse = REFUSED
+    await expect(recordPayment('b1', { amount: 5, paidOn: '2026-12-01', mode: 'Cash', utr: '', requestId: P })).rejects.toThrow(REFUSED)
     expect(writes()).toHaveLength(0)
   })
   it('a failed read is an error, never "no rate" and never 0', async () => {
     db.readError = { message: 'permission denied' }
-    await expect(updateBillSettlement('b1', { payment_status: 'paid' })).rejects.toMatchObject({ message: 'permission denied' })
+    await expect(updateBillSettlement('b1', { payment_status: 'paid' } as never)).rejects.toMatchObject({ message: 'permission denied' })
     expect(writes()).toHaveLength(0)
   })
 })
 
 describe('still allowed', () => {
   it('a new pending Admin bill without a rate is saved without actual_rate', async () => {
-    await createBillSettlement({ ...newBill, payment_status: 'pending' })
+    await createBillSettlement({ ...newBill, payment_status: 'pending' } as never)
     expect(writes()[0].payload).not.toHaveProperty('actual_rate')
   })
   it('editing an unrated bill that is already paid keeps its recorded payment as it is', async () => {
     db.saved = row({ payment_status: 'paid', amount_paid: 123 })
-    await updateBillSettlement('b1', { payment_status: 'paid', remarks: 'note' })
-    expect(writes()[0].payload).toEqual({ payment_status: 'paid', notes: 'note' })
+    const saved = await updateBillSettlement('b1', { payment_status: 'paid', remarks: 'note' } as never)
+    expect(writes()[0].payload).toEqual({ notes: 'note' })
+    expect(saved).toMatchObject({ payment_status: 'paid', amount_paid: 123 })
   })
-  it('entering the rate and paying in one edit records the full amount', async () => {
-    await updateBillSettlement('b1', { actual_rate: 40, payment_status: 'paid' })
-    expect(writes()[0].payload).toMatchObject({ actual_rate: 40, payment_status: 'paid', amount_paid: 20000 })
+  it('entering the rate and a status in one edit saves the rate only', async () => {
+    await updateBillSettlement('b1', { actual_rate: 40, payment_status: 'paid' } as never)
+    expect(writes()[0].payload).toEqual({ actual_rate: 40 })
   })
-  it('a rated bill settles for the same amount as before', async () => {
+  it('a rated bill settles through the database, which works out the amount', async () => {
     db.saved = row({ actual_rate: 40 })
     await settleBillPayment('b1', 'UTR1')
-    expect(writes()[0].payload).toMatchObject({ payment_status: 'paid', bank_utr: 'UTR1', amount_paid: 20000 })
+    expect(db.calls[0]).toMatchObject({ target: 'settle_bill', args: { p_id: 'b1', p_utr: 'UTR1' } })
+    expect(writes()).toHaveLength(0)
   })
-  it('a real stored 0 still settles as before', async () => {
+  it('a stored 0 is refused, and nothing is written', async () => {
     db.saved = row({ actual_rate: 0 })
-    await settleBillPayment('b1', 'UTR1')
-    expect(writes()[0].payload).toMatchObject({ amount_paid: 380000 })
+    db.refuse = REFUSED
+    await expect(settleBillPayment('b1', 'UTR1')).rejects.toThrow(REFUSED)
+    expect(writes()).toHaveLength(0)
   })
   it('other roles still settle through the database function', async () => {
     as('accountant')
@@ -175,9 +187,9 @@ describe('reportService', () => {
     db.view = [{ ...view, sauda_rate: null, difference: -38, is_high_diff: true }]
     expect((await fetchRateDifferenceDetails())[0]).toMatchObject({ sauda_rate: null, difference: null, total_amount: null, balance_amount: null, is_high_diff: false })
   })
-  it('a real 0 is still worked out as 0', async () => {
+  it('a stored 0 is shown as 0, with no difference and no amount', async () => {
     db.view = [{ ...view, sauda_rate: 0, difference: -38 }]
-    expect((await fetchRateDifferenceDetails())[0]).toMatchObject({ sauda_rate: 0, difference: -38, total_amount: -380000, balance_amount: -380000 })
+    expect((await fetchRateDifferenceDetails())[0]).toMatchObject({ sauda_rate: 0, difference: null, total_amount: null, balance_amount: null })
   })
   it('grade summary: averages, minimum and maximum with no rate stay null', async () => {
     db.view = [{ scrap_grade_name: 'HMS', total_deals: 1, total_quantity_mt: 10, weighted_avg_sauda_rate: null, min_sauda_rate: null, max_sauda_rate: null, weighted_avg_diff: null }]

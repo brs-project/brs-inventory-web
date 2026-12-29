@@ -14,7 +14,7 @@ describe('agreed rate on the billing form', () => {
   })
   it('Admin must enter it, others must not be asked', () => {
     expect(agreedRateProblem(true, undefined)).toBe('Enter the agreed rate')
-    expect(agreedRateProblem(true, 0)).toBeNull()
+    expect(agreedRateProblem(true, 0)).toBe('Enter an agreed rate above 0')
     expect(agreedRateProblem(true, 40)).toBeNull()
     expect(agreedRateProblem(false, undefined)).toBeNull()
   })

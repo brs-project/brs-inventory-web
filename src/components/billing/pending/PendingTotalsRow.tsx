@@ -6,7 +6,9 @@ export interface PendingTotalsRowProps {
   totalQuantityMT: number
   /** Null when no bill in the list has an agreed rate. */
   avgRateDiff: number | null
-  netRtgsAmount: number
+  /** What is left each way. Never netted. */
+  toPay: number
+  toReceive: number
   /** Bills left out of the average and the amount because they have no agreed rate. */
   unratedCount?: number
 }
@@ -15,7 +17,8 @@ export function PendingTotalsRow({
   totalEntries,
   totalQuantityMT,
   avgRateDiff,
-  netRtgsAmount,
+  toPay,
+  toReceive,
   unratedCount = 0,
 }: PendingTotalsRowProps) {
   return (
@@ -55,15 +58,15 @@ export function PendingTotalsRow({
           </div>
         </td>
 
-        {/* 7. Net Payable RTGS Amount */}
+        {/* 7. What is left to pay and to receive */}
         <td className="w-36 px-3 py-3 text-right">
           <div className="space-y-0.5">
-            <span className="text-[10px] uppercase font-bold text-amber-900/70 block tracking-tight">
-              NET PAYABLE:
-            </span>
-            <div className="font-mono font-bold text-amber-950 text-base tabular-nums">
-              {formatCurrency(Math.abs(netRtgsAmount))}
-            </div>
+            {([['To pay', toPay], ['To receive', toReceive]] as const).map(([label, amount]) => (
+              <div key={label}>
+                <span className="text-[11px] text-slate-600 block">{label}</span>
+                <div className="font-mono font-bold text-slate-900 text-sm tabular-nums">{formatCurrency(amount)}</div>
+              </div>
+            ))}
             {unratedCount > 0 && <div className="text-[11px] text-slate-500">{excludedNote(unratedCount)}</div>}
           </div>
         </td>

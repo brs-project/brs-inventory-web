@@ -11,8 +11,9 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { formatCurrency, formatMT } from '@lib/billCalculations'
-import { NOT_RATED, amountDue, excludedNote, isUnrated, payBlock, toInvoiceRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, billBalance, excludedNote, isUnrated, payBlock, signedLeft, toInvoiceRateOrNull, sumLeft } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
+import { BillAmount } from './BillAmount'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
 import type { BillEntry } from '@types'
@@ -42,11 +43,11 @@ const renderAmount = (e: BillEntry) => {
     return <span className="text-[11px] font-medium text-amber-600">Needs invoice rate</span>
   }
   if (isUnrated(e)) return notRated
-  if (e.billing_type === 'over') {
-    return <span>Supplier owes you {plain(e.rtgs_amount)}</span>
-  }
-  return <>{plain(e.rtgs_amount)}</>
+  return <BillAmount balance={billBalance(e)} />
 }
+
+/** + to pay, − to receive, 0 when it is not known. */
+const leftOn = (e: BillEntry) => { const b = billBalance(e); return b ? signedLeft(b) : 0 }
 
 export function BillTable({
   data,
@@ -129,7 +130,7 @@ export function BillTable({
         bgSubtle: 'bg-orange-50/50',
         entries: under,
         totalQtyMT: under.reduce((sum, e) => sum + e.quantity_mt, 0),
-        totalAmount: under.reduce((sum, e) => sum + e.rtgs_amount, 0),
+        totalAmount: under.reduce((sum, e) => sum + leftOn(e), 0),
       },
       {
         key: 'over',
@@ -140,7 +141,7 @@ export function BillTable({
         bgSubtle: 'bg-red-50/50',
         entries: over,
         totalQtyMT: over.reduce((sum, e) => sum + e.quantity_mt, 0),
-        totalAmount: over.reduce((sum, e) => sum + e.rtgs_amount, 0),
+        totalAmount: over.reduce((sum, e) => sum + leftOn(e), 0),
       },
       {
         key: 'exact',
@@ -172,10 +173,8 @@ export function BillTable({
     () => data.reduce((sum, e) => sum + (e.quantity_mt || 0), 0),
     [data]
   )
-  const overallNetRTGS = useMemo(
-    () => data.reduce((sum, e) => sum + (amountDue(e) ?? 0), 0),
-    [data]
-  )
+  const left = useMemo(() => sumLeft(data), [data])
+  const leftText = (n: number) => (data.length > 0 && left.known === 0 ? '—' : `₹${plain(n)}`)
   // Admin's total leaves out bills with either rate missing; the other roles' total leaves out bills with no invoice rate.
   const leftOutCount = useMemo(() => data.filter(isAdmin ? isUnrated : isAwaitingRate).length, [data, isAdmin])
   const leftOut = isAdmin ? excludedNote(leftOutCount) : leftOutCount > 0 ? `${leftOutCount} without an invoice rate, left out` : ''
@@ -202,16 +201,22 @@ export function BillTable({
 
   // Quick payment status pill helper
   const renderStatusBadge = (status: string, billingType: string) => {
-    if (billingType === 'exact') return <span className="text-sm text-gray-400">—</span>
+    // Only Admin knows that nothing is owed. For everyone else 'exact' just means the agreed rate is hidden.
+    if (isAdmin && billingType === 'exact') return <span className="text-sm text-gray-400">—</span>
     const settled = status === 'paid'
     const partial = status === 'partial'
     return (
       <StatusText
-        label={settled ? 'Settled' : partial ? 'Partial' : 'Pending'}
+        label={settled ? 'Settled' : partial ? 'Part paid' : 'Pending'}
         tone={settled ? 'success' : 'warning'}
       />
     )
   }
+
+  const canTakePayment = (e: BillEntry) =>
+    canModify && (e.payment_status === 'pending' || e.payment_status === 'partial') && !(isAdmin && e.billing_type === 'exact') && payBlock(e) === null &&
+    // The database sent this bill's amount, and there is nothing to pay or no amount yet.
+    !(e.balance && !e.balance.left)
 
   // Selection helpers
   const handleSelectOne = (id: string, e: React.MouseEvent) => {
@@ -298,7 +303,7 @@ export function BillTable({
 
                     <div className="flex items-center gap-3">
                       <span className={cn('text-xs font-bold font-mono', group.textColor)}>
-                        {group.totalAmount === null ? NOT_RATED : `Subtotal: ${formatCurrency(Math.abs(group.totalAmount))}`}
+                        {group.totalAmount === null ? NOT_RATED : `Left: ${formatCurrency(Math.abs(group.totalAmount))}`}
                       </span>
                     </div>
                   </div>
@@ -456,14 +461,15 @@ export function BillTable({
                               </button>
                               )}
 
-                              {canModify && entry.payment_status === 'pending' && payBlock(entry) === null && onMarkAsPaid && (
+                              {canTakePayment(entry) && onMarkAsPaid && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation()
                                     onMarkAsPaid(entry)
                                   }}
-                                  title="Mark as paid"
+                                  title="Record payment"
+                                  aria-label="Record payment"
                                   className="p-1 rounded text-orange-500 hover:text-orange-700 hover:bg-orange-50 transition-colors"
                                 >
                                   <CreditCard className="w-3.5 h-3.5" />
@@ -508,6 +514,7 @@ export function BillTable({
                   {isAdmin && <th className="px-2 py-2 text-right whitespace-nowrap">Agreed (₹/kg)</th>}
                   {isAdmin && <th className="px-2 py-2 text-right whitespace-nowrap">Diff (₹/kg)</th>}
                   <th className="px-2 py-2 text-right whitespace-nowrap">{isAdmin ? 'To pay (₹)' : 'Invoice amt (₹)'}</th>
+                  {!isAdmin && <th className="px-2 py-2 text-right whitespace-nowrap">Left to pay (₹)</th>}
                   <th className="px-2 py-2 text-left">Status</th>
                   <th className="px-2 py-2 w-16"></th>
                 </tr>
@@ -579,6 +586,9 @@ export function BillTable({
                           : plain(Math.round((entry.bill_rate ?? 0) * entry.quantity_kg))
                       )}
                     </td>
+                    {!isAdmin && (
+                      <td className="px-2 py-2 text-right font-mono font-bold"><BillAmount balance={billBalance(entry)} /></td>
+                    )}
                     <td className="px-2 py-2 text-left">
                       {renderStatusBadge(entry.payment_status, entry.billing_type)}
                     </td>
@@ -604,6 +614,20 @@ export function BillTable({
                           className="p-1 hover:bg-gray-200 rounded text-gray-500"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        )}
+                        {canTakePayment(entry) && onMarkAsPaid && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onMarkAsPaid(entry)
+                          }}
+                          title="Record payment"
+                          aria-label="Record payment"
+                          className="p-1 hover:bg-gray-200 rounded text-gray-500"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
                         </button>
                         )}
                         {canModify && (
@@ -633,8 +657,8 @@ export function BillTable({
           {data.length} bills, <span className="font-mono">{overallTotalMT.toFixed(3)}</span> MT
         </span>
         <span>
-          {isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}{' '}
-          <strong className="font-mono">{leftOutCount > 0 && leftOutCount === data.length ? '—' : plain(isAdmin ? overallNetRTGS : overallInvoiceAmt)}</strong>
+          {!isAdmin && <>Invoice amount (₹) <strong className="font-mono">{leftOutCount > 0 && leftOutCount === data.length ? '—' : plain(overallInvoiceAmt)}</strong> · </>}
+          To pay <strong className="font-mono">{leftText(left.toPay)}</strong> · To receive <strong className="font-mono">{leftText(left.toReceive)}</strong>
           {leftOut && <span className="text-slate-500"> · {leftOut}</span>}
         </span>
       </div>

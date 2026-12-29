@@ -57,7 +57,6 @@ export interface RateVarianceSummary {
   row_count: number
   total_qty_kg: number
   total_qty_mt: number
-  net_variance: number
   over_billed_total: number
   under_billed_total: number
   no_contract_count: number
@@ -74,7 +73,6 @@ export interface RateVariancePartyRow {
   total_qty_mt: number
   over_billed_total: number
   under_billed_total: number
-  net_variance: number
   flagged_count: number
 }
 

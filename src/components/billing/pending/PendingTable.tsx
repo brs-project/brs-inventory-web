@@ -16,7 +16,7 @@ import { PendingTableRow } from './PendingTableRow'
 import { PendingTotalsRow } from './PendingTotalsRow'
 import { PendingEmptyState } from './PendingEmptyState'
 import { formatCurrency, formatRate, formatMT } from '@lib/billCalculations'
-import { NOT_RATED, amountDue, isUnrated } from '@lib/agreedRate'
+import { NOT_RATED, isUnrated, sumLeft } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
 
@@ -141,7 +141,6 @@ export function PendingTable({
   // Overall Totals for full filtered data
   const totals = useMemo(() => {
     let totalQty = 0
-    let totalRtgs = 0
     let rateDiffSum = 0
     let ratedCount = 0
 
@@ -149,7 +148,6 @@ export function PendingTable({
       totalQty += item.quantity_mt || 0
       if (item.rate_difference === null) continue
       ratedCount++
-      totalRtgs += amountDue(item) ?? 0
       rateDiffSum += item.rate_difference
     }
 
@@ -158,7 +156,7 @@ export function PendingTable({
     return {
       totalQuantityMT: totalQty,
       avgRateDiff,
-      netRtgsAmount: totalRtgs,
+      left: sumLeft(data),
       unratedCount: data.filter(isUnrated).length,
     }
   }, [data])
@@ -309,7 +307,8 @@ export function PendingTable({
             totalEntries={data.length}
             totalQuantityMT={totals.totalQuantityMT}
             avgRateDiff={totals.avgRateDiff}
-            netRtgsAmount={totals.netRtgsAmount}
+            toPay={totals.left.toPay}
+            toReceive={totals.left.toReceive}
             unratedCount={totals.unratedCount}
           />
         </table>

@@ -92,7 +92,7 @@ export function useDashboard() {
         const { count } = await supabase
           .from('bill_settlements')
           .select('id', { count: 'exact', head: true })
-          .or('payment_status.eq.pending,bill_rate.is.null,bill_rate.lte.0')
+          .or('payment_status.in.(pending,partial),bill_rate.is.null,bill_rate.lte.0')
         pendingBills = count || 0
       }
 

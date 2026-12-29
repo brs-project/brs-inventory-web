@@ -5,10 +5,10 @@ import {
   CONTRACT_LABEL,
   describeFilters,
   parseUrlState,
-  sumRows,
   toRpcFilters,
   toUrlParams,
   VARIANCE_LABEL,
+  varianceTotals,
 } from './rateVariance'
 import { canSeeMoney, MONEY_ROLES } from './permissions'
 import type { RateVarianceFilters, RateVarianceRow } from '../types/rateVariance'
@@ -69,14 +69,19 @@ describe('page address', () => {
 describe('footer equals the rows', () => {
   it('sums the rounded row values', () => {
     const rows = [row({ variance_amount: -0.67 }), row({ variance_amount: -0.67 }), row({ variance_amount: 1.01 })]
-    expect(sumRows(rows)).toBe(-0.33)
+    expect(varianceTotals(rows)).toEqual({ over: -1.34, under: 1.01 })
   })
-  it('the CSV total line is the sum of the CSV rows', () => {
+  it('the CSV total lines are the sums of the CSV rows, over-billed and under-billed apart', () => {
     const rows = [row({ variance_amount: -8000 }), row({ id: 'r2', variance_amount: 5000, qty_kg: 2500, qty_mt: 2.5, variance_type: 'UNDER' })]
     const csv = buildVarianceCsv({ rows, filterLines: ['x'], generatedOn: '12 Dec 2026, 10:00 AM', rateUnit: '₹/kg', fmtDate: (d) => d })
     const lines = csv.split('\r\n')
-    expect(lines[lines.length - 1]).toContain(',-3000,')
-    expect(sumRows(rows)).toBe(-3000)
+    expect(lines.slice(-3)).toEqual([
+      '"Total","","","","","","",6.5,6500,"","","","","",""',
+      '"Total over-billed","","","","","","","","","","","",-8000,"",""',
+      '"Total under-billed","","","","","","","","","","","",5000,"",""',
+    ])
+    expect(csv).not.toContain('-3000')
+    expect(varianceTotals(rows)).toEqual({ over: -8000, under: 5000 })
   })
 })
 

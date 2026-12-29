@@ -112,7 +112,16 @@ begin
     out := out || array['D a linked bill can be settled', 'settled', got];
 
     -- E. Correcting: delete the bill, correct the ticket, bill it again --------------------------------------------
-    delete from public.bill_settlements s where s.id = b;
+    begin delete from public.bill_settlements s where s.id = b; got := 'deleted'; exception when others then got := sqlerrm; end;
+    out := out || array['E a paid bill cannot be deleted', 'This bill has a payment, so it cannot be deleted. An Admin can reverse the payment first.', got];
+    execute 'reset role';
+    perform set_config('request.jwt.claims', json_build_object('sub', u ->> 'admin', 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    perform public.reverse_bill_payment((select k.id from public.bill_payments k where k.bill_id = b), 'Wrong weight', gen_random_uuid());
+    perform public.delete_reversed_bill(b);
+    execute 'reset role';
+    perform set_config('request.jwt.claims', json_build_object('sub', u ->> 'manager', 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
     begin
       update public.inventory_transactions i set weight_mt = 5 where i.id = t;
       b := public.create_bill_from_ticket(t, null);

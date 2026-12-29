@@ -68,10 +68,10 @@ describe('bill details', () => {
   it('unrated: no amount, no "matches" text and no settle button', () => {
     const out = drawer(unrated)
     expect(out).toContain('Not rated')
-    expect(out).not.toMatch(/matches the agreed rate|Nothing to pay|Mark settled|₹0\.00/)
+    expect(out).not.toMatch(/matches the agreed rate|Nothing to pay|Mark settled|Record payment|₹0\.00/)
     expect(out).toContain('Pending')
   })
-  it('rated: settle button stays', () => expect(drawer(base)).toContain('Mark settled'))
+  it('rated: payment button stays', () => expect(drawer(base)).toContain('Record payment'))
   it('other roles see nothing about it', () => expect(drawer(hidden, false)).not.toMatch(/not rated/i))
 })
 

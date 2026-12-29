@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient'
-import { SETTLE_NEEDS_RATE, toRateOrNull, toInvoiceRateOrNull } from '../lib/agreedRate'
+import { toRateOrNull, toInvoiceRateOrNull } from '../lib/agreedRate'
 
 export interface RateDifferenceDetailRow {
   bill_id: string
@@ -93,7 +93,8 @@ export async function fetchRateDifferenceDetails(): Promise<RateDifferenceDetail
     const rate = toRateOrNull(row.sauda_rate)
     // Rates are rupees per kg and weight is in MT, so the amount is MT x 1,000 x difference.
     // The database view leaves out the x 1,000, so work it out here from the same inputs.
-    const diff = rate === null || billRate === null ? null : rate - billRate
+    // An agreed rate of 0 is not a rate: no amount can come from it.
+    const diff = rate === null || rate <= 0 || billRate === null ? null : rate - billRate
     const amount = diff === null ? null : qty * 1000 * diff
     return {
       bill_id: String(row.bill_id || ''),
@@ -178,54 +179,8 @@ export async function fetchItemWiseSaudaSummary(): Promise<ItemWiseSaudaSummaryR
   }))
 }
 
-export interface RecordPaymentPayload {
-  amountPaidNow: number
-  paymentMode: string
-  paymentReference?: string
-  currentPaid: number
-  /** Null when the bill has no agreed rate, so there is no total to pay against. */
-  totalAmount: number | null
-}
-
-/**
- * Records payment settlement for a specific bill settlement.
- * Updates public.bill_settlements table.
- */
-export async function recordBillPayment(
-  billId: string,
-  payload: RecordPaymentPayload
-): Promise<void> {
-  if (payload.totalAmount === null) throw new Error(SETTLE_NEEDS_RATE)
-  const newAmountPaid = (payload.currentPaid || 0) + payload.amountPaidNow
-  let newStatus = 'pending'
-  // Payments are stored as positive amounts, and the total of an over-billed load is negative.
-  if (newAmountPaid >= Math.abs(payload.totalAmount)) {
-    newStatus = 'paid'
-  } else if (newAmountPaid > 0) {
-    newStatus = 'partial'
-  }
-
-  const { error } = await supabase
-    .from('bill_settlements')
-    .update({
-      amount_paid: newAmountPaid,
-      payment_status: newStatus,
-      payment_mode: payload.paymentMode,
-      payment_reference: payload.paymentReference?.trim() || null,
-      bank_utr: payload.paymentReference?.trim() || null,
-      settled_at: new Date().toISOString(),
-    })
-    .eq('id', billId)
-
-  if (error) {
-    console.error('Error updating bill settlement payment:', error)
-    throw new Error(error.message || 'Failed to record payment in Supabase')
-  }
-}
-
 export default {
   fetchRateDifferenceDetails,
   fetchPartyPayableSummary,
   fetchItemWiseSaudaSummary,
-  recordBillPayment,
 }
