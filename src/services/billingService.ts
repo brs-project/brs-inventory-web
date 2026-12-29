@@ -131,6 +131,9 @@ async function fetchBillRow(id: string, admin: boolean): Promise<BillEntry> {
   return mapRowToBillEntry(data as unknown as BillSettlementRow, false);
 }
 
+/** Admin only: one bill with its agreed rate, to open it from a report. The database refuses everyone else. */
+export const fetchAdminBill = (id: string): Promise<BillEntry> => fetchBillRow(id, true);
+
 /**
  * Admin only. Which contract the database linked to a bill, or null. Anyone else gets nothing
  * (the table is Admin-only), so this is also safe to call by mistake.

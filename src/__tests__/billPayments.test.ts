@@ -801,7 +801,7 @@ describe('money to pay and money to receive are never netted', () => {
   }
   it('Rate Variance, cards and bill list: over-billed and under-billed, no net', async () => {
     await openVariance()
-    expect(text()).toContain('Over-billed₹1,12,000.00')
+    expect(text()).toContain('Over-billed−₹1,12,000.00')
     expect(text()).toContain('Under-billed+₹1,60,000.00')
     expect(text()).toContain('7 bills')
     const foot = document.querySelector('tfoot')!.textContent!

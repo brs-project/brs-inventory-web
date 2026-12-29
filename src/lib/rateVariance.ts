@@ -3,6 +3,8 @@
  * rounding, contract status) is done once, in the database: see 20261215000000_rate_variance_report.sql.
  */
 import type {
+  BillTypeFilter,
+  BillTypeReason,
   ContractFlag,
   RateVarianceFilters,
   RateVarianceRow,
@@ -20,6 +22,25 @@ export const VARIANCE_LABEL: Record<VarianceType, string> = {
   UNBILLED: 'Valued, not billed',
   UNRATED: 'No agreed rate',
 }
+
+export const BILL_TYPE_REASON_LABEL: Record<BillTypeReason, string> = {
+  NO_ENTRY: 'No matching inward',
+  BLANK: 'Type blank',
+}
+
+export const BILL_TYPE_FILTER_LABEL: Record<BillTypeFilter, string> = {
+  all: 'All',
+  NC: 'NC — Without bill',
+  C: 'C — With bill',
+  NOT_SET: 'Not set (all)',
+  NO_ENTRY: 'Not set: no matching inward',
+  BLANK: 'Not set: type blank',
+}
+const BILL_TYPES = Object.keys(BILL_TYPE_FILTER_LABEL) as BillTypeFilter[]
+
+/** For the export: a type, or "Not set" with the reason. Never an empty cell. */
+export const billTypeText = (r: Pick<RateVarianceRow, 'bill_type' | 'bill_type_reason'>): string =>
+  r.bill_type ?? (r.bill_type_reason ? `Not set (${BILL_TYPE_REASON_LABEL[r.bill_type_reason]})` : 'Not set')
 
 export const CONTRACT_LABEL: Record<ContractFlag, string> = {
   MATCH: 'Match',
@@ -60,7 +81,7 @@ const SORTS: SortColumn[] = ['txn_date', 'party_name', 'variance_amount']
 
 /** Reads the page address. Anything missing or unknown falls back to the default, so a bad link never breaks the page. */
 export function parseUrlState(params: URLSearchParams, defaults: { dateFrom: string; dateTo: string }): UrlState {
-  const bill = params.get('type')
+  const bill = BILL_TYPES.find((t) => t === params.get('type'))
   const status = params.get('status')
   const sort = params.get('sort') as SortColumn | null
   const page = Number.parseInt(params.get('page') ?? '1', 10)
@@ -73,7 +94,7 @@ export function parseUrlState(params: URLSearchParams, defaults: { dateFrom: str
       dateTo: ymd.test(to) ? to : defaults.dateTo,
       partyId: params.get('party') || 'all',
       gradeId: params.get('grade') || 'all',
-      billType: bill === 'NC' || bill === 'C' ? bill : 'all',
+      billType: bill ?? 'all',
       settlement: status === 'Pending' || status === 'Settled' ? status : 'all',
       flaggedOnly: params.get('flagged') === '1',
     },
@@ -111,7 +132,7 @@ export function describeFilters(
   const lines = [`Date range: ${fmtDate(f.dateFrom)} to ${fmtDate(f.dateTo)}`]
   lines.push(`Firm: ${f.partyId === 'all' ? 'All' : names.party}`)
   lines.push(`Grade: ${f.gradeId === 'all' ? 'All' : names.grade}`)
-  lines.push(`Bill type: ${f.billType === 'all' ? 'All' : f.billType}`)
+  lines.push(`Bill type: ${BILL_TYPE_FILTER_LABEL[f.billType]}`)
   lines.push(`Settlement: ${f.settlement === 'all' ? 'All' : f.settlement}`)
   lines.push(`Contract: ${f.flaggedOnly ? 'Flagged only (no contract or mismatch)' : 'All'}`)
   return lines
@@ -154,7 +175,7 @@ export function buildVarianceCsv(args: {
     kg += r.qty_kg
     lines.push(
       [
-        fmtDate(r.txn_date), r.lorry_no, r.party_code, r.party_name, r.party_city, r.grade_name, r.bill_type,
+        fmtDate(r.txn_date), r.lorry_no, r.party_code, r.party_name, r.party_city, r.grade_name, billTypeText(r),
         r.qty_mt, r.qty_kg, r.actual_rate ?? '', r.bill_rate, r.rate_diff ?? '', r.variance_amount ?? '',
         VARIANCE_LABEL[r.variance_type], CONTRACT_LABEL[r.contract_status],
       ].map(csvCell).join(',')

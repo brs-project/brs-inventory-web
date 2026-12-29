@@ -43,6 +43,7 @@ export function StockAdjustDialog({ open, onClose, inwardId, gradeId, gradeName,
       toast.success('Stock adjusted')
       await qc.invalidateQueries({ queryKey: ['stock-position'] })
       await qc.invalidateQueries({ queryKey: ['quality-grades'] })
+      await qc.invalidateQueries({ queryKey: ['dashboard-metrics-live'] })
       setQty(''); setReason(''); setNotes('')
       onClose()
     } catch (e) {

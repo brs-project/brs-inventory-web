@@ -1,12 +1,13 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import { fetchRateDifferenceDetails } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
 import { NOT_RATED, excludedNote } from '@lib/agreedRate'
-import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, type AgreedRateDeal } from '@lib/agreedRateReport'
+import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, varianceFigures, type AgreedRateDeal } from '@lib/agreedRateReport'
+import { AgreedRateDrillDown, AvgBilledCell, VarianceCell } from '@components/reports/AgreedRateDrillDown'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 
@@ -23,6 +24,7 @@ export function SaudaRateReport() {
   const [dateFrom, setDateFrom] = useState<string>(startOfMonthIST)
   const [dateTo, setDateTo] = useState<string>(todayIST)
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const [openGrade, setOpenGrade] = useState<string | null>(null)
 
   // Load data from Supabase
   const loadData = useCallback(async () => {
@@ -94,7 +96,7 @@ export function SaudaRateReport() {
       return
     }
 
-    const exportData = agreedRateExportRows(aggregatedRows)
+    const exportData = agreedRateExportRows(aggregatedRows, filteredDeals)
 
     exportToCSV(exportData, `Sauda_Rate_Report_${dateFrom}_to_${dateTo}`)
   }
@@ -103,7 +105,7 @@ export function SaudaRateReport() {
   const inp =
     'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30'
   const money = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const plain = (n: number | null) => (n === null ? NOT_RATED : n.toLocaleString('en-IN', { minimumFractionDigits: 2 }))
+  const plain = (n: number | null) => (n === null ? NOT_RATED : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
   const th = 'px-3 py-2 text-sm font-medium text-slate-700'
 
   return (
@@ -158,7 +160,7 @@ export function SaudaRateReport() {
       </div>
 
       <p className="text-sm tabular-nums text-slate-700">
-        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · average {kpis.weightedAvgSaudaRate === null ? NOT_RATED : `${money(kpis.weightedAvgSaudaRate)}/kg`} · total {money(kpis.totalTurnover)}
+        {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · wtd avg {kpis.weightedAvgSaudaRate === null ? NOT_RATED : `${money(kpis.weightedAvgSaudaRate)}/kg`} · total {money(kpis.totalTurnover)}
         {kpis.unratedDeals > 0 && <strong> · {excludedNote(kpis.unratedDeals)} of the rates and value</strong>}
       </p>
 
@@ -182,14 +184,26 @@ export function SaudaRateReport() {
                 <th className={`${th} text-right`}>Weight (MT)</th>
                 <th className={`${th} text-right`}>Lowest (₹/kg)</th>
                 <th className={`${th} text-right`}>Highest (₹/kg)</th>
-                <th className={`${th} text-right`}>Average (₹/kg)</th>
+                <th className={`${th} text-right`}>Wtd Avg (₹/kg)</th>
+                <th className={`${th} text-right`}>Avg Billed (₹/kg)</th>
+                <th className={`${th} text-right`}>Net Variance (₹)</th>
                 <th className={`${th} text-right`}>Value (₹)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {aggregatedRows.map((row) => (
-                <tr key={row.scrapGradeName} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 text-slate-900">{row.scrapGradeName}</td>
+              {aggregatedRows.map((row) => {
+                const rowDeals = filteredDeals.filter((d) => d.itemName === row.scrapGradeName)
+                const open = openGrade === row.scrapGradeName
+                const toggle = () => setOpenGrade(open ? null : row.scrapGradeName)
+                return (
+                <Fragment key={row.scrapGradeName}>
+                <tr onClick={toggle} className="cursor-pointer hover:bg-slate-50">
+                  <td className="px-3 py-2 text-slate-900">
+                    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle() }} className="inline-flex items-center gap-1 text-left font-medium text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+                      <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
+                      {row.scrapGradeName}
+                    </button>
+                  </td>
                   <td className="px-3 py-2 font-id text-slate-700">{row.hsnCode}</td>
                   <td className="px-3 py-2 text-right">{row.totalDeals}</td>
                   <td className="px-3 py-2 text-right">{row.totalVolumeMt.toFixed(3)}</td>
@@ -198,9 +212,18 @@ export function SaudaRateReport() {
                   <td className="px-3 py-2 text-right">{plain(row.weightedAvgSaudaRate)}
                     {row.unratedDeals > 0 && row.weightedAvgSaudaRate !== null && <div className="text-xs text-slate-500">{excludedNote(row.unratedDeals)}</div>}
                   </td>
+                  <td className="px-3 py-2 text-right"><AvgBilledCell deals={rowDeals} /></td>
+                  <td className="px-3 py-2 text-right"><VarianceCell v={varianceFigures(rowDeals)} /></td>
                   <td className="px-3 py-2 text-right">{row.weightedAvgSaudaRate === null ? NOT_RATED : row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
-              ))}
+                {open && (
+                  <tr>
+                    <td colSpan={10} className="p-0"><AgreedRateDrillDown grade={row.scrapGradeName} deals={rowDeals} /></td>
+                  </tr>
+                )}
+                </Fragment>
+                )
+              })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
@@ -209,6 +232,8 @@ export function SaudaRateReport() {
                 <td className="px-3 py-2 text-right">{kpis.totalVolume.toFixed(3)}</td>
                 <td colSpan={2}></td>
                 <td className="px-3 py-2 text-right">{plain(kpis.weightedAvgSaudaRate)}</td>
+                <td className="px-3 py-2 text-right"><AvgBilledCell deals={filteredDeals} /></td>
+                <td className="px-3 py-2 text-right"><VarianceCell v={varianceFigures(filteredDeals)} /></td>
                 <td className="px-3 py-2 text-right">{kpis.totalTurnover.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               </tr>
             </tfoot>

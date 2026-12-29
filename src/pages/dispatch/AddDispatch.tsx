@@ -9,6 +9,7 @@ import { PageHeader } from '@components/ui/PageHeader'
 import supabase from '@/services/supabaseClient'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { availableMt, overDispatchMessage } from '@lib/dispatchGuard'
+import { fetchStockSummary } from '@/services/stockService'
 import { FIELD_LABELS } from '@lib/fieldLabels'
 
 interface FormDataState {
@@ -66,10 +67,9 @@ export function AddDispatch() {
         if (pRes.data) setParties(pRes.data)
         if (gRes.data) setGrades(gRes.data)
         if (tRes.data) setTransporters(tRes.data)
-        const sRes = await supabase.from('inventory_stocks').select('quality_grade_id, current_stock_kg')
-        if (sRes.data) {
-          setStockKg(Object.fromEntries(sRes.data.map((s) => [s.quality_grade_id, Number(s.current_stock_kg ?? 0)])))
-        }
+        // Only an early answer: if stock cannot be read, the form still works and the database makes the check.
+        const stock = await fetchStockSummary().catch(() => [])
+        setStockKg(Object.fromEntries(stock.map((s) => [s.gradeId, s.closingMt * 1000])))
       } finally {
         setLoading(false)
       }

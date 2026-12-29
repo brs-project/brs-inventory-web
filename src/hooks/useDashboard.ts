@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import supabase from '@/services/supabaseClient'
 import { useAuthStore } from '@store/authStore'
 import { canSeeMoney } from '@lib/permissions'
+import { stockTotal } from '@lib/stockSummary'
+import { fetchStockSummary, STOCK_SUMMARY_KEY } from '@/services/stockService'
 
 const PAGE_SIZE = 1000
 
@@ -39,9 +41,8 @@ export function useDashboard() {
         await fetchAllRows('dispatch_records', '*, parties!party_id(name, code), quality_grades(name, hsn_code)')
       ).filter(counted)
 
-      // 3. Fetch live parties & quality grades
+      // 3. Fetch live parties
       const { data: parties } = await supabase.from('parties').select('*')
-      const { data: qualities } = await supabase.from('quality_grades').select('*')
 
       const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
       const totalInwardToday = (invTxns || [])
@@ -76,7 +77,6 @@ export function useDashboard() {
 
       const totalInwardAll = (invTxns || []).reduce((sum, t) => sum + (Number(t.weight_mt) || 0), 0)
       const totalOutwardAll = (dispatches || []).reduce((sum, d) => sum + (Number(d.bill_wt_mt) || 0), 0)
-      const currentStock = Math.max(0, Math.round((totalInwardAll - totalOutwardAll) * 1000) / 1000)
 
       const lorriesSet = new Set<string>()
       ;(invTxns || []).forEach((t) => {
@@ -110,7 +110,6 @@ export function useDashboard() {
         totalInwardYesterday: Number(totalInwardYesterday.toFixed(3)),
         totalOutwardYesterday: Number(totalOutwardYesterday.toFixed(3)),
         stockChangeWeek: Number((totalInwardWeek - totalOutwardWeek).toFixed(3)),
-        currentStock,
         activeLorriesToday: lorriesSet.size,
       }
 
@@ -139,30 +138,6 @@ export function useDashboard() {
       ]
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
         .slice(0, 10)
-
-      const PALETTE = ['#2563EB', '#16A34A', '#9333EA', '#EA580C', '#DC2626', '#0891B2']
-      const qualityStock = (qualities || []).map((q, idx) => {
-        const qIn = (invTxns || [])
-          .filter((t) => t.quality_grade_id === q.id)
-          .reduce((sum, t) => sum + (Number(t.weight_mt) || 0), 0)
-        const qOut = (dispatches || [])
-          .filter((d) => d.quality_grade_id === q.id)
-          .reduce((sum, d) => sum + (Number(d.bill_wt_mt) || 0), 0)
-        return {
-          name: q.name,
-          value: Number(Math.max(0, qIn - qOut).toFixed(2)),
-          color: PALETTE[idx % PALETTE.length],
-        }
-      }).filter((q) => q.value > 0)
-
-      // Grades dispatched more than received: they cannot show on the pie, so list them
-      const overDispatched = (qualities || [])
-        .map((q) => {
-          const qIn = (invTxns || []).filter((t) => t.quality_grade_id === q.id).reduce((s, t) => s + (Number(t.weight_mt) || 0), 0)
-          const qOut = (dispatches || []).filter((d) => d.quality_grade_id === q.id).reduce((s, d) => s + (Number(d.bill_wt_mt) || 0), 0)
-          return { name: q.name, shortBy: Number((qOut - qIn).toFixed(3)) }
-        })
-        .filter((g) => g.shortBy > 0)
 
       const topSuppliers = (parties || [])
         .slice(0, 5)
@@ -212,8 +187,6 @@ export function useDashboard() {
       return {
         kpis,
         dailyTrend,
-        qualityStock,
-        overDispatched,
         monthlyData,
         topSuppliers,
         recentTransactions,
@@ -222,9 +195,12 @@ export function useDashboard() {
     staleTime: 30 * 1000,
   })
 
+  // On its own, so a stock problem shows as "Not available" and leaves the other cards working.
+  const stock = useQuery({ queryKey: STOCK_SUMMARY_KEY, queryFn: fetchStockSummary, staleTime: 30 * 1000 })
+
   const refresh = async () => {
     setManualLoading(true)
-    await query.refetch()
+    await Promise.all([query.refetch(), stock.refetch()])
     setManualLoading(false)
   }
 
@@ -240,12 +216,9 @@ export function useDashboard() {
       totalInwardYesterday: 0,
       totalOutwardYesterday: 0,
       stockChangeWeek: 0,
-      currentStock: 0,
       activeLorriesToday: 0,
     },
     dailyTrend: [],
-    qualityStock: [],
-    overDispatched: [],
     monthlyData: [],
     topSuppliers: [],
     recentTransactions: [],
@@ -253,6 +226,14 @@ export function useDashboard() {
 
   return {
     data: query.data || defaultData,
+    stock: {
+      grades: stock.data ?? [],
+      /** Null when stock could not be read: show that, never 0. */
+      totalMt: stock.data ? stockTotal(stock.data) : null,
+      isLoading: stock.isLoading,
+      error: stock.data ? null : stock.error,
+      retry: () => void stock.refetch(),
+    },
     isLoading: query.isLoading || manualLoading,
     isRefetching: query.isRefetching || manualLoading,
     refetch: refresh,
