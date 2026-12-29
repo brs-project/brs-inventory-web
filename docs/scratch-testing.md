@@ -4,7 +4,7 @@ This runs the app on your own computer, against a local copy of a backup. Nothin
 
 **Never test with `npm run dev`.** `.env`, `.env.local` and the default in `src/services/supabaseClient.ts` point at the live database. Always use `npx vite --mode scratch`, which refuses to start unless the database is on `127.0.0.1`.
 
-**Status:** the guard is tested. The restore was rehearsed on an offline stand-in database. Steps 2, 4 and 5 have not yet been run with a real local Supabase.
+**Status:** every step was run on 2026-12-29 with a real local Supabase, and all tabs loaded signed in as Admin and as Operator.
 
 Run every command in PowerShell from the `inventory-web` folder.
 
@@ -69,7 +69,7 @@ npx vite --mode scratch
 
 Open <http://127.0.0.1:5174/brs-inventory-web/>. **Check the port: 5174 is scratch, 5173 is live.** Before saving anything, open the browser's Network tab and check that requests go to `127.0.0.1:54321`.
 
-The records run from 1 October to 22 December 2026. If a tab looks empty, check its date filter first.
+The records run from 1 October to 22 December 2026. If a tab looks empty, check its date filter first. Masters lists 3 of the 9 parties, because the others are dummy records with types it does not show.
 
 ## Stop, or start again
 
