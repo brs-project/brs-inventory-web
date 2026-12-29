@@ -453,7 +453,7 @@ describe('money to pay and money to receive are never netted', () => {
   const withLoads = (role: string) => {
     as(role)
     db.bill = loads.map((l) => ({ id: l.lorry, party_id: P, quality_grade_id: G, lorry_no: l.lorry, bill_date: today, quantity_mt: l.mt, quantity_kg: l.mt * 1000, bill_rate: l.inv, payment_status: l.status, amount_paid: l.paid, party_name: l.supplier, created_at: null,
-      ...(role === 'admin' ? { actual_rate: l.agreed, rate_diff: l.agreed === null ? null : l.agreed - l.inv, rtgs_amount: l.signed } : {}) })) as never
+      ...(role === 'admin' ? { actual_rate: l.agreed, rate_diff: l.agreed === null ? null : l.agreed - l.inv, rtgs_amount: l.signed, parties: { name: l.supplier } } : {}) })) as never
     db.balances = loads.map((l) => ({ bill_id: l.lorry, owed: l.signed === null ? null : Math.abs(l.signed), amount_left: l.signed === null ? null : Math.abs(l.signed) - l.paid, direction: l.signed === null ? null : l.signed < 0 ? 'RECEIVE' : 'PAY' }))
     db.report = loads.map((l) => ({ bill_id: l.lorry, bill_date: today, party_id: l.supplier, party_name: l.supplier, item_name: l.grade, lorry_no: l.lorry, qty: l.mt, bill_rate: l.inv, sauda_rate: l.agreed, paid_amount: l.paid, payment_status: l.status }))
   }
@@ -480,13 +480,50 @@ describe('money to pay and money to receive are never netted', () => {
     }
   })
 
-  it.each(['admin', 'manager'])('Inventory, %s: a paid bill has no "Mark settled" button; the others keep theirs', async (role) => {
+  const openBilling = async (role: string) => {
     withLoads(role)
     show(createElement(InventoryHub))
     fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
     await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
-    for (const l of loads) expect([l.lorry, buttons(l.lorry).some((b) => /Mark settled/.test(b!))]).toEqual([l.lorry, l.status !== 'paid'])
+  }
+  it.each(['admin', 'manager'])('Billing tab, %s: "Mark settled" only on pending bills, "Record payment" on part-paid bills, neither on settled bills', async (role) => {
+    await openBilling(role)
+    const action = { pending: ['Mark settled'], partial: ['Record payment'], paid: [] } as Record<string, string[]>
+    for (const l of loads) expect([l.lorry, buttons(l.lorry).filter((b) => /Mark settled|Record payment/.test(b!))]).toEqual([l.lorry, action[l.status]])
     for (const l of loads) expect([l.lorry, buttons(l.lorry).length]).toEqual([l.lorry, l.status === 'paid' ? 1 : 2]) // delete stays
+  })
+  it.each(['admin', 'manager'])('Billing tab, %s: "Record payment" on a part-paid bill opens the payment window for that bill', async (role) => {
+    await openBilling(role)
+    fireEvent.click([...rowOf('PAY-PART').querySelectorAll('button')].find((b) => b.textContent === 'Record payment')!)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('PAY-PART · Supplier A')
+    await waitFor(() => expect(calls('get_bill_payments').map((c) => c.payload)).toContainEqual({ p_bill_id: 'PAY-PART' }))
+    expect(document.getElementById('modal-bill-rate')).toBeNull()
+  })
+  it.each(['admin', 'manager'])('Billing tab, %s: the foot shows To pay and To receive, using what is left, never netted', async (role) => {
+    await openBilling(role)
+    const foot = screen.getByTestId('billing-totals').textContent!
+    expect(foot).toContain('7 bills')
+    expect(foot).toContain('130.000 MT')
+    expect(foot).toContain('To pay ₹60,000.00')
+    expect(foot).toContain('To receive ₹42,000.00')
+    expect(foot).toContain(role === 'admin' ? '1 not rated, left out' : '1 without an amount, left out')
+    expect(foot).not.toMatch(NETTED)
+    if (role !== 'admin') expect(foot).not.toMatch(RATE)
+  })
+  it('Billing tab: the foot follows the search', async () => {
+    await openBilling('admin')
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'REC-PART' } })
+    await waitFor(() => expect(screen.getByTestId('billing-totals').textContent).toContain('1 bill,'))
+    expect(screen.getByTestId('billing-totals').textContent).toContain('To pay ₹0.00 · To receive ₹30,000.00')
+  })
+  it('Billing tab, Manager: a dash for both totals when no amount is known', async () => {
+    withLoads('manager')
+    db.balances = []
+    show(createElement(InventoryHub))
+    fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
+    await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
+    expect(screen.getByTestId('billing-totals').textContent).toContain('To pay — · To receive —')
   })
 
   it.each(['admin', 'manager'])('Bills, %s: "Record payment" only where something can be paid', async (role) => {
@@ -622,6 +659,55 @@ describe('money to pay and money to receive are never netted', () => {
     expect(foot).toContain('−₹1,12,000.00+₹1,60,000.00')
     expect(document.querySelector('table')!.textContent).not.toMatch(NETTED)
     expect(document.querySelector('tbody')!.textContent).not.toMatch(/₹8,000\.00/)
+  })
+  /** The live app keeps results for 5 minutes (App.tsx). These use the same setting: without it the old fault cannot be seen. */
+  const liveClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 5 * 60 * 1000 } } })
+  const variancePage = (client: QueryClient) => show(createElement(QueryClientProvider, { client }, createElement(RateVarianceReport)))
+  const billBefore = { id: 'x', txn_date: today, lorry_no: 'PART-30', party_id: 'S', party_name: 'Supplier S', qty_kg: 30000, qty_mt: 30, actual_rate: 35, bill_rate: null, rate_diff: null, variance_amount: null, variance_type: 'UNRATED', settlement_status: 'Pending', contract_status: 'MISMATCH' }
+  const billAfter = { ...billBefore, bill_rate: 33, rate_diff: 2, variance_amount: 60000, variance_type: 'UNDER' }
+  const database = (row: Record<string, unknown>) => {
+    const under = Number(row.variance_amount ?? 0)
+    db.rpc = {
+      get_rate_variance_report: [row],
+      get_rate_variance_summary: [{ row_count: 1, total_qty_kg: 30000, total_qty_mt: 30, over_billed_total: 0, under_billed_total: under, no_contract_count: 0, mismatch_count: 1 }],
+      get_rate_variance_by_party: [{ party_id: 'S', party_name: 'Supplier S', bill_count: 1, total_qty_kg: 30000, total_qty_mt: 30, over_billed_total: 0, under_billed_total: under, flagged_count: 1 }],
+      get_rate_variance_unbilled: [],
+    }
+  }
+  const settlement = () => screen.getByRole('combobox', { name: /Settlement/ })
+  const cells = () => [...rowOf('PART-30').querySelectorAll('td')].map((c) => c.textContent).join('|')
+  it('Rate Variance: Settlement All and Pending show the same figures after the invoice rate was entered', async () => {
+    as('admin')
+    database(billBefore)
+    const client = liveClient()
+    variancePage(client)
+    await waitFor(() => expect(cells()).toContain('35.00'))
+    expect(cells()).not.toContain('33.00')
+    database(billAfter)
+    fireEvent.change(settlement(), { target: { value: 'Pending' } })
+    await waitFor(() => expect(cells()).toContain('33.00'))
+    const pending = cells()
+    expect(pending).toContain('60,000.00')
+    fireEvent.change(settlement(), { target: { value: 'all' } })
+    await waitFor(() => expect(calls('get_rate_variance_report').at(-1)!.payload!.p_filters).not.toHaveProperty('settlement_status', 'Pending'))
+    await waitFor(() => expect(cells()).toBe(pending))
+  })
+  it.each([['Bill-wise', undefined], ['Party-wise Summary', 'Party-wise Summary']])('Rate Variance, %s: leaving the page, changing a bill and coming back shows the new figures', async (_name, tab) => {
+    as('admin')
+    database(billBefore)
+    const client = liveClient()
+    const go = async () => {
+      variancePage(client)
+      await waitFor(() => expect(document.querySelector('tfoot')).toBeTruthy())
+      if (tab) fireEvent.click(screen.getByRole('tab', { name: tab }))
+    }
+    await go()
+    await waitFor(() => expect(text()).toContain('Supplier S'))
+    cleanup()
+    database(billAfter)
+    await go()
+    await waitFor(() => expect(document.querySelector('tbody')!.textContent).toContain('60,000.00'))
+    await waitFor(() => expect(text()).toContain('Under-billed+₹60,000.00')) // the card above the table
   })
   it('Rate Variance, by firm: sorted by under-billed, then over-billed, not by the net', async () => {
     withVariance()
