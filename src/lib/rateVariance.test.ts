@@ -18,7 +18,7 @@ const none: RateVarianceFilters = { ...defaults, partyId: 'all', gradeId: 'all',
 
 const row = (o: Partial<RateVarianceRow> = {}): RateVarianceRow => ({
   id: 'r1', txn_date: '2026-12-05', lorry_no: 'MH12AB1234', party_id: 'p1', party_code: 'P001', party_name: 'Acme "Metals"',
-  party_city: 'Pune', grade_id: 'g1', grade_name: 'HMS', bill_type: 'NC', settlement_status: 'Pending',
+  party_city: 'Pune', grade_id: 'g1', grade_name: 'HMS', bill_type: 'NC', bill_type_reason: null, settlement_status: 'Pending',
   qty_kg: 4000, qty_mt: 4, rate_unit: '₹/kg', actual_rate: 40, bill_rate: 42, rate_diff: -2, variance_amount: -8000,
   variance_type: 'OVER', contract_status: 'MATCH', valued_not_billed: false, unbilled_value: null, ...o,
 })

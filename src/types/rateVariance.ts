@@ -1,6 +1,8 @@
 export type VarianceType = 'OVER' | 'UNDER' | 'MATCHED' | 'UNBILLED' | 'UNRATED'
 export type ContractFlag = 'MATCH' | 'MISMATCH' | 'NO_CONTRACT'
-export type BillTypeFilter = 'all' | 'NC' | 'C'
+/** Why a bill has no type: no inward entry was found for it, or the entry has its type left empty. */
+export type BillTypeReason = 'NO_ENTRY' | 'BLANK'
+export type BillTypeFilter = 'all' | 'NC' | 'C' | 'NOT_SET' | BillTypeReason
 export type SettlementFilter = 'all' | 'Pending' | 'Settled'
 export type ReportTab = 'ledger' | 'party'
 export type SortColumn = 'txn_date' | 'party_name' | 'variance_amount'
@@ -29,6 +31,7 @@ export interface RateVarianceRow {
   grade_id: string | null
   grade_name: string | null
   bill_type: 'NC' | 'C' | null
+  bill_type_reason: BillTypeReason | null
   settlement_status: 'Pending' | 'Settled'
   qty_kg: number
   qty_mt: number

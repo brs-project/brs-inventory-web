@@ -38,6 +38,7 @@ const toRow = (r: Record<string, unknown>): RateVarianceRow => ({
   grade_id: (r.grade_id as string | null) ?? null,
   grade_name: (r.grade_name as string | null) ?? null,
   bill_type: r.bill_type === 'NC' || r.bill_type === 'C' ? r.bill_type : null,
+  bill_type_reason: r.bill_type_reason === 'NO_ENTRY' || r.bill_type_reason === 'BLANK' ? r.bill_type_reason : null,
   settlement_status: r.settlement_status === 'Settled' ? 'Settled' : 'Pending',
   qty_kg: num(r.qty_kg),
   qty_mt: num(r.qty_mt),
