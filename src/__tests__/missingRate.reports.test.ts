@@ -94,13 +94,13 @@ describe('bill exports', () => {
 
 describe('rate difference report', () => {
   it('money totals and the average leave unrated deals out; weight and deals keep them', () => {
-    expect(summarizeDeals([deal(), noRate])).toEqual({ totalQty: 40, totalPayable: 20000, totalPaid: 5000, netBalance: 15000, weightedAvgDiff: 2, highDiffCount: 0, unratedCount: 1 })
+    expect(summarizeDeals([deal(), noRate])).toEqual({ totalQty: 40, toPay: 15000, toReceive: 0, paid: 5000, received: 0, weightedAvgDiff: 2, highDiffCount: 0, unratedCount: 1 })
   })
   it('with no rated deal the average is null, not 0', () => {
     expect(summarizeDeals([noRate])).toMatchObject({ weightedAvgDiff: null, unratedCount: 1 })
   })
   it('by supplier', () => {
-    expect(groupDealsByParty([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, totalQty: 40, totalPayable: 20000, totalPaid: 5000, netBalance: 15000, unratedCount: 1 })
+    expect(groupDealsByParty([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, totalQty: 40, toPay: 15000, toReceive: 0, paid: 5000, received: 0, unratedCount: 1 })
   })
   it('by grade: the agreed average uses rated weight only', () => {
     expect(summarizeDealsByItem([deal(), noRate])[0]).toMatchObject({ totalDeals: 2, avgBillRate: 38, weightedAvgSaudaRate: 40, weightedAvgDiff: 2, totalDiffAmount: 20000, unratedCount: 1 })
@@ -111,9 +111,9 @@ describe('rate difference report', () => {
   })
   it('matrix cells, rows and columns count unrated deals', () => {
     const m = buildPartyItemMatrix([deal(), noRate, { ...noRate, item_name: 'Turning' }])
-    expect(m.rows[0].items).toEqual({ HMS: { payable: 20000, qty: 40, rated: 1 }, Turning: { payable: 0, qty: 30, rated: 0 } })
-    expect(m.columnTotals.Turning).toEqual({ payable: 0, qty: 30, rated: 0 })
-    expect(m.grandPayable).toBe(20000)
+    expect(m.rows[0].items).toEqual({ HMS: { toPay: 15000, toReceive: 0, paid: 5000, received: 0, qty: 40, rated: 1 }, Turning: { toPay: 0, toReceive: 0, paid: 0, received: 0, qty: 30, rated: 0 } })
+    expect(m.columnTotals.Turning).toEqual({ toPay: 0, toReceive: 0, paid: 0, received: 0, qty: 30, rated: 0 })
+    expect(m.grand).toEqual({ toPay: 15000, toReceive: 0, paid: 5000, received: 0, qty: 70, rated: 1 })
   })
   it('the supplier statement and CSV say "Not rated" and never show 0 or null', () => {
     const text = statementLines(groupDealsByParty([deal(), noRate])[0], '2026-12-01', '2026-12-31').join('\n')
@@ -124,8 +124,10 @@ describe('rate difference report', () => {
   })
   it('the statement of a supplier with no rated deal shows no ₹0 total', () => {
     const text = statementLines(groupDealsByParty([noRate])[0], '2026-12-01', '2026-12-31').join('\n')
-    expect(text).toContain('*Total Payable:* Not rated')
-    expect(text).toContain('*Net Outstanding Balance:* Not rated')
+    expect(text).toContain('*To pay (BRS pays you):* Not rated')
+    expect(text).toContain('*To receive (you pay BRS):* Not rated')
+    expect(text).toContain('*Paid:* Not rated')
+    expect(text).toContain('*Received:* Not rated')
   })
   it('sorting puts unrated deals last in both directions', () => {
     for (const dir of ['asc', 'desc'] as const) {

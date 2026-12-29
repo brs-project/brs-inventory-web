@@ -1022,7 +1022,7 @@ export function InventoryHub() {
 
                         {/* Action: Edit Rates / Settle — hidden for Auditor and below */}
                         <td className="py-2 px-2.5 text-center">
-                          {canDeleteBills && (
+                          {canDeleteBills && item.payment_status !== 'paid' && (
                             <button
                               type="button"
                               onClick={() => handleOpenSettle(item)}

@@ -691,21 +691,21 @@ const leftOn = (b: BillEntry): number | null => {
   return balance && signedLeft(balance)
 }
 
-/** Bills for the bank list: unpaid or part paid. Where nothing is owed they are left out; where the amount is unknown they are counted. */
+/** Bills for the bank list: unpaid or part paid. Bills with no known amount stay in, so the list can count them. */
 export const unpaidForBank = (bills: BillEntry[], isAdmin: boolean): BillEntry[] =>
   bills.filter((b) => (b.payment_status === 'pending' || b.payment_status === 'partial') && (isAdmin ? b.billing_type !== 'exact' : leftOn(b) !== 0))
 
-/** Only what is left: a part-paid bill must not be paid in full again. A bill with no amount cannot go on the list. */
+/** Only bills we must pay, and only what is left on them. A bill the supplier owes us on is not a payment, so it is never listed. */
 function bankRows(allPending: BillEntry[], isAdmin: boolean) {
-  const pendingBills = allPending.filter((b) => leftOn(b) !== null)
+  const pendingBills = allPending.filter((b) => (leftOn(b) ?? 0) > 0)
   const data = prepareBillExportRows(pendingBills, isAdmin).map((r) => (isAdmin ? { ...r, rtgs_amount: r.amount_left } : r))
   return {
     pendingBills,
     data: data as Record<string, unknown>[],
-    leftOut: allPending.length - pendingBills.length,
+    leftOut: allPending.filter((b) => leftOn(b) === null).length,
     leftOutLabel: isAdmin ? 'Not rated (left out)' : 'Without an amount (left out)',
     amountKey: isAdmin ? 'rtgs_amount' : 'amount_left',
-    totalOutstanding: pendingBills.reduce((sum, b) => sum + Math.abs(leftOn(b) ?? 0), 0),
+    totalOutstanding: pendingBills.reduce((sum, b) => sum + (leftOn(b) ?? 0), 0),
     totalWeight: pendingBills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0),
   }
 }

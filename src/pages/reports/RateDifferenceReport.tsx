@@ -23,6 +23,7 @@ import {
   statementLines,
   summarizeDeals,
   summarizeDealsByItem,
+  type MatrixCell,
   type PartyDealGroup,
 } from '@lib/rateDifference'
 import { cn } from '@lib/utils'
@@ -35,12 +36,23 @@ import { DateRangePicker } from '@components/ui/DateRangePicker'
 type ReportTab = 'party' | 'item' | 'matrix' | 'sheet'
 
 /** Rupees, or "Not rated" when there is no agreed rate behind the figure. */
-const rupees = (n: number | null, digits = 2) =>
-  n === null ? NOT_RATED : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits })}`
+const rupees = (n: number | null) =>
+  n === null ? NOT_RATED : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const invoiceRate = (n: number | null) => (n === null ? '—' : `₹${n.toFixed(2)}`)
 /** Why this load cannot be paid yet. */
 const whyNot = (row: RateDifferenceDetailRow) => (row.bill_rate === null ? SETTLE_NEEDS_INVOICE_RATE : SETTLE_NEEDS_RATE)
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const rate = (n: number | null) => (n === null ? NOT_RATED : `₹${n.toFixed(2)}`)
+
+/** Money out and money in, one above the other: never one netted figure. */
+const TwoTotals = ({ out, amount, back, amountBack }: { out: string; amount: number; back: string; amountBack: number }) => (
+  <>
+    <div className="whitespace-nowrap"><span className="font-sans text-[11px] font-normal text-slate-600">{out}</span> {rupees(amount)}</div>
+    <div className="whitespace-nowrap"><span className="font-sans text-[11px] font-normal text-slate-600">{back}</span> {rupees(amountBack)}</div>
+  </>
+)
+const CellMoney = ({ cell }: { cell: MatrixCell }) =>
+  cell.rated === 0 ? <>{NOT_RATED}</> : <TwoTotals out="To pay" amount={cell.toPay} back="To receive" amountBack={cell.toReceive} />
 
 export function RateDifferenceReport() {
   const todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -167,15 +179,6 @@ export function RateDifferenceReport() {
     }))
   }
 
-  // Open Payment Modal
-  const openPayModal = (item: RateDifferenceDetailRow) => {
-    if (item.total_amount === null || item.balance_amount === null) {
-      toast.error(whyNot(item))
-      return
-    }
-    setPaymentModalRow(item)
-  }
-
   // Copy WhatsApp Settlement Summary
   const copyWhatsAppStatement = (group: PartyDealGroup) => {
     const lines = statementLines(group, dateFrom, dateTo)
@@ -249,7 +252,7 @@ export function RateDifferenceReport() {
       </div>
 
       <p className="text-sm tabular-nums text-slate-700">
-        {kpis.totalQty.toFixed(3)} MT across {filteredItems.length} deals · to pay ₹{kpis.totalPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · paid ₹{kpis.totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · <strong className={kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900'}>balance ₹{kpis.netBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+        {kpis.totalQty.toFixed(3)} MT across {filteredItems.length} deals · <strong>To pay ₹{money(kpis.toPay)}</strong> · <strong>To receive ₹{money(kpis.toReceive)}</strong> · paid ₹{money(kpis.paid)} · received ₹{money(kpis.received)}
         {kpis.highDiffCount > 0 && <> · <span className="text-red-700">{kpis.highDiffCount} with a difference of ₹1,000 or more</span></>}
         {kpis.unratedCount > 0 && <> · <strong>{excludedNote(kpis.unratedCount)} of the amounts</strong></>}
       </p>
@@ -342,9 +345,10 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-4">Party Name</th>
                       <th className="py-3 px-3 text-right">Deals</th>
                       <th className="py-3 px-3 text-right">Total Qty (MT)</th>
-                      <th className="py-3 px-4 text-right">Total Payable (₹)</th>
                       <th className="py-3 px-4 text-right">Paid (₹)</th>
-                      <th className="py-3 px-4 text-right">Net Balance (₹)</th>
+                      <th className="py-3 px-4 text-right">Received (₹)</th>
+                      <th className="py-3 px-4 text-right">To pay (₹)</th>
+                      <th className="py-3 px-4 text-right">To receive (₹)</th>
                       <th className="py-3 px-4 text-center no-print">Actions</th>
                     </tr>
                   </thead>
@@ -387,24 +391,19 @@ export function RateDifferenceReport() {
                               {group.totalQty.toFixed(3)}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
-                              {rupees(group.unratedCount === group.totalDeals ? null : group.totalPayable)}
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.paid)}
                               {group.unratedCount > 0 && group.unratedCount < group.totalDeals && (
                                 <div className="font-sans text-[11px] font-normal text-slate-500">{excludedNote(group.unratedCount)}</div>
                               )}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono text-slate-900 font-semibold">
-                              {rupees(group.unratedCount === group.totalDeals ? null : group.totalPaid)}
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.received)}
                             </td>
-                            <td className="py-3.5 px-4 text-right font-mono font-semibold">
-                              <span
-                                className={cn(
-                                  group.netBalance > 0
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-zinc-600 dark:text-zinc-400'
-                                )}
-                              >
-                                {rupees(group.unratedCount === group.totalDeals ? null : group.netBalance)}
-                              </span>
+                            <td className={cn('py-3.5 px-4 text-right font-mono font-semibold', group.toPay > 0 ? 'text-red-700' : 'text-slate-900')}>
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.toPay)}
+                            </td>
+                            <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900">
+                              {rupees(group.unratedCount === group.totalDeals ? null : group.toReceive)}
                             </td>
                             <td
                               className="py-3.5 px-4 text-center no-print"
@@ -426,7 +425,7 @@ export function RateDifferenceReport() {
                           {/* Inline Sub-Table Accordion */}
                           {isExpanded && (
                             <tr className="bg-slate-50/70">
-                              <td colSpan={8} className="p-3 pl-12 pr-4">
+                              <td colSpan={9} className="p-3 pl-12 pr-4">
                                 <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
                                   <table className="w-full text-left text-[11px]">
                                     <thead>
@@ -493,18 +492,18 @@ export function RateDifferenceReport() {
                                             <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
                                           </td>
                                           <td className="py-2 px-3 text-center no-print">
-                                            {row.payment_status !== 'paid' ? (
+                                            {row.payment_status === 'paid' ? (
+                                              <span className="text-[13px] text-slate-600">Paid</span>
+                                            ) : row.total_amount === null ? (
+                                              <span className="text-[13px] text-slate-600" title={whyNot(row)}>—</span>
+                                            ) : (
                                               <button
                                                 type="button"
-                                                onClick={() => openPayModal(row)}
-                                                disabled={row.total_amount === null}
-                                                title={row.total_amount === null ? whyNot(row) : undefined}
+                                                onClick={() => setPaymentModalRow(row)}
                                                 className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                                               >
                                                 Record payment
                                               </button>
-                                            ) : (
-                                              <span className="text-[13px] text-slate-600">Paid</span>
                                             )}
                                           </td>
                                         </tr>
@@ -528,13 +527,16 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-3 text-right font-mono">{filteredItems.length}</td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{kpis.paid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{kpis.received.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
-                      <td className={cn('py-3 px-4 text-right font-mono', kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900')}>
-                        ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
+                        ₹{kpis.toPay.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
+                        ₹{kpis.toReceive.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                       <td className="no-print"></td>
                     </tr>
@@ -560,7 +562,8 @@ export function RateDifferenceReport() {
                       <th className="py-3 px-4 text-right">Avg Invoice rate (₹)</th>
                       <th className="py-3 px-4 text-right">Wtd Avg Agreed rate (₹)</th>
                       <th className="py-3 px-4 text-right">Wtd Avg Diff (₹/kg)</th>
-                      <th className="py-3 px-4 text-right">Total Diff Amount (₹)</th>
+                      <th className="py-3 px-4 text-right">To pay (₹)</th>
+                      <th className="py-3 px-4 text-right">To receive (₹)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -600,10 +603,13 @@ export function RateDifferenceReport() {
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                          {rupees(item.unratedCount === item.totalDeals ? null : item.totalDiffAmount)}
+                          {rupees(item.unratedCount === item.totalDeals ? null : item.toPay)}
                           {item.unratedCount > 0 && item.unratedCount < item.totalDeals && (
                             <div className="font-sans text-[11px] font-normal text-slate-500">{excludedNote(item.unratedCount)}</div>
                           )}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
+                          {rupees(item.unratedCount === item.totalDeals ? null : item.toReceive)}
                         </td>
                       </tr>
                     ))}
@@ -620,7 +626,10 @@ export function RateDifferenceReport() {
                         {rate(kpis.weightedAvgDiff)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{kpis.toPay.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-900">
+                        ₹{kpis.toReceive.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                       </td>
                     </tr>
                   </tfoot>
@@ -647,7 +656,7 @@ export function RateDifferenceReport() {
                         </th>
                       ))}
                       <th className="py-3 px-4 text-right font-semibold bg-slate-50 text-slate-900 border-l border-slate-200 min-w-[140px]">
-                        Row Total Payable (₹)
+                        Row total (₹)
                       </th>
                     </tr>
                   </thead>
@@ -666,9 +675,9 @@ export function RateDifferenceReport() {
                             <td key={item} className="py-3 px-4 text-right font-mono">
                               {cell ? (
                                 <div>
-                                  <span className="font-semibold text-slate-900">
-                                    {rupees(cell.rated === 0 ? null : cell.payable, 0)}
-                                  </span>
+                                  <div className="font-semibold text-slate-900">
+                                    <CellMoney cell={cell} />
+                                  </div>
                                   <div className="text-[10px] text-slate-400 font-medium">
                                     {cell.qty.toFixed(3)} MT
                                   </div>
@@ -681,9 +690,9 @@ export function RateDifferenceReport() {
                         })}
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                           <div>
-                            <span>{rupees(pRow.rowRated === 0 ? null : pRow.rowTotalPayable)}</span>
+                            <CellMoney cell={pRow.total} />
                             <div className="text-xs text-slate-600">
-                              {pRow.rowTotalQty.toFixed(3)} MT
+                              {pRow.total.qty.toFixed(3)} MT
                             </div>
                           </div>
                         </td>
@@ -701,7 +710,7 @@ export function RateDifferenceReport() {
                         return (
                           <td key={item} className="py-3 px-4 text-right font-mono">
                             <div>
-                              <span>{rupees(col.rated === 0 ? null : col.payable, 0)}</span>
+                              <CellMoney cell={col} />
                               <div className="text-[10px] text-slate-500">{col.qty.toFixed(3)} MT</div>
                             </div>
                           </td>
@@ -709,9 +718,9 @@ export function RateDifferenceReport() {
                       })}
                       <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 bg-slate-50 border-l border-slate-200">
                         <div>
-                          <span>{rupees(matrixData.grandRated === 0 ? null : matrixData.grandPayable)}</span>
+                          <CellMoney cell={matrixData.grand} />
                           <div className="text-xs text-slate-600">
-                            {matrixData.grandQty.toFixed(3)} MT
+                            {matrixData.grand.qty.toFixed(3)} MT
                           </div>
                         </div>
                       </td>
@@ -868,18 +877,18 @@ export function RateDifferenceReport() {
                           <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
                         </td>
                         <td className="py-2.5 px-2 text-center no-print">
-                          {row.payment_status !== 'paid' ? (
+                          {row.payment_status === 'paid' ? (
+                            <span className="text-[13px] text-slate-600">Paid</span>
+                          ) : row.total_amount === null ? (
+                            <span className="text-[13px] text-slate-600" title={whyNot(row)}>—</span>
+                          ) : (
                             <button
                               type="button"
-                              onClick={() => openPayModal(row)}
-                              disabled={row.total_amount === null}
-                              title={row.total_amount === null ? whyNot(row) : undefined}
-                              className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                              onClick={() => setPaymentModalRow(row)}
+                              className="h-7 cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                             >
                               Record payment
                             </button>
-                          ) : (
-                            <span className="text-[13px] text-slate-600">Paid</span>
                           )}
                         </td>
                       </tr>
@@ -893,14 +902,12 @@ export function RateDifferenceReport() {
                       </td>
                       <td className="py-3 px-2 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td colSpan={3}></td>
+                      <td></td>
                       <td className="py-3 px-2 text-right font-mono text-slate-900">
-                        ₹{kpis.totalPayable.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        <TwoTotals out="Paid" amount={kpis.paid} back="Received" amountBack={kpis.received} />
                       </td>
                       <td className="py-3 px-2 text-right font-mono text-slate-900">
-                        ₹{kpis.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                      </td>
-                      <td className={cn('py-3 px-2 text-right font-mono', kpis.netBalance > 0 ? 'text-red-700' : 'text-slate-900')}>
-                        ₹{kpis.netBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        <TwoTotals out="To pay" amount={kpis.toPay} back="To receive" amountBack={kpis.toReceive} />
                       </td>
                       <td colSpan={2} className="no-print"></td>
                     </tr>
