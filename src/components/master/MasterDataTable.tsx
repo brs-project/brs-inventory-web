@@ -41,6 +41,9 @@ export interface MasterDataTableProps<TData> {
     active: number
     inactive: number
   }
+  /** Set when the list could not be loaded. Shown in place of the rows, so a failure never looks like an empty list. */
+  loadError?: string
+  onRetry?: () => void
   emptyTitle?: string
   emptyDescription?: string
   rightActions?: React.ReactNode
@@ -68,6 +71,8 @@ export function MasterDataTable<TData>({
   statusFilter = 'all',
   onStatusFilterChange,
   statusCounts,
+  loadError,
+  onRetry,
   emptyTitle = 'No records found',
   emptyDescription = 'There are no items matching your search criteria. Add a new record or reset filters to get started.',
   rightActions,
@@ -127,6 +132,17 @@ export function MasterDataTable<TData>({
   const totalRows = data.length
   const startRow = totalRows === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1
   const endRow = Math.min((pagination.pageIndex + 1) * pagination.pageSize, totalRows)
+
+  const failedNotice = loadError && (
+    <div role="alert" className="text-sm text-red-700">
+      {loadError}
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="ml-2 cursor-pointer font-medium underline">
+          Try again
+        </button>
+      )}
+    </div>
+  )
 
   const isFiltered = searchQuery !== '' || statusFilter !== 'all'
 
@@ -241,6 +257,8 @@ export function MasterDataTable<TData>({
                 <div className="h-4 bg-zinc-200/60 rounded w-1/3" />
               </div>
             ))
+          ) : failedNotice ? (
+            <div className="py-8 text-center">{failedNotice}</div>
           ) : table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => renderMobileCard(row.original))
           ) : (
@@ -336,6 +354,10 @@ export function MasterDataTable<TData>({
                   ))}
                 </tr>
               ))
+            ) : failedNotice ? (
+              <tr>
+                <td colSpan={columns.length} className="py-8 text-center">{failedNotice}</td>
+              </tr>
             ) : table.getRowModel().rows.length > 0 ? (
               // RENDER DATA ROWS
               table.getRowModel().rows.map((row) => (
@@ -409,7 +431,7 @@ export function MasterDataTable<TData>({
       {/* =========================================================================
           PAGINATION BAR: High-Density Row Counts & Controls
       ========================================================================= */}
-      <div className="px-4 py-3 border-t border-zinc-200/70 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
+      {!loadError && <div className="px-4 py-3 border-t border-zinc-200/70 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
         <div className="flex items-center gap-3">
           <span>
             Showing <strong className="font-semibold text-zinc-800 tabular-nums">{startRow}</strong>–
@@ -463,7 +485,7 @@ export function MasterDataTable<TData>({
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
