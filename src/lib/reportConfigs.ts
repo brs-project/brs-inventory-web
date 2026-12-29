@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { NOT_RATED, amountDue, isUnrated } from './agreedRate'
+import { NOT_RATED, amountDue, billBalance, isUnrated, signedLeft } from './agreedRate'
 import type { ExcelExportConfig } from './exportExcel'
 import type { PDFExportConfig } from './exportPDF'
 import type {
@@ -685,6 +685,31 @@ export function getDispatchCSVData(dispatches: DispatchEntry[]) {
 // 7. BILL & UNDER BILLING REGISTER AND PENDING RTGS EXPORT CONFIGS
 // ---------------------------------------------------------------------------
 
+/** What is left on a bill: + to pay, − to receive. Null when it is not known. */
+const leftOn = (b: BillEntry): number | null => {
+  const balance = billBalance(b)
+  return balance && signedLeft(balance)
+}
+
+/** Bills for the bank list: unpaid or part paid. Where nothing is owed they are left out; where the amount is unknown they are counted. */
+export const unpaidForBank = (bills: BillEntry[], isAdmin: boolean): BillEntry[] =>
+  bills.filter((b) => (b.payment_status === 'pending' || b.payment_status === 'partial') && (isAdmin ? b.billing_type !== 'exact' : leftOn(b) !== 0))
+
+/** Only what is left: a part-paid bill must not be paid in full again. A bill with no amount cannot go on the list. */
+function bankRows(allPending: BillEntry[], isAdmin: boolean) {
+  const pendingBills = allPending.filter((b) => leftOn(b) !== null)
+  const data = prepareBillExportRows(pendingBills, isAdmin).map((r) => (isAdmin ? { ...r, rtgs_amount: r.amount_left } : r))
+  return {
+    pendingBills,
+    data: data as Record<string, unknown>[],
+    leftOut: allPending.length - pendingBills.length,
+    leftOutLabel: isAdmin ? 'Not rated (left out)' : 'Without an amount (left out)',
+    amountKey: isAdmin ? 'rtgs_amount' : 'amount_left',
+    totalOutstanding: pendingBills.reduce((sum, b) => sum + Math.abs(leftOn(b) ?? 0), 0),
+    totalWeight: pendingBills.reduce((sum, b) => sum + (b.quantity_mt || 0), 0),
+  }
+}
+
 export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
   return bills.map((b) => {
     const formattedDate = b.bill_date
@@ -702,6 +727,8 @@ export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
       payment_status: b.payment_status.toUpperCase(),
       rtgs_reference: b.rtgs_reference || '—',
       remarks: b.remarks || '—',
+      amount_paid: b.amount_paid ?? 0,
+      amount_left: leftOn(b) ?? (isAdmin && isUnrated(b) ? NOT_RATED : '—'),
     }
     if (!isAdmin) return base
     return {
@@ -857,6 +884,8 @@ export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
     { key: 'quantity_mt', label: 'qty' },
     { key: 'bill_rate', label: 'bill rate' },
     ...rateHeaders,
+    { key: 'amount_paid', label: 'Paid' },
+    { key: 'amount_left', label: 'Left' },
     { key: 'bill_number', label: 'Bill No' },
     { key: 'payment_status', label: 'Status' },
     { key: 'rtgs_reference', label: 'RTGS Ref' },
@@ -866,24 +895,13 @@ export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
 }
 
 export function getPendingRTGSExcelConfig(allPending: BillEntry[], isAdmin = false): ExcelExportConfig {
-  // A bill with no agreed rate has no amount to pay, so it cannot go on a payment list; its count is shown instead.
-  const pendingBills = allPending.filter((b) => !isUnrated(b))
-  const unratedCount = isAdmin ? allPending.length - pendingBills.length : 0
-  const data = prepareBillExportRows(pendingBills, isAdmin)
-  const totalOutstanding = pendingBills.reduce(
-    (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
-    0
-  )
-  const totalWeight = pendingBills.reduce(
-    (sum, b) => sum + (b.quantity_mt || 0),
-    0
-  )
+  const { pendingBills, data, leftOut, leftOutLabel, amountKey, totalOutstanding, totalWeight } = bankRows(allPending, isAdmin)
 
   const rateHeaders = isAdmin ? [
     { key: 'actual_rate', label: 'Agreed rate', width: 12 },
     { key: 'rate_difference', label: 'BILL AMT', width: 14 },
     { key: 'rtgs_amount', label: 'RTGS Payable (₹)', width: 18, type: 'number' as const },
-  ] : []
+  ] : [{ key: 'amount_left', label: 'Left to pay (₹)', width: 18, type: 'number' as const }]
 
   return {
     filename: 'Pending_RTGS_Payments_Report',
@@ -906,38 +924,28 @@ export function getPendingRTGSExcelConfig(allPending: BillEntry[], isAdmin = fal
     summaryData: [
       { label: 'Pending Records', value: `${pendingBills.length}` },
       { label: 'Total Weight Pending', value: `${totalWeight.toFixed(3)} MT` },
-      ...(isAdmin ? [{
+      {
         label: 'Total Outstanding RTGS',
         value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-      }] : []),
-      ...(unratedCount > 0 ? [{ label: 'Not rated (left out)', value: `${unratedCount}` }] : []),
+      },
+      ...(leftOut > 0 ? [{ label: leftOutLabel, value: `${leftOut}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalWeight,
-      ...(isAdmin ? { rtgs_amount: totalOutstanding } : {}),
+      [amountKey]: totalOutstanding,
     },
     data,
   }
 }
 
 export function getPendingRTGSPDFConfig(allPending: BillEntry[], isAdmin = false): PDFExportConfig {
-  const pendingBills = allPending.filter((b) => !isUnrated(b))
-  const unratedCount = isAdmin ? allPending.length - pendingBills.length : 0
-  const data = prepareBillExportRows(pendingBills, isAdmin)
-  const totalOutstanding = pendingBills.reduce(
-    (sum, b) => sum + Math.abs(b.rtgs_amount || 0),
-    0
-  )
-  const totalWeight = pendingBills.reduce(
-    (sum, b) => sum + (b.quantity_mt || 0),
-    0
-  )
+  const { pendingBills, data, leftOut, leftOutLabel, amountKey, totalOutstanding, totalWeight } = bankRows(allPending, isAdmin)
 
   const rateColumns = isAdmin ? [
     { header: 'BILL AMT', dataKey: 'rate_difference', width: 22, align: 'right' as const },
     { header: 'RTGS Payable (₹)', dataKey: 'rtgs_amount', width: 30, align: 'right' as const },
-  ] : []
+  ] : [{ header: 'Left to pay (₹)', dataKey: 'amount_left', width: 30, align: 'right' as const }]
 
   return {
     filename: 'Pending_RTGS_Payments_Report',
@@ -958,16 +966,16 @@ export function getPendingRTGSPDFConfig(allPending: BillEntry[], isAdmin = false
     summaryItems: [
       { label: 'Pending Bills', value: `${pendingBills.length}` },
       { label: 'Total Weight', value: `${totalWeight.toFixed(3)} MT` },
-      ...(isAdmin ? [{
+      {
         label: 'Total Outstanding',
         value: `₹${totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-      }] : []),
-      ...(unratedCount > 0 ? [{ label: 'Not rated (left out)', value: `${unratedCount}` }] : []),
+      },
+      ...(leftOut > 0 ? [{ label: leftOutLabel, value: `${leftOut}` }] : []),
     ],
     totalsRow: {
       date: 'TOTALS',
       quantity_mt: totalWeight,
-      ...(isAdmin ? { rtgs_amount: totalOutstanding } : {}),
+      [amountKey]: totalOutstanding,
     },
     data,
   }

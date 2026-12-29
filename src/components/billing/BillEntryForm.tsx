@@ -2,7 +2,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { agreedRateField, agreedRateProblem, agreedRateToSend, invoiceRateField, invoiceRateProblem, mayAutofillAgreedRate } from '@lib/billFormRules'
-import { NOT_RATED, invoiceProblem, settleProblem, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -39,8 +39,6 @@ const billFormSchema = z.object({
     .max(100, 'Weight cannot be more than 100 MT'),
   bill_rate: invoiceRateField,
   actual_rate: agreedRateField,
-  payment_status: z.enum(['pending', 'paid', 'partial', 'na']),
-  rtgs_reference: z.string().optional(),
   remarks: z.string().max(300, 'Remarks cannot exceed 300 characters').optional(),
 })
 
@@ -155,8 +153,6 @@ export function BillEntryForm({
         quantity_mt: initialData.quantity_mt ?? ('' as any),
         bill_rate: initialData.bill_rate ?? ('' as any),
         actual_rate: initialData.actual_rate ?? ('' as any),
-        payment_status: initialData.payment_status || 'pending',
-        rtgs_reference: initialData.rtgs_reference || '',
         remarks: initialData.remarks || '',
       }
     }
@@ -170,8 +166,6 @@ export function BillEntryForm({
       quantity_mt: '' as any,
       bill_rate: '' as any,
       actual_rate: '' as any,
-      payment_status: 'pending',
-      rtgs_reference: '',
       remarks: '',
     }
   }, [initialData])
@@ -263,7 +257,6 @@ export function BillEntryForm({
   const watchedQty = watch('quantity_mt')
   const watchedBillRate = watch('bill_rate')
   const watchedActualRate = watch('actual_rate')
-  const watchedPaymentStatus = watch('payment_status')
   const watchedBillDate = watch('bill_date')
 
   // Contract rates for this firm on this bill date. Filled only into empty fields, or fields this
@@ -330,20 +323,6 @@ export function BillEntryForm({
     return calculateBillEntry(numQty, numBillRate, numActualRate)
   }, [numQty, numBillRate, numActualRate])
 
-  // Automatically update payment status when exact billing is detected
-  useEffect(() => {
-    const entered = numQty > 0 && numBillRate > 0 && numActualRate > 0
-    if (!entered) return
-    if (calculation.billing_type === 'exact' && watchedPaymentStatus !== 'na') {
-      setValue('payment_status', 'na', { shouldDirty: true })
-    } else if (
-      calculation.billing_type !== 'exact' &&
-      watchedPaymentStatus === 'na'
-    ) {
-      setValue('payment_status', 'pending', { shouldDirty: true })
-    }
-  }, [calculation.billing_type, watchedPaymentStatus, setValue, numQty, numBillRate, numActualRate])
-
   // Quality & Vehicle Options
   const qualityOptions = useMemo<SearchableSelectOption[]>(
     () =>
@@ -388,17 +367,13 @@ export function BillEntryForm({
       toast.error('Future dates are not allowed. Please select today or a past date.');
       return;
     }
-    const invoiceMsg =
-      invoiceRateProblem(data.bill_rate, editingNoInvoice) ??
-      invoiceProblem(toInvoiceRateOrNull(data.bill_rate), data.payment_status, initialData?.payment_status)
+    const invoiceMsg = invoiceRateProblem(data.bill_rate, editingNoInvoice)
     if (invoiceMsg) {
       setError('bill_rate', { type: 'required', message: invoiceMsg })
       return
     }
     // Only Admin enters the agreed rate; for everyone else the field is hidden and optional.
-    const rateMsg =
-      agreedRateProblem(isAdmin, data.actual_rate, editingUnrated) ??
-      (isAdmin ? settleProblem(toRateOrNull(data.actual_rate), data.payment_status, initialData?.payment_status) : null)
+    const rateMsg = agreedRateProblem(isAdmin, data.actual_rate, editingUnrated)
     if (rateMsg) {
       setError('actual_rate', { type: 'required', message: rateMsg })
       return
@@ -443,8 +418,6 @@ export function BillEntryForm({
         bill_rate: toInvoiceRateOrNull(data.bill_rate),
         // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
         actual_rate: agreedRateToSend(isAdmin, data.actual_rate),
-        payment_status: data.payment_status,
-        rtgs_reference: data.rtgs_reference?.trim() || undefined,
         remarks: data.remarks?.trim() || undefined,
         created_by: initialData?.created_by || 'Admin User',
       } as any)
@@ -465,9 +438,6 @@ export function BillEntryForm({
     setClearDialogOpen(false)
     toast.info('Form cleared')
   }
-
-  const isRtgsRefEnabled =
-    watchedPaymentStatus === 'paid' || watchedPaymentStatus === 'partial'
 
   const lab = 'mb-1 block text-sm font-medium text-slate-700'
   const inp = (bad?: boolean) =>
@@ -627,34 +597,6 @@ export function BillEntryForm({
                   {editingUnrated ? `${NOT_RATED} yet. Leave blank to keep it that way.` : 'Rate you agreed on'}
                 </p>
                 {err(errors.actual_rate?.message)}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className={lab} htmlFor={`${formId}-status`}>Settlement</label>
-              <select
-                id={`${formId}-status`}
-                {...register('payment_status')}
-                disabled={hasNumbers && calculation.billing_type === 'exact'}
-                className={cn(inp(), 'cursor-pointer')}
-              >
-                {hasNumbers && calculation.billing_type === 'exact' ? (
-                  <option value="na">Nothing to pay</option>
-                ) : (
-                  <>
-                    <option value="pending">Pending</option>
-                    <option value="partial">Part paid</option>
-                    <option value="paid">Settled</option>
-                  </>
-                )}
-              </select>
-            </div>
-            {isRtgsRefEnabled && (
-              <div>
-                <label className={lab} htmlFor={`${formId}-utr`}>UTR / reference</label>
-                <input id={`${formId}-utr`} type="text" placeholder="e.g. RTGS20260916001" {...register('rtgs_reference')} className={cn(inp(), 'font-id')} />
               </div>
             )}
           </div>

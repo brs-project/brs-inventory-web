@@ -76,34 +76,30 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
-describe('new bill marked Settled, and settling is refused', () => {
-  it.each(['manager', 'accountant'])('%s: the failure says the bill is saved as Pending, with its id, reference and the reason', async (role) => {
+describe('a new bill marked Settled is saved as Pending, and nothing is paid', () => {
+  it.each(['manager', 'accountant'])('%s: the bill is saved as Pending and settling is not tried', async (role) => {
     as(role)
     db.settleReply = fail(REFUSED)
-    const e = await caught(createBillSettlement(bill('paid')))
-    expect(e).toBeInstanceOf(BillSavedError)
-    expect(e).toMatchObject({ billId: ID, reference: 'BILL-ABCDEF12', status: 'pending', reason: REFUSED })
-    expect((e as Error).message).toMatch(/saved as Pending/)
-    expect((e as Error).message).toContain('BILL-ABCDEF12')
-    expect((e as Error).message).toMatch(/do not add it again/i)
+    expect(await createBillSettlement(bill('paid'))).toMatchObject({ id: ID, payment_status: 'pending' })
+    expect(db.inserts).toHaveLength(1)
+    expect(db.settles).toHaveLength(0)
   })
 
   it('the bill is inserted once, and settling it later by its id inserts nothing', async () => {
-    db.settleReply = fail(REFUSED)
-    const e = (await caught(createBillSettlement(bill('paid')))) as BillSavedError
-    db.settleReply = ok(ID)
+    const created = await createBillSettlement(bill('paid'))
     db.reads = [ok(row('paid'))]
-    const settled = await settleBillPayment(e.billId, 'UTR1')
+    const settled = await settleBillPayment(created.id, 'UTR1')
     expect(settled.payment_status).toBe('paid')
     expect(db.inserts).toHaveLength(1)
-    expect(db.inserts[0].payment_status).toBe('pending')
-    expect(db.settles).toEqual([{ p_id: ID, p_utr: null }, { p_id: ID, p_utr: 'UTR1' }])
+    expect(db.inserts[0]).not.toHaveProperty('payment_status') // the database starts every bill as pending
+    expect(db.settles).toEqual([{ p_id: ID, p_utr: 'UTR1' }])
   })
 
-  it('says nothing about an agreed rate to a role that may not know of one', async () => {
+  it('a refused payment later says nothing about an agreed rate to a role that may not know of one', async () => {
     db.settleReply = fail(REFUSED)
-    const e = (await caught(createBillSettlement(bill('paid')))) as BillSavedError
-    const markup = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(BillSavedNotice, { error: e, onAddAnother: () => {} })))
+    const e = (await caught(settleBillPayment(ID, 'UTR1'))) as Error
+    expect(e.message).toContain(REFUSED)
+    const markup = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(BillSavedNotice, { error: new BillSavedError(ID, 'pending', e.message), onAddAnother: () => {} })))
     expect(e.message + markup).not.toMatch(/\brated?\b|agreed|actual/i)
   })
 })
@@ -148,9 +144,10 @@ describe('nothing was saved, or everything was', () => {
     expect(db.settles).toHaveLength(0)
   })
 
-  it('both steps work: the settled bill is returned', async () => {
+  it('saving and then settling both work: the settled bill is returned', async () => {
+    await createBillSettlement(bill('paid'))
     db.reads = [ok(row('paid'))]
-    expect((await createBillSettlement(bill('paid'))).payment_status).toBe('paid')
+    expect((await settleBillPayment(ID, 'UTR1')).payment_status).toBe('paid')
     expect(db.inserts).toHaveLength(1)
     expect(db.settles).toHaveLength(1)
   })
@@ -165,6 +162,7 @@ describe('the notice that replaces the form', () => {
     expect(m).toContain('role="alert"')
     expect(m).toContain('Bill saved as Pending, not settled')
     expect(m).toContain('BILL-ABCDEF12')
+    expect(new BillSavedError(ID, 'pending', REFUSED).message).toMatch(/saved as Pending.*BILL-ABCDEF12.*do not add it again/i)
     expect(m).toContain(REFUSED)
     expect(m).toContain(`href="/billing/edit/${ID}"`)
     expect(m).toContain('href="/billing/list"')

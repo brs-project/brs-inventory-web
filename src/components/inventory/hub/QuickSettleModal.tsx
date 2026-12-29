@@ -2,7 +2,11 @@ import { useState, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
 import { X, CheckCircle2, IndianRupee, Truck, Building2, Layers } from 'lucide-react'
 import { supabase } from '@/services/supabaseClient'
-import { NOT_RATED, SETTLE_NEEDS_RATE, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, knownBalance, toBalance, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
+import { formatCurrency } from '@lib/billCalculations'
+import type { BillBalance } from '@types'
+import { databaseError } from '@lib/databaseError'
+import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 
 export interface BillSettlementItem {
   id: string
@@ -18,6 +22,8 @@ export interface BillSettlementItem {
   rate_diff?: number | null
   rtgs_amount?: number | null
   amount_paid?: number | null
+  /** From the database, for roles that may not see the agreed rate. */
+  balance?: BillBalance
   payment_status?: string | null
   payment_mode?: string | null
   bank_utr?: string | null
@@ -58,33 +64,16 @@ export function QuickSettleModal({
 
   const [billRate, setBillRate] = useState<number | ''>(initialBillRate)
   const [saudaRate, setSaudaRate] = useState<number | ''>(initialSaudaRate)
-  const [amountPaid, setAmountPaid] = useState<number | ''>(
-    item.amount_paid !== null && item.amount_paid !== undefined && item.amount_paid > 0
-      ? item.amount_paid
-      : ''
-  )
-  const [paymentMode, setPaymentMode] = useState<string>(item.payment_mode || 'RTGS')
-  const [bankUtr, setBankUtr] = useState<string>(item.bank_utr || '')
-  const [paymentStatus, setPaymentStatus] = useState<string>(
-    item.payment_status || (toInvoiceRateOrNull(item.bill_rate) !== null && !unrated ? 'paid' : 'pending')
-  )
   const [notes, setNotes] = useState<string>(item.notes || '')
   const [isSaving, setIsSaving] = useState(false)
+  const [isPayOpen, setIsPayOpen] = useState(false)
 
   // Sync state when item changes
   useEffect(() => {
     setBillRate(toInvoiceRateOrNull(item.bill_rate) ?? '')
     setSaudaRate(item.actual_rate !== null && item.actual_rate > 0 ? item.actual_rate : '')
-    setAmountPaid(
-      item.amount_paid !== null && item.amount_paid !== undefined && item.amount_paid > 0
-        ? item.amount_paid
-        : ''
-    )
-    setPaymentMode(item.payment_mode || 'RTGS')
-    setBankUtr(item.bank_utr || '')
-    setPaymentStatus(item.payment_status || (toInvoiceRateOrNull(item.bill_rate) !== null && !unrated ? 'paid' : 'pending'))
     setNotes(item.notes || '')
-  }, [item, unrated])
+  }, [item])
 
   // Live Math calculations
   const billRateNum = typeof billRate === 'number' ? billRate : 0
@@ -95,10 +84,13 @@ export function QuickSettleModal({
     return Math.round((saudaRateNum - billRateNum) * 100) / 100
   }, [saudaRateNum, billRateNum])
 
-  const calculatedTotalAmount = useMemo(() => {
-    if (rateDiff === 0 || quantityKg === 0) return 0
-    return Math.round(rateDiff * quantityKg)
-  }, [rateDiff, quantityKg])
+  /** With the rates as typed, so an Admin sees what a correction does. Nothing is owed while either rate is empty or 0. */
+  const bothRates = billRateNum > 0 && saudaRateNum > 0
+  const balance = isAdmin
+    ? (bothRates ? toBalance(Math.round(rateDiff * quantityKg * 100) / 100, item.amount_paid) : null)
+    : knownBalance(item.balance)
+  /** Payments go by the saved rates, not by what is typed here. */
+  const mayPay = toInvoiceRateOrNull(item.bill_rate) !== null && (isAdmin ? Number(item.actual_rate) > 0 : !item.balance || !!item.balance.left)
 
   // Handle Save
   const handleSave = async (e: React.FormEvent) => {
@@ -110,10 +102,6 @@ export function QuickSettleModal({
     }
 
     const leaveUnrated = unrated && saudaRate === ''
-    if (leaveUnrated && (paymentStatus !== 'pending' || Number(amountPaid || 0) > 0)) {
-      toast.error(SETTLE_NEEDS_RATE)
-      return
-    }
     if (isAdmin && !leaveUnrated && (saudaRate === '' || saudaRateNum <= 0)) {
       toast.error('Agreed rate (₹/kg) is required')
       return
@@ -121,43 +109,24 @@ export function QuickSettleModal({
 
     setIsSaving(true)
     try {
-      const effectiveSauda = isAdmin ? saudaRateNum : billRateNum
-      const finalDiff = Math.round((effectiveSauda - billRateNum) * 100) / 100
-      const finalAmount = Math.round(finalDiff * quantityKg)
-      const paidNum = typeof amountPaid === 'number' ? amountPaid : 0
-
-      // Auto-determine status if paid amount equals total
-      let finalStatus = paymentStatus
-      if (isAdmin && !leaveUnrated && paidNum >= finalAmount && finalAmount > 0) {
-        finalStatus = 'paid'
-      } else if (isAdmin && !leaveUnrated && paidNum > 0 && paidNum < finalAmount) {
-        finalStatus = 'partial'
-      }
-
       const { error } = await supabase
         .from('bill_settlements')
         .update({
           bill_rate: billRateNum,
           // Only Admin states an agreed rate. For everyone else the database keeps the linked contract rate.
           // A bill left unrated sends none, so it is never stored as 0.
-          ...(isAdmin && !leaveUnrated ? { actual_rate: effectiveSauda } : {}),
-          // rate_diff and rtgs_amount are worked out by the database from the two rates and the
-          // weight; sending them is rejected.
-          amount_paid: paidNum,
-          payment_status: finalStatus,
-          payment_mode: paymentMode,
-          bank_utr: bankUtr.trim() || null,
+          ...(isAdmin && !leaveUnrated ? { actual_rate: saudaRateNum } : {}),
+          // The database works out rate_diff and rtgs_amount. Payments are recorded separately.
           notes: notes.trim() || null,
-          settled_at: finalStatus === 'paid' ? new Date().toISOString() : null,
         })
         .eq('id', item.id)
 
       if (error) {
         console.error('Error updating bill settlement:', error)
-        throw error
+        throw databaseError(error)
       }
 
-      toast.success('Under-billing rates and payment status updated successfully!')
+      toast.success('Rates saved.')
       onSuccess()
       onClose()
     } catch (err: any) {
@@ -184,7 +153,7 @@ export function QuickSettleModal({
                 Commercial Bill & Under-Billing Settlement
               </h3>
               <p className="text-[11px] text-zinc-500">
-                Record invoice rate, sauda variance, and payment reference
+                Invoice rate, notes and payments
               </p>
             </div>
           </div>
@@ -293,97 +262,24 @@ export function QuickSettleModal({
 
           {/* Live Calculated Variance Banner (Admin-only) */}
           {isAdmin && (
-            <div className="p-3.5 rounded-xl bg-primary-50/70 border border-primary-200 flex items-center justify-between tabular-nums">
-              <div>
+            <div className="p-3.5 rounded-xl bg-primary-50/70 border border-primary-200 tabular-nums">
                 <span className="text-[10px] uppercase font-bold text-primary-900 tracking-wider block">
                   Rate Difference
                 </span>
                 <span className="font-mono text-xs font-bold text-primary-700">
-                  {unrated && saudaRate === '' ? NOT_RATED : `₹${rateDiff.toFixed(2)} / kg`}
+                  {unrated && saudaRate === '' ? NOT_RATED : bothRates ? `₹${rateDiff.toFixed(2)} / kg` : '—'}
                 </span>
-              </div>
-
-              <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-primary-900 tracking-wider block">
-                  Total Payable Under-Billing
-                </span>
-                <span className="font-mono text-base font-black text-primary-950">
-                  {unrated && saudaRate === '' ? NOT_RATED : `₹${calculatedTotalAmount.toLocaleString('en-IN')}`}
-                </span>
-              </div>
             </div>
           )}
 
-          {/* Settlement Details */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="space-y-1">
-              <label htmlFor="modal-amount-paid" className="font-bold text-zinc-700 block">
-                Amount Settled / Paid (₹)
-              </label>
-              <input
-                id="modal-amount-paid"
-                type="number"
-                step="any"
-                min="0"
-                placeholder={calculatedTotalAmount > 0 ? String(calculatedTotalAmount) : '0'}
-                value={amountPaid}
-                onChange={(e) =>
-                  setAmountPaid(e.target.value === '' ? '' : Number(e.target.value))
-                }
-                className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-semibold text-zinc-900 shadow-2xs focus:ring-2 focus:ring-blue-500/30"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="modal-payment-mode" className="font-bold text-zinc-700 block">
-                Payment Mode
-              </label>
-              <select
-                id="modal-payment-mode"
-                value={paymentMode}
-                onChange={(e) => setPaymentMode(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white font-medium text-zinc-900 shadow-2xs focus:ring-2 focus:ring-blue-500/30"
-              >
-                <option value="RTGS">RTGS</option>
-                <option value="Bank Transfer">Bank Transfer (NEFT/IMPS)</option>
-                <option value="Cheque">Cheque</option>
-                <option value="Cash">Cash</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Reference / UTR and Status */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="modal-utr" className="font-bold text-zinc-700 block">
-                Bank UTR number
-              </label>
-              <input
-                id="modal-utr"
-                type="text"
-                placeholder="e.g. UTR98200145"
-                value={bankUtr}
-                onChange={(e) => setBankUtr(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono text-zinc-900 shadow-2xs focus:ring-2 focus:ring-blue-500/30"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="modal-status" className="font-bold text-zinc-700 block">
-                Payment Status
-              </label>
-              <select
-                id="modal-status"
-                value={paymentStatus}
-                onChange={(e) => setPaymentStatus(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white font-medium text-zinc-900 shadow-2xs focus:ring-2 focus:ring-blue-500/30"
-              >
-                <option value="pending">⚠️ Pending Bill</option>
-                <option value="partial">🟡 Partial Payment</option>
-                <option value="paid">🟢 Settled / Paid</option>
-              </select>
-            </div>
-          </div>
+          {/* What is owed, paid and left */}
+          {balance && (
+            <dl className="flex justify-between gap-3 text-sm tabular-nums">
+              <div><dt className="text-zinc-600">Owed</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.owed)}</dd></div>
+              <div><dt className="text-zinc-600">{balance.direction === 'RECEIVE' ? 'Received' : 'Paid'}</dt><dd className="font-semibold text-zinc-900">{formatCurrency(item.amount_paid ?? 0)}</dd></div>
+              <div><dt className="text-zinc-600">Left</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.left)}</dd></div>
+            </dl>
+          )}
 
           {/* Notes */}
           <div className="space-y-1">
@@ -410,17 +306,34 @@ export function QuickSettleModal({
             >
               Cancel
             </button>
+            {item.payment_status !== 'paid' && (
+              <button
+                type="button"
+                onClick={() => setIsPayOpen(true)}
+                disabled={isSaving || !mayPay}
+                title={mayPay ? undefined : isAdmin || toInvoiceRateOrNull(item.bill_rate) === null ? 'Save the rates first' : 'There is no amount to pay on this bill'}
+                className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 font-semibold hover:bg-zinc-50 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Record payment
+              </button>
+            )}
             <button
               type="submit"
               disabled={isSaving}
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSaving ? 'Updating...' : 'Update & Settle'}</span>
+              <span>{isSaving ? 'Saving...' : 'Save rates'}</span>
             </button>
           </div>
         </form>
       </div>
+      <RecordPaymentModal
+        open={isPayOpen}
+        onClose={() => setIsPayOpen(false)}
+        bill={{ id: item.id, label: item.lorry_no || 'Bill', supplier: item.parties?.name || 'Supplier' }}
+        onSaved={() => { toast.success('Payment recorded.'); onSuccess(); onClose() }}
+      />
     </div>
   )
 }

@@ -62,7 +62,7 @@ describe('a bill with no invoice rate', () => {
   it.each([[true, noInvoice], [false, noInvoiceHidden]])('details, admin %s: no amount, no settle button, says what is missing', (isAdmin, entry) => {
     const out = html(createElement(BillDetailDrawer, { open: true, onClose: none, entry, isAdmin, onEdit: none, onMarkAsPaid: none, onDelete: none } as never))
     expect(out).toMatch(/invoice rate/i)
-    expect(out).not.toMatch(/Mark settled|₹0\.00|>0\.00<|no agreed rate/)
+    expect(out).not.toMatch(/Mark settled|Record payment|₹0\.00|>0\.00<|no agreed rate/)
   })
   it.each([noInvoice, noInvoiceHidden])('payment dialog is blocked and names the invoice rate', (entry) => {
     const out = html(createElement(MarkAsPaidModal, { open: true, onClose: none, entry, onConfirm: async () => {} }))
@@ -105,7 +105,8 @@ describe('bill form', () => {
     expect(f.input('-inv').value).toBe('')
     f.save()
     await waitFor(() => expect(f.onSubmit).toHaveBeenCalledTimes(1))
-    expect((f.onSubmit.mock.calls as unknown[][])[0][0]).toMatchObject({ actual_rate: 40, payment_status: 'pending' })
+    expect((f.onSubmit.mock.calls as unknown[][])[0][0]).toMatchObject({ actual_rate: 40 })
+    expect((f.onSubmit.mock.calls as unknown[][])[0][0]).not.toHaveProperty('payment_status')
   })
   it.each(['0', ''])('a bill that has a rate cannot be saved with "%s"', async (typed) => {
     const f = open(rated)

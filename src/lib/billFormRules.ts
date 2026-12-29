@@ -10,7 +10,7 @@ const agreedRateSchema = z.preprocess(
   (v) => (v === '' || v == null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
   z
     .number({ error: 'Enter the agreed rate' })
-    .nonnegative('Rate cannot be negative')
+    .positive('Enter an agreed rate above 0')
     .max(1000, 'Rate looks too high. Check it is per kg.')
     .optional()
 )
@@ -24,7 +24,8 @@ export const agreedRateField = agreedRateSchema as unknown as z.ZodOptional<z.Zo
  */
 export function agreedRateProblem(isAdmin: boolean, value: unknown, editingUnrated = false): string | null {
   if (!isAdmin || (editingUnrated && toRateOrNull(value) === null)) return null
-  return typeof value === 'number' && Number.isFinite(value) ? null : 'Enter the agreed rate'
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'Enter the agreed rate'
+  return value > 0 ? null : 'Enter an agreed rate above 0'
 }
 
 /** The agreed rate to send, or undefined to leave it out. Only Admin sends one, and only when one is entered. */

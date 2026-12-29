@@ -81,7 +81,8 @@ begin
     foreach who in array array[u_admin, u_mgr] loop
       for r in select * from (values (null::numeric, 45::numeric, 'no invoice rate', 'refused'),
                                      (42, null, 'no agreed rate', 'refused'), (42, 40, 'both rates', 'ok')) v(inv, agr, label, want) loop
-        foreach st in array array['settle_bill', 'paid', 'partial'] loop
+        -- 'paid' and 'partial' are saved straight on the bill. Since 20261231010000 that is refused for every bill.
+        foreach st in array array['settle_bill', 'paid', 'partial', 'part payment'] loop
           perform set_config('request.jwt.claims', '', true);
           begin
             insert into public.bill_settlements (party_id, quality_grade_id, quantity_mt, lorry_no, bill_rate, actual_rate)
@@ -89,11 +90,12 @@ begin
             perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true);
             execute 'set local role authenticated';
             if st = 'settle_bill' then perform public.settle_bill(b, 'UTR1');
+            elsif st = 'part payment' then perform public.record_bill_payment(b, 1, null, 'Cash', null, gen_random_uuid());
             else update public.bill_settlements set payment_status = st, amount_paid = 1 where id = b; end if;
             got := 'ok';
           exception when others then got := 'refused'; if sqlstate = '23502' then got := 'cannot store an empty rate'; end if; end;
           execute 'reset role';
-          out := out || array['B ' || case who when u_admin then 'admin' else 'manager' end || ', ' || r.label || ', ' || st, r.want, got];
+          out := out || array['B ' || case who when u_admin then 'admin' else 'manager' end || ', ' || r.label || ', ' || st, case when st in ('paid', 'partial') then 'refused' else r.want end, got];
           if r.want = 'ok' and st = 'settle_bill' then
             select amount_paid::text into got from public.bill_settlements where id = b;
             out := out || array['B   amount paid for 42 against 40 on 4 MT', '8000.00', got];

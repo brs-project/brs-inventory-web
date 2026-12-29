@@ -9,9 +9,9 @@ import { BillFilters } from '@components/billing/BillFilters'
 import { UnbilledTickets } from '@components/billing/UnbilledTickets'
 import { BillTable } from '@components/billing/BillTable'
 import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
-import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
+import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
-import { getBillCSVData, getPendingRTGSExcelConfig } from '@lib/reportConfigs'
+import { getBillCSVData, getPendingRTGSExcelConfig, unpaidForBank } from '@lib/reportConfigs'
 import { exportToExcel } from '@lib/exportExcel'
 import { payBlock } from '@lib/agreedRate'
 import { exportToCSV } from '@lib/exportCSV'
@@ -23,7 +23,6 @@ export function ViewBills() {
   const {
     getBillEntries,
     deleteBillEntry,
-    markAsPaid,
     isLoading,
     entries,
     refetch,
@@ -75,14 +74,6 @@ export function ViewBills() {
     setIsPayOpen(true)
   }
 
-  const handleConfirmPay = async (data: {
-    rtgsReference: string
-  }) => {
-    if (payEntry) {
-      await markAsPaid(payEntry.id, data.rtgsReference)
-    }
-  }
-
   const isAdmin = user?.role === 'admin'
 
   const handleExportCSV = () => {
@@ -91,12 +82,7 @@ export function ViewBills() {
   }
 
   const handleExportPendingRTGS = () => {
-    const pendingData = filteredData.filter(
-      (e) =>
-        (e.payment_status === 'pending' || e.payment_status === 'partial') &&
-        e.billing_type !== 'exact'
-    )
-    const config = getPendingRTGSExcelConfig(pendingData, isAdmin)
+    const config = getPendingRTGSExcelConfig(unpaidForBank(filteredData, isAdmin), isAdmin)
     exportToExcel(config)
   }
 
@@ -157,19 +143,19 @@ export function ViewBills() {
       <BillDetailDrawer
         open={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
-        entry={selectedEntry}
+        entry={entries.find((e) => e.id === selectedEntry?.id) ?? selectedEntry}
         isAdmin={user?.role === 'admin'}
         onEdit={canEditBilling(user?.role) ? handleEdit : undefined}
         onMarkAsPaid={canEditBilling(user?.role) ? handlePayClick : undefined}
         onDelete={canEditBilling(user?.role) ? handleDeleteClick : undefined}
+        onPaymentsChanged={() => void refetch()}
       />
 
-      {/* SECTION 6: COMPACT MARK AS PAID DIALOG */}
-      <MarkAsPaidModal
+      <RecordPaymentModal
         open={isPayOpen}
         onClose={() => setIsPayOpen(false)}
-        entry={payEntry}
-        onConfirm={handleConfirmPay}
+        bill={payEntry && { id: payEntry.id, label: payEntry.bill_number || 'Bill', supplier: payEntry.parties?.party_name || 'Supplier' }}
+        onSaved={() => { toast.success('Payment recorded.'); void refetch() }}
       />
 
       {/* DELETE CONFIRM DIALOG */}

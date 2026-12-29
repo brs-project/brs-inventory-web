@@ -25,7 +25,9 @@ import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
 import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
-import { hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
+import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
+import { BillAmount } from '@components/billing/BillAmount'
+import { fetchBillBalances } from '@/services/paymentService'
 import { cn } from '@lib/utils'
 import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
 import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/inventory/hub/DispatchGatePassModal'
@@ -184,7 +186,7 @@ export function InventoryHub() {
       } else {
         // Non-admin billing roles read through the billing-safe RPC (rate fields stay stripped at DB level).
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase.rpc as any)('get_bill_settlements_billing', {})
+        const [{ data, error }, balances] = await Promise.all([(supabase.rpc as any)('get_bill_settlements_billing', {}), fetchBillBalances()])
         if (error) {
           console.error('Error fetching billing-safe settlements:', error)
         } else {
@@ -203,6 +205,7 @@ export function InventoryHub() {
               rate_diff: null,
               rtgs_amount: null,
               amount_paid: row.amount_paid != null ? Number(row.amount_paid) : null,
+              balance: balances.get(row.id),
               payment_status: row.payment_status || null,
               payment_mode: row.payment_mode || null,
               bank_utr: row.bank_utr || null,
@@ -898,6 +901,7 @@ export function InventoryHub() {
                   {isAdmin && <th className="py-2.5 px-2.5 text-right">Agreed rate (₹/kg)</th>}
                   {isAdmin && <th className="py-2.5 px-2.5 text-right">Difference (₹/kg)</th>}
                   <th className="py-2.5 px-2.5 text-right">{isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}</th>
+                  {!isAdmin && <th className="py-2.5 px-2.5 text-right">Left to pay (₹)</th>}
                   <th className="py-2.5 px-2.5 text-center">Payment Status</th>
                   <th className="py-2.5 px-2.5 text-center">Action</th>
                 </tr>
@@ -905,13 +909,13 @@ export function InventoryHub() {
               <tbody className="divide-y divide-zinc-100">
                 {isSettlementsLoading ? (
                   <tr>
-                    <td colSpan={isAdmin ? 11 : 9} className="py-8 text-center text-slate-500">
+                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center text-slate-500">
                       Loading commercial records...
                     </td>
                   </tr>
                 ) : filteredSettlements.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 11 : 9} className="py-8 text-center text-slate-500">
+                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center text-slate-500">
                       No commercial settlements found.
                     </td>
                   </tr>
@@ -921,9 +925,8 @@ export function InventoryHub() {
                     const qtyKg = Number(item.quantity_kg || qty * 1000)
                     const invoiceRate = toInvoiceRateOrNull(item.bill_rate)
                     const isPending = invoiceRate === null
-                    const { unrated, diff, amount } = hubBillMoney(item)
+                    const { unrated, diff } = hubBillMoney(item)
                     const rateDiff = diff ?? 0
-                    const amountPayable = amount ?? 0
                     const invoiceAmount = invoiceRate !== null ? Math.round(invoiceRate * qtyKg) : 0
 
                     return (
@@ -990,15 +993,7 @@ export function InventoryHub() {
                             NOT_RATED
                           ) : !isPending ? (
                             isAdmin ? (
-                              amountPayable < 0 ? (
-                                <span className="text-red-700" title="Invoice rate is above the agreed rate">
-                                  Supplier owes you {Math.abs(amountPayable).toLocaleString('en-IN')}
-                                </span>
-                              ) : (
-                                <span className={amountPayable > 0 ? 'text-primary-800' : 'text-slate-700'}>
-                                  {amountPayable.toLocaleString('en-IN')}
-                                </span>
-                              )
+                              <span className="text-slate-900"><BillAmount balance={hubBalance(item, true)} /></span>
                             ) : (
                               <span className="text-slate-900">{invoiceAmount.toLocaleString('en-IN')}</span>
                             )
@@ -1006,6 +1001,11 @@ export function InventoryHub() {
                             '—'
                           )}
                         </td>
+
+                        {/* Left to pay: Admin has it in the column before */}
+                        {!isAdmin && (
+                          <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums"><BillAmount balance={hubBalance(item, false)} /></td>
+                        )}
 
                         {/* Payment Status Badge */}
                         <td className="py-2 px-2.5 text-center">

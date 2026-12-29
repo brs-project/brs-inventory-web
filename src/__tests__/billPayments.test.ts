@@ -1,0 +1,429 @@
+// @vitest-environment jsdom
+/** Part payments: one record per payment, on every screen. The Supabase client is a recorder; nothing reaches a network. */
+import { createElement } from 'react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Call = { target: string; op: string; payload?: Record<string, unknown> }
+const db = vi.hoisted(() => ({ calls: [] as Call[], info: {} as Record<string, unknown>, refuse: {} as Record<string, string>, bill: {} as Record<string, unknown>, balances: [] as unknown[], report: [] as unknown[], filters: [] as string[] }))
+const session = vi.hoisted(() => ({ role: 'admin' }))
+
+vi.mock('@hooks/useAuth', () => ({ useAuth: () => ({ user: { role: session.role } }) }))
+vi.mock('@hooks/useMasterData', () => ({ useVehicles: () => ({ vehicles: [] }) }))
+vi.mock('@/hooks/usePartyRates', () => ({ usePartyRateLookup: () => ({ rate: null, notFound: false, isLoading: false }) }))
+vi.mock('@/services/masterRatesService', () => ({ fetchRateMap: async () => new Map() }))
+vi.mock('@/services/supabaseClient', () => {
+  const chain = (call: Call, rows: () => unknown) => {
+    db.calls.push(call)
+    const c: Record<string, unknown> = {}
+    for (const m of ['eq', 'order', 'limit', 'select', 'in', 'single', 'maybeSingle', 'gte', 'lte', 'is', 'not', 'neq', 'range']) c[m] = () => c
+    c.or = (f: string) => { db.filters.push(`${call.target}: ${f}`); return c }
+    for (const op of ['insert', 'update', 'delete']) c[op] = (payload: Record<string, unknown>) => { call.op = op; call.payload = payload; return c }
+    c.then = (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => {
+      const message = db.refuse[call.target]
+      return Promise.resolve(message ? { data: null, error: { message } } : { data: rows(), error: null }).then(ok, no)
+    }
+    return c
+  }
+  const client = {
+    from: (t: string) => chain({ target: t, op: 'select' }, () => (t === 'bill_settlements' ? db.bill : [])),
+    rpc: (fn: string, payload?: Record<string, unknown>) =>
+      chain({ target: fn, op: 'rpc', payload }, () => (fn === 'get_bill_payments' ? db.info : fn === 'get_bill_balances' ? db.balances : fn === 'get_rate_difference_details' ? db.report : fn.startsWith('get_bill_settlements') ? [db.bill] : 'id')),
+  }
+  return { default: client, supabase: client }
+})
+
+import { useAuthStore } from '../store/authStore'
+import type { BillEntry } from '@types'
+import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
+import { PaymentPanel } from '@components/billing/PaymentPanel'
+import { BillTable } from '@components/billing/BillTable'
+import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
+import { BillEntryForm } from '@components/billing/BillEntryForm'
+import { QuickSettleModal } from '@components/inventory/hub/QuickSettleModal'
+import { useBill } from '@hooks/useBill'
+import { getBillCSVData, getPendingRTGSExcelConfig, getPendingRTGSPDFConfig, unpaidForBank } from '@lib/reportConfigs'
+import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
+import { agreedRateField, agreedRateProblem } from '@lib/billFormRules'
+import { fetchRateDifferenceDetails } from '../services/reportService'
+import { useDashboard } from '@hooks/useDashboard'
+import RateDifferenceReport from '../pages/reports/RateDifferenceReport'
+import { InventoryHub } from '../pages/inventory/InventoryHub'
+import { createBillSettlement, deleteBillSettlement, fetchBillSettlements, settleBillPayment, updateBillSettlement } from '../services/billingService'
+
+const P = '11111111-1111-4111-8111-111111111111'
+const G = '22222222-2222-4222-8222-222222222222'
+const none = () => {}
+const pay = (o: Record<string, unknown> = {}) => ({ id: 'p1', kind: 'PAYMENT', amount: 60000, paid_on: '2026-12-29', payment_mode: 'RTGS', utr: 'UTR123', reason: null, reverses_id: null, recorded_by_name: 'Test Person', recorded_at: '2026-12-29T05:00:00Z', reversed: false, ...o })
+const info = (o: Record<string, unknown> = {}) => ({ owed: 100000, paid: 60000, left: 40000, earlier: 0, direction: 'PAY', status: 'partial', blocked: null, entries: [pay()], ...o })
+const calls = (target: string) => db.calls.filter((c) => c.target === target)
+const as = (role: string) => { session.role = role; useAuthStore.setState({ user: { role } as never }) }
+const text = () => document.body.textContent ?? ''
+const show = (el: ReturnType<typeof createElement>) => render(createElement(MemoryRouter, null, el))
+const PAYMENT_FIELDS = /payment_status|amount_paid|bank_utr|payment_mode|payment_reference|settled_at/
+
+beforeEach(() => {
+  db.calls.length = 0
+  db.info = info()
+  db.refuse = {}
+  db.balances = []
+  db.report = []
+  db.filters.length = 0
+  db.bill = { id: 'b1-0000-0000', party_id: P, quality_grade_id: G, lorry_no: 'L1', bill_date: '2026-12-01', quantity_mt: 10, quantity_kg: 10000, bill_rate: 38, actual_rate: 40, payment_status: 'pending', created_at: null }
+  as('admin')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(cleanup)
+
+describe('the payment window', () => {
+  const open = (onSaved = vi.fn(), onClose = vi.fn()) => {
+    show(createElement(RecordPaymentModal, { open: true, onClose, onSaved, bill: { id: 'b1', label: 'BILL-1', supplier: 'A' } }))
+    return { onSaved, onClose }
+  }
+  const amount = () => screen.getByLabelText(/^Amount/) as HTMLInputElement
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+
+  it('starts with what is left, and sends amount, date, mode, UTR and its own ID', async () => {
+    const f = open()
+    await waitFor(() => expect(amount().value).toBe('40000'))
+    fireEvent.change(amount(), { target: { value: '15000.5' } })
+    fireEvent.change(screen.getByLabelText(/^Mode/), { target: { value: 'Bank Transfer' } })
+    fireEvent.change(screen.getByLabelText(/^UTR/), { target: { value: ' U7 ' } })
+    save()
+    await waitFor(() => expect(f.onSaved).toHaveBeenCalledTimes(1))
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    expect(calls('record_bill_payment').map((c) => c.payload)).toEqual([
+      { p_bill_id: 'b1', p_amount: 15000.5, p_paid_on: today, p_mode: 'Bank Transfer', p_utr: 'U7', p_request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+    ])
+    expect(f.onClose).toHaveBeenCalled()
+  })
+  it.each(['0', '-1', '', '40000.01'])('amount "%s" is refused before anything is sent', async (v) => {
+    open()
+    await waitFor(() => expect(amount().value).toBe('40000'))
+    fireEvent.change(amount(), { target: { value: v } })
+    save()
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(calls('record_bill_payment')).toHaveLength(0)
+  })
+  it('a future date is refused before anything is sent', async () => {
+    open()
+    await waitFor(() => expect(amount().value).toBe('40000'))
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2999-01-01' } })
+    save()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('today or an earlier date'))
+    expect(calls('record_bill_payment')).toHaveLength(0)
+  })
+  it('a double click sends one request', async () => {
+    const f = open()
+    await waitFor(() => expect(amount().value).toBe('40000'))
+    save(); save()
+    await waitFor(() => expect(f.onSaved).toHaveBeenCalled())
+    expect(calls('record_bill_payment')).toHaveLength(1)
+  })
+  it('a refusal shows the reason, reads the figures again, and trying again keeps the same ID', async () => {
+    const f = open()
+    await waitFor(() => expect(amount().value).toBe('40000'))
+    db.refuse.record_bill_payment = 'Only 100.00 is left to pay on this bill.'
+    save()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Only 100.00 is left'))
+    await waitFor(() => expect(calls('get_bill_payments')).toHaveLength(2))
+    expect(f.onSaved).not.toHaveBeenCalled()
+    save()
+    await waitFor(() => expect(calls('record_bill_payment')).toHaveLength(2))
+    const ids = calls('record_bill_payment').map((c) => c.payload!.p_request_id)
+    expect(ids[0]).toBe(ids[1])
+  })
+  it('a bill that cannot be paid says why and has nothing to save', async () => {
+    db.info = info({ owed: null, left: null, paid: 0, entries: [], blocked: 'Ask an Admin to check it.' })
+    open()
+    await waitFor(() => expect(text()).toContain('Ask an Admin to check it.'))
+    expect((screen.getByRole('button', { name: 'Record payment' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('the payment panel', () => {
+  const open = (canReverse = false, onChanged = vi.fn()) => { show(createElement(PaymentPanel, { billId: 'b1', canReverse, onChanged })); return onChanged }
+  it('shows owed, paid, left and each payment', async () => {
+    open()
+    await waitFor(() => expect(text()).toContain('UTR123'))
+    expect(text()).toMatch(/1,00,000.*60,000.*40,000/)
+    expect(text()).toContain('Test Person')
+    expect(screen.queryByRole('button', { name: /Reverse/ })).toBeNull()
+  })
+  it('an over-billed load says received', async () => {
+    db.info = info({ direction: 'RECEIVE' })
+    open()
+    await waitFor(() => expect(text()).toContain('Received'))
+    expect(text()).not.toMatch(/\bPaid\b/)
+  })
+  it('a bill paid before payment records says so and lists none', async () => {
+    db.info = info({ paid: 100000, left: 0, earlier: 100000, status: 'paid', entries: [] })
+    open()
+    await waitFor(() => expect(text()).toContain('Settled before payment records'))
+  })
+  it('an older part payment is shown as having no details', async () => {
+    db.info = info({ earlier: 20000 })
+    open()
+    await waitFor(() => expect(text()).toMatch(/Earlier, no details/))
+  })
+  it('Admin reverses with a reason; without one nothing is sent', async () => {
+    const changed = open(true)
+    fireEvent.click(await screen.findByRole('button', { name: /^Reverse/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reversal' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(calls('reverse_bill_payment')).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Wrong bill' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reversal' }))
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
+    expect(calls('reverse_bill_payment')[0].payload).toMatchObject({ p_payment_id: 'p1', p_reason: 'Wrong bill' })
+  })
+  it('a reversed payment stays visible and cannot be reversed again', async () => {
+    db.info = info({ paid: 0, left: 100000, status: 'pending', entries: [pay({ reversed: true }), pay({ id: 'r1', kind: 'REVERSAL', reverses_id: 'p1', reason: 'Wrong bill' })] })
+    open(true)
+    await waitFor(() => expect(text()).toContain('Wrong bill'))
+    expect(text()).toContain('UTR123')
+    expect(screen.queryByRole('button', { name: /^Reverse/ })).toBeNull()
+  })
+  it('a failed read says so', async () => {
+    db.refuse.get_bill_payments = 'offline'
+    open()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not be loaded/i))
+  })
+})
+
+const bill = (o: Partial<BillEntry> = {}): BillEntry => ({
+  id: 'b1', bill_date: '2026-12-01', party_id: P, party_code: 'C-1', quality_id: G, lorry_number: 'L1', quantity_mt: 10, quantity_kg: 10000,
+  bill_rate: 38, actual_rate: 40, rate_difference: 2, rtgs_amount: 20000, billing_type: 'under', payment_status: 'partial',
+  created_by: 'x', created_at: '2026-12-01T00:00:00Z', updated_at: '', bill_number: 'B-1', ...o,
+})
+/** The same bill in a Manager's session: the agreed rate is hidden, and the type says 'exact'. */
+const hidden = (o: Partial<BillEntry> = {}) => bill({ actual_rate: null, rate_difference: null, rtgs_amount: 0, billing_type: 'exact', ...o })
+
+describe('bill list and details', () => {
+  const list = (b: BillEntry) => show(createElement(BillTable, { data: [b], onView: none, onEdit: none, onDelete: none, onMarkAsPaid: none }))
+  it.each([['admin', bill()], ['manager', hidden()]])('%s: a part-paid bill says so and can take another payment', (role, b) => {
+    as(role); list(b)
+    expect(text()).toMatch(/Part paid/)
+    expect(screen.getAllByRole('button', { name: 'Record payment' }).length).toBeGreaterThan(0)
+  })
+  it.each([['admin', bill({ payment_status: 'paid' })], ['manager', hidden({ payment_status: 'paid' })], ['admin', bill({ billing_type: 'exact', payment_status: 'pending' })], ['auditor', hidden()]])('%s: not offered when it does not apply', (role, b) => {
+    as(role); list(b)
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+  })
+  it.each([['admin', bill(), true], ['manager', hidden(), false]] as const)('%s: details show the payments and the button', async (role, entry, isAdmin) => {
+    as(role)
+    show(createElement(BillDetailDrawer, { open: true, onClose: none, entry, isAdmin, onEdit: none, onMarkAsPaid: none, onDelete: none }))
+    await waitFor(() => expect(text()).toContain('UTR123'))
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy()
+    expect(text()).not.toContain('Nothing to pay')
+    expect(screen.queryByRole('button', { name: /^Reverse/ }) !== null).toBe(isAdmin)
+  })
+})
+
+describe('a part-paid bill counts only what is left', () => {
+  it('in the totals on the Bills page', async () => {
+    db.bill = { ...db.bill, payment_status: 'partial', amount_paid: 15000 }
+    const { result } = renderHook(() => useBill())
+    await waitFor(() => expect(result.current.entries).toHaveLength(1))
+    expect(result.current.getBillSummary()).toMatchObject({ totalPayableRTGS: 5000, netRTGS: 5000 })
+  })
+  it.each([['under', 20000, 5000], ['over', -20000, -5000]] as const)('in the bank export, %s-billed', (billing_type, rtgs_amount, left) => {
+    const c = getPendingRTGSExcelConfig([bill({ billing_type, rtgs_amount, amount_paid: 15000 }), bill({ payment_status: 'pending' })], true)
+    expect(c.data.map((r) => r.rtgs_amount)).toEqual([left, 20000])
+    expect(JSON.stringify(c.summaryData)).toContain('25,000')
+  })
+})
+
+/** One bill everywhere: owed 1,20,000, paid 80,000, left 40,000. */
+const under = (o: Partial<BillEntry> = {}) => bill({ quantity_mt: 40, quantity_kg: 40000, bill_rate: 42, actual_rate: 45, rate_difference: 3, rtgs_amount: 120000, amount_paid: 80000, ...o })
+const over = (o: Partial<BillEntry> = {}) => under({ actual_rate: 39, rate_difference: -3, rtgs_amount: -120000, billing_type: 'over', ...o })
+const masked = (direction: 'PAY' | 'RECEIVE' = 'PAY', o: Partial<BillEntry> = {}) => under({ actual_rate: null, rate_difference: null, rtgs_amount: 0, billing_type: 'exact', balance: { owed: 120000, left: 40000, direction }, ...o })
+const LEFT = '40,000.00'
+const FULL = '1,20,000.00'
+/** Anything that would tell a Manager or Accountant the agreed rate. */
+const RATE = /45\.00|39\.00|agreed|not rated/i
+
+describe('every screen shows what is left on a part-paid bill', () => {
+  const table = (b: BillEntry, role = 'admin') => { cleanup(); as(role); show(createElement(BillTable, { data: [b], onView: none, onEdit: none, onDelete: none, onMarkAsPaid: none })); return text() }
+  const row = () => document.querySelector('tbody')!.textContent!
+  const foot = () => text().slice(text().indexOf('1 bills'))
+
+  it('Bills list, Admin: left first, then the full amount, and the total counts what is left', () => {
+    table(under())
+    expect(row()).toContain(`${LEFT}of ${FULL}`)
+    expect(foot()).toContain(LEFT)
+    table(over())
+    expect(row()).toContain(`Supplier owes you ${LEFT}of ${FULL}`)
+  })
+  it('Bills list, Admin: with nothing paid only the full amount; when all is paid, 0', () => {
+    table(under({ amount_paid: 0, payment_status: 'pending' }))
+    expect(row()).toContain(FULL)
+    expect(row()).not.toContain('of ')
+    table(under({ amount_paid: 120000, payment_status: 'paid' }))
+    expect(row()).toContain(`0.00of ${FULL}`)
+  })
+  it.each(['manager', 'accountant', 'auditor'])('Bills list, %s: left, without the agreed rate', (role) => {
+    table(masked(), role)
+    expect(screen.getByRole('columnheader', { name: 'Left to pay (₹)' })).toBeTruthy()
+    expect(row()).toContain(`${LEFT}of ${FULL}`)
+    expect(foot()).toContain(LEFT)
+    expect(text()).not.toMatch(RATE)
+    table(masked('RECEIVE'), role)
+    expect(row()).toContain(`Supplier owes you ${LEFT}`)
+  })
+  it('Bills list, Manager: no amount and no payment while a rate is missing; a dash when the amounts did not load', () => {
+    table(masked('PAY', { balance: { owed: null, left: null, direction: null }, payment_status: 'pending', amount_paid: 0 }), 'manager')
+    expect(row()).toContain('—')
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+    expect(text()).not.toMatch(RATE)
+    table(masked('PAY', { balance: undefined }), 'manager')
+    expect(row()).toContain('—')
+    expect(screen.getAllByRole('button', { name: 'Record payment' })).toHaveLength(1)
+  })
+  it.each([['under', under(), `Pay ₹${LEFT} by RTGS`], ['over', over(), `Recover ₹${LEFT} from the supplier`], ['paid', under({ amount_paid: 120000, payment_status: 'paid' }), 'Paid in full'], ['received', over({ amount_paid: 120000, payment_status: 'paid' }), 'Received in full']] as const)('bill details, %s', async (_w, entry, want) => {
+    show(createElement(BillDetailDrawer, { open: true, onClose: none, entry, isAdmin: true }))
+    expect(text()).toContain(want)
+    await waitFor(() => expect(text()).toContain('UTR123'))
+  })
+  it('Bills CSV keeps the full amount for Admin and adds Paid and Left', () => {
+    const csv = (b: BillEntry, admin: boolean) => { const c = getBillCSVData([b], admin); return { row: c.data[0] as Record<string, unknown>, labels: c.headers.map((h) => h.label), keys: c.headers.map((h) => h.key) } }
+    expect(csv(under(), true).row).toMatchObject({ rtgs_amount: 120000, amount_paid: 80000, amount_left: 40000 })
+    expect(csv(over(), true).row).toMatchObject({ rtgs_amount: -120000, amount_paid: 80000, amount_left: -40000 })
+    const m = csv(masked(), false)
+    expect(m.labels).toEqual(expect.arrayContaining(['Paid', 'Left']))
+    expect(m.keys.join()).not.toMatch(/actual_rate|rate_difference|rtgs_amount/)
+    expect(m.row).toMatchObject({ amount_paid: 80000, amount_left: 40000 })
+    expect(csv(masked('PAY', { balance: undefined }), false).row.amount_left).toBe('—')
+    expect(csv(under({ rate_difference: null, rtgs_amount: 0, billing_type: 'unrated' }), true).row.amount_left).toBe('Not rated')
+  })
+  it('bank export, Manager: every unpaid bill with an amount, only what is left, and no agreed rate', () => {
+    const paid = masked('PAY', { payment_status: 'paid', balance: { owed: 9, left: 0, direction: 'PAY' } })
+    const equal = masked('PAY', { payment_status: 'pending', balance: { owed: 0, left: 0, direction: 'PAY' } })
+    const unknown = masked('PAY', { payment_status: 'pending', balance: { owed: null, left: null, direction: null } })
+    const list = unpaidForBank([masked(), masked('RECEIVE'), paid, equal, unknown], false)
+    const c = getPendingRTGSExcelConfig(list, false)
+    expect(c.data.map((r) => r.amount_left)).toEqual([40000, -40000])
+    expect(c.headers.map((h) => h.label)).toContain('Left to pay (₹)')
+    expect(JSON.stringify(c)).not.toMatch(/actual_rate|rate_difference|rtgs_amount|not rated|agreed/i)
+    expect(JSON.stringify(c.summaryData)).toContain('Without an amount (left out)')
+    expect(getPendingRTGSPDFConfig(list, false).data.map((r) => r.amount_left)).toEqual([40000, -40000])
+  })
+  it('bank export, Admin: a paid bill and equal rates are not in it', () => {
+    const list = unpaidForBank([under(), under({ payment_status: 'paid', amount_paid: 120000 }), under({ billing_type: 'exact', rate_difference: 0, rtgs_amount: 0, amount_paid: 0, payment_status: 'pending' })], true)
+    expect(getPendingRTGSExcelConfig(list, true).data.map((r) => r.rtgs_amount)).toEqual([40000])
+  })
+  it.each(['admin', 'manager'])('Inventory bill list, %s', async (role) => {
+    as(role)
+    db.bill = { ...db.bill, quantity_mt: 40, quantity_kg: 40000, bill_rate: 42, payment_status: 'partial', amount_paid: 80000, party_name: 'A', ...(role === 'admin' ? { actual_rate: 45, rtgs_amount: 120000 } : { actual_rate: undefined }) }
+    db.balances = [{ bill_id: 'b1-0000-0000', owed: 120000, amount_left: 40000, direction: 'PAY' }]
+    show(createElement(InventoryHub))
+    fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
+    await waitFor(() => expect(text()).toContain(`${LEFT}of ${FULL}`))
+    if (role !== 'admin') expect(document.querySelector('table')!.textContent).not.toMatch(RATE)
+  })
+  it('Inventory figures and CSV', () => {
+    const item = (o = {}) => ({ id: 'b1', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 40, actual_rate: 45, bill_rate: 42, amount_paid: 80000, payment_status: 'partial', ...o })
+    expect(hubBalance(item(), true)).toEqual({ owed: 120000, left: 40000, direction: 'PAY' })
+    expect(hubBalance(item({ actual_rate: 39 }), true)).toEqual({ owed: 120000, left: 40000, direction: 'RECEIVE' })
+    expect(hubBalance(item({ actual_rate: 0 }), true)).toBeNull()
+    expect(hubBillMoney(item({ actual_rate: 0 }))).toEqual({ unrated: true, diff: null, amount: null })
+    expect(hubBillExportRow(item(), true)).toMatchObject({ amount: 120000, paid: 80000, left: 40000 })
+    const m = hubBillExportRow(item({ actual_rate: null, balance: { owed: 120000, left: 40000, direction: 'PAY' } }), false)
+    expect(m).toMatchObject({ paid: 80000, left: 40000 })
+    expect(Object.keys(m).join()).not.toMatch(/rate_per_kg|difference/)
+  })
+  it.each([[45, 'PAY', 'Paid'], [39, 'RECEIVE', 'Received']])('quick settle at %s: owed, paid and left', (actual_rate, _d, word) => {
+    const item = { id: 'b1', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 40, actual_rate, bill_rate: 42, amount_paid: 80000, payment_status: 'partial' }
+    show(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin: true, item }))
+    expect(text()).toMatch(new RegExp(`Owed₹1,20,000\\.00${word}₹80,000\\.00Left₹40,000\\.00`))
+    cleanup()
+    show(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin: true, item: { ...item, bill_rate: null, amount_paid: 0 } }))
+    expect(text()).not.toMatch(/Owed₹/)
+  })
+  it.each([[45, '₹40,000'], [39, '₹-40,000']])('Rate Difference, grouped view, agreed %s: each load shows its balance', async (sauda_rate, want) => {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    db.report = [{ bill_id: 'b1', bill_date: today, party_id: P, party_name: 'Supplier A', item_name: 'Scrap', qty: 40, bill_rate: 42, sauda_rate, paid_amount: 80000, payment_status: 'partial' }]
+    show(createElement(RateDifferenceReport))
+    fireEvent.click((await screen.findAllByText('Supplier A')).find((e) => e.closest('tr'))!)
+    const inner = await waitFor(() => { const t = [...document.querySelectorAll('td table')][0]; expect(t).toBeTruthy(); return t })
+    expect([...inner.querySelectorAll('th')].map((h) => h.textContent)).toContain('Balance (₹)')
+    expect(inner.querySelector('tbody')!.textContent).toContain(want)
+  })
+  it('Dashboard counts part-paid bills as pending', async () => {
+    renderHook(() => useDashboard(), { wrapper: ({ children }) => createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, children) })
+    await waitFor(() => expect(db.filters.some((f) => f.includes('payment_status.in.(pending,partial)'))).toBe(true))
+  })
+})
+
+describe('amounts for Manager and Accountant come from the database', () => {
+  beforeEach(() => as('manager'))
+  it('each bill gets its own', async () => {
+    db.balances = [{ bill_id: 'b1-0000-0000', owed: 120000, amount_left: 40000, direction: 'RECEIVE' }]
+    expect((await fetchBillSettlements())[0]).toMatchObject({ actual_rate: null, balance: { owed: 120000, left: 40000, direction: 'RECEIVE' } })
+  })
+  it('if they cannot be read, the bills still open', async () => {
+    db.refuse.get_bill_balances = 'offline'
+    const [b] = await fetchBillSettlements()
+    expect(b.id).toBe('b1-0000-0000')
+    expect(b.balance).toBeUndefined()
+  })
+  it('Admin does not ask for them', async () => {
+    as('admin')
+    await fetchBillSettlements()
+    expect(calls('get_bill_balances')).toHaveLength(0)
+  })
+})
+
+describe('an agreed rate of 0 is not a rate', () => {
+  it.each([0, -1])('the bill form refuses %s', (v) => {
+    expect(agreedRateField.safeParse(v).success).toBe(false)
+    expect(agreedRateProblem(true, v)).toBe('Enter an agreed rate above 0')
+    expect(agreedRateProblem(true, v, true)).toBe('Enter an agreed rate above 0')
+    expect(agreedRateProblem(false, v)).toBeNull()
+  })
+  it('a stored 0 gives no amount on bills or in the report, and cannot be paid', async () => {
+    db.bill = { ...db.bill, actual_rate: 0, rate_diff: -38, rtgs_amount: -380000, billing_type: 'over' }
+    const [b] = await fetchBillSettlements()
+    expect(b).toMatchObject({ actual_rate: 0, rate_difference: null, rtgs_amount: 0, billing_type: 'unrated' })
+    db.report = [{ bill_id: 'b1', bill_date: '2026-12-01', qty: 10, bill_rate: 38, sauda_rate: 0, difference: -38, paid_amount: 0 }]
+    expect((await fetchRateDifferenceDetails())[0]).toMatchObject({ sauda_rate: 0, difference: null, total_amount: null, balance_amount: null })
+  })
+})
+
+describe('nothing else saves a payment', () => {
+  it('the bill form has no payment fields', () => {
+    const { container } = show(createElement(BillEntryForm, { initialData: bill(), onSubmit: async () => {}, isAdmin: true }))
+    expect(container.querySelector('select[id$="-status"], input[id$="-utr"]')).toBeNull()
+  })
+  it('quick settle saves the rates and notes only', async () => {
+    const onSuccess = vi.fn()
+    show(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess, isAdmin: true, item: { id: 'b1', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 10, actual_rate: 40, bill_rate: 38 } }))
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    const sent = calls('bill_settlements').find((c) => c.op === 'update')!.payload!
+    expect(Object.keys(sent).sort()).toEqual(['actual_rate', 'bill_rate', 'notes'])
+  })
+  it('the bill service never sends one, whatever it is given', async () => {
+    const extra = { payment_status: 'paid', bank_utr: 'X', rtgs_reference: 'X', payment_mode: 'Cash' }
+    await createBillSettlement({ party_id: P, quality_grade_id: G, bill_date: '2026-12-01', quantity_mt: 10, bill_rate: 38, actual_rate: 40, lorry_no: 'L1', ...extra } as never)
+    await updateBillSettlement('b1', { bill_rate: 38, notes: 'n', ...extra } as never)
+    const sent = db.calls.filter((c) => c.op === 'insert' || c.op === 'update')
+    expect(sent).toHaveLength(2)
+    for (const c of sent) expect(Object.keys(c.payload!).join()).not.toMatch(PAYMENT_FIELDS)
+  })
+  it.each(['admin', 'manager'])('%s settles through the database function', async (role) => {
+    as(role)
+    await settleBillPayment('b1', 'U1')
+    expect(calls('settle_bill')[0].payload).toEqual({ p_id: 'b1', p_utr: 'U1' })
+    expect(db.calls.filter((c) => c.op === 'update')).toHaveLength(0)
+  })
+  it('Admin deletes through the function that keeps the payment history; others delete directly', async () => {
+    await deleteBillSettlement('b1')
+    expect(calls('delete_reversed_bill')[0].payload).toEqual({ p_bill_id: 'b1' })
+    as('manager')
+    await deleteBillSettlement('b1')
+    expect(calls('bill_settlements').some((c) => c.op === 'delete')).toBe(true)
+  })
+})

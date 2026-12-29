@@ -277,6 +277,9 @@ export interface BillEntry {
   // Computed (auto-calculated, stored for reporting):
   rate_difference: number | null       // BILL AMT = actual_rate - bill_rate. Null when actual_rate is null
   rtgs_amount: number                  // RTGS/AMT = rate_difference × qty × 1000. 0 when unrated: read it through amountDue()
+  amount_paid?: number                 // Paid or received so far, without a sign
+  /** From the database, for roles that may not see the agreed rate. Undefined for Admin, or when it could not be read. */
+  balance?: BillBalance
   quantity_kg: number                  // qty × 1000 (KG)
   
   // Additional fields:
@@ -294,6 +297,13 @@ export interface BillEntry {
   // Joined:
   parties?: Party
   qualities?: Quality
+}
+
+/** What a bill owes and what is left, without a sign. All null while a rate is missing or 0. */
+export interface BillBalance {
+  owed: number | null
+  left: number | null
+  direction: 'PAY' | 'RECEIVE' | null
 }
 
 export interface BillFilters {

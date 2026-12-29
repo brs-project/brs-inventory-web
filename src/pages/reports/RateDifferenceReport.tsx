@@ -4,14 +4,12 @@ import {
   ChevronRight,
   Loader2,
   ArrowUpDown,
-  X,
 } from 'lucide-react'
 import { format, startOfMonth } from 'date-fns'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import {
   fetchRateDifferenceDetails,
-  recordBillPayment,
   type RateDifferenceDetailRow,
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
@@ -28,6 +26,7 @@ import {
   type PartyDealGroup,
 } from '@lib/rateDifference'
 import { cn } from '@lib/utils'
+import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 import { StatusText } from '@components/ui/StatusDot'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
@@ -70,10 +69,6 @@ export function RateDifferenceReport() {
 
   // Payment Settlement Modal State
   const [paymentModalRow, setPaymentModalRow] = useState<RateDifferenceDetailRow | null>(null)
-  const [payAmount, setPayAmount] = useState<number | string>('')
-  const [payMode, setPayMode] = useState<string>('Bank Transfer / RTGS')
-  const [payRef, setPayRef] = useState<string>('')
-  const [isSubmittingPay, setIsSubmittingPay] = useState(false)
 
   // Fetch report data
   const loadData = useCallback(async () => {
@@ -179,43 +174,6 @@ export function RateDifferenceReport() {
       return
     }
     setPaymentModalRow(item)
-    setPayAmount(Math.abs(item.balance_amount || item.total_amount))   // over-billed loads are negative; payments are not
-    setPayMode('Bank Transfer / RTGS')
-    setPayRef('')
-  }
-
-  // Submit Payment Settlement
-  const handleConfirmPayment = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!paymentModalRow) return
-
-    const amountNum = Number(payAmount)
-    if (isNaN(amountNum) || amountNum <= 0) {
-      toast.error('Please enter a valid payment amount')
-      return
-    }
-
-    setIsSubmittingPay(true)
-    try {
-      await recordBillPayment(paymentModalRow.bill_id, {
-        amountPaidNow: amountNum,
-        paymentMode: payMode,
-        paymentReference: payRef,
-        currentPaid: paymentModalRow.paid_amount,
-        totalAmount: paymentModalRow.total_amount,
-      })
-
-      toast.success(
-        `Payment of ₹${amountNum.toLocaleString('en-IN')} recorded for ${paymentModalRow.party_name}`
-      )
-      setPaymentModalRow(null)
-      loadData()
-    } catch (err: any) {
-      console.error('Error submitting payment:', err)
-      toast.error('Failed to record payment', { description: err.message })
-    } finally {
-      setIsSubmittingPay(false)
-    }
   }
 
   // Copy WhatsApp Settlement Summary
@@ -481,6 +439,7 @@ export function RateDifferenceReport() {
                                         <th className="py-2 px-3 text-right">Agreed rate</th>
                                         <th className="py-2 px-3 text-right">Diff (₹)</th>
                                         <th className="py-2 px-3 text-right">Total Amount (₹)</th>
+                                        <th className="py-2 px-3 text-right">Balance (₹)</th>
                                         <th className="py-2 px-3 text-center">Status</th>
                                         <th className="py-2 px-3 text-center no-print">Action</th>
                                       </tr>
@@ -526,6 +485,9 @@ export function RateDifferenceReport() {
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
                                             {rupees(row.total_amount)}
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
+                                            {rupees(row.balance_amount)}
                                           </td>
                                           <td className="py-2 px-3 text-center">
                                             <StatusText label={row.payment_status === 'paid' ? 'Paid' : row.payment_status === 'partial' ? 'Part paid' : 'Pending'} tone={row.payment_status === 'paid' ? 'success' : row.payment_status === 'partial' ? 'warning' : 'neutral'} />
@@ -950,129 +912,12 @@ export function RateDifferenceReport() {
         </>
       )}
 
-      {/* =========================================================================
-          INLINE "RECORD PAYMENT / SETTLE" MODAL
-      ========================================================================= */}
-      {paymentModalRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs max-w-md w-full overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-              <h3 className="text-lg font-semibold text-slate-900">Record payment</h3>
-              <button type="button" onClick={() => setPaymentModalRow(null)} aria-label="Close" className="rounded-md p-1 text-slate-600 hover:bg-slate-100 cursor-pointer">
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleConfirmPayment} className="space-y-4 p-5">
-              {/* Summary Banner */}
-              <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200/80 space-y-2 text-[13px]">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Supplier</span>
-                  <span className="font-semibold text-slate-900">
-                    {paymentModalRow.party_name}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Grade</span>
-                  <span className="font-semibold text-slate-700">
-                    {paymentModalRow.item_name} ({paymentModalRow.qty.toFixed(3)} MT)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">To pay</span>
-                  <span className="font-mono font-semibold text-slate-900">
-                    {rupees(paymentModalRow.total_amount)}
-                  </span>
-                </div>
-                <div className="flex justify-between pt-1 border-t border-slate-200">
-                  <span className="text-slate-500 font-semibold">Balance</span>
-                  <span className="font-mono font-semibold text-red-600">
-                    {rupees(paymentModalRow.balance_amount)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Amount Paying Now */}
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                  Amount paying now (₹)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-slate-400">
-                    ₹
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    required
-                    value={payAmount}
-                    onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full pl-8 pr-3.5 py-2.5 text-sm rounded-md border border-slate-200 bg-white text-slate-900 font-semibold focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
-                  />
-                </div>
-              </div>
-
-              {/* Payment Mode */}
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                  Payment mode
-                </label>
-                <select
-                  value={payMode}
-                  onChange={(e) => setPayMode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-md border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
-                >
-                  <option value="Bank Transfer / RTGS">Bank Transfer / RTGS</option>
-                  <option value="Cheque">Cheque</option>
-                  <option value="Cash">Cash</option>
-                </select>
-              </div>
-
-              {/* Reference / UTR No */}
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                  UTR or cheque no.
-                </label>
-                <input
-                  type="text"
-                  value={payRef}
-                  onChange={(e) => setPayRef(e.target.value)}
-                  placeholder="e.g. UTR123456789 or Cheque #004521"
-                  className="w-full px-3.5 py-2 text-[13px] rounded-md border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30"
-                />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setPaymentModalRow(null)}
-                  disabled={isSubmittingPay}
-                  className="px-4 py-2 text-[13px] font-semibold rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingPay}
-                  className="inline-flex items-center gap-2 px-5 py-2 text-[13px] font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmittingPay ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    <span>Record payment</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <RecordPaymentModal
+        open={paymentModalRow !== null}
+        onClose={() => setPaymentModalRow(null)}
+        bill={paymentModalRow && { id: paymentModalRow.bill_id, label: `${paymentModalRow.item_name} (${paymentModalRow.qty.toFixed(3)} MT)`, supplier: paymentModalRow.party_name }}
+        onSaved={() => { toast.success('Payment recorded.'); void loadData() }}
+      />
     </div>
   )
 }
