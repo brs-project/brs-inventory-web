@@ -28,6 +28,9 @@ export interface BillSettlementItem {
   payment_mode?: string | null
   bank_utr?: string | null
   notes?: string | null
+  created_at?: string | null
+  settled_at?: string | null
+  dispatch_records?: { outward_bill_no: string } | null
   parties?: {
     name?: string | null
     code?: string | null

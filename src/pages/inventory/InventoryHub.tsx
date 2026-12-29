@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Search,
   Eye,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
-import { fetchAdminBills } from '@/services/billingService'
+import { fetchAdminBills, mapRowToBillEntry, type BillSettlementRow } from '@/services/billingService'
 import { deleteBillSettlement } from '@/services/billingService'
 import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { useAuth } from '@hooks/useAuth'
@@ -28,6 +28,7 @@ import { exportToCSV } from '@lib/exportCSV'
 import { NOT_RATED, excludedNote, sumBalances, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { BillAmount } from '@components/billing/BillAmount'
+import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
 import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 import { fetchBillBalances } from '@/services/paymentService'
 import { cn } from '@lib/utils'
@@ -166,6 +167,8 @@ export function InventoryHub() {
   const [settleModalOpen, setSettleModalOpen] = useState(false)
   const [selectedSettlementItem, setSelectedSettlementItem] = useState<BillSettlementItem | null>(null)
   const [payingItem, setPayingItem] = useState<BillSettlementItem | null>(null)
+  const [viewingBillId, setViewingBillId] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   // Data Hooks
   const { transactions: inwardTransactions, isLoading: isInwardLoading, deleteTransaction } = useInventory()
@@ -179,7 +182,7 @@ export function InventoryHub() {
     setIsSettlementsLoading(true)
     try {
       if (isAdmin) {
-        const { data, error } = await fetchAdminBills('*, parties(name, code, gstin, city), quality_grades(name, hsn_code)', { orderBy: 'bill_date' })
+        const { data, error } = await fetchAdminBills('*, parties(name, code, gstin, city), quality_grades(name, hsn_code), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)', { orderBy: 'bill_date' })
 
         if (error) {
           console.error('Error fetching settlements:', error)
@@ -213,6 +216,9 @@ export function InventoryHub() {
               payment_mode: row.payment_mode || null,
               bank_utr: row.bank_utr || null,
               notes: row.notes || null,
+              created_at: row.created_at ?? null,
+              settled_at: row.settled_at ?? null,
+              dispatch_records: row.outward_bill_no ? { outward_bill_no: row.outward_bill_no } : null,
               parties: row.party_name ? { name: row.party_name, code: row.party_code ?? null } : null,
               quality_grades: row.quality_name ? { name: row.quality_name } : null,
             }))
@@ -595,6 +601,13 @@ export function InventoryHub() {
     setGatePassModalOpen(true)
   }
 
+  /** The bill whose details are open. Read from the list, so it is up to date after a payment or reversal. */
+  const viewedItem = billSettlements.find((s) => s.id === viewingBillId)
+  const viewedBill = viewedItem && { ...mapRowToBillEntry(viewedItem as unknown as BillSettlementRow, isAdmin), balance: viewedItem.balance }
+  const closeDetails = useCallback(() => setViewingBillId(null), [])
+  const askToDeleteBill = (item: BillSettlementItem) =>
+    setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` })
+
   // Open Settle Modal
   const handleOpenSettle = (item: BillSettlementItem) => {
     setSelectedSettlementItem(item)
@@ -945,7 +958,14 @@ export function InventoryHub() {
                     const invoiceAmount = invoiceRate !== null ? Math.round(invoiceRate * qtyKg) : 0
 
                     return (
-                      <tr key={item.id} className="h-12 hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={item.id}
+                        tabIndex={0}
+                        title="Open bill details"
+                        onClick={() => setViewingBillId(item.id)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setViewingBillId(item.id) }}
+                        className="h-12 cursor-pointer hover:bg-slate-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
+                      >
                         {/* DATE */}
                         <td className="py-2 px-2.5 text-slate-700 tabular-nums">
                           {formatISTDate(item.bill_date)}
@@ -1036,7 +1056,7 @@ export function InventoryHub() {
                         </td>
 
                         {/* Action: Edit Rates / Settle — hidden for Auditor and below */}
-                        <td className="py-2 px-2.5 text-center">
+                        <td className="py-2 px-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                           {canDeleteBills && item.payment_status !== 'paid' && (
                             <button
                               type="button"
@@ -1047,7 +1067,7 @@ export function InventoryHub() {
                               <span>{item.payment_status === 'partial' ? 'Record payment' : 'Mark settled'}</span>
                             </button>
                           )}
-                          {canDeleteBills && deleteBtn(() => setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` }), 'bill')}
+                          {canDeleteBills && deleteBtn(() => askToDeleteBill(item), 'bill')}
                         </td>
                       </tr>
                     )
@@ -1095,6 +1115,17 @@ export function InventoryHub() {
           onSuccess={() => loadSettlements()}
         />
       )}
+
+      <BillDetailDrawer
+        open={viewedBill !== undefined}
+        onClose={closeDetails}
+        entry={viewedBill}
+        isAdmin={isAdmin}
+        onEdit={canDeleteBills ? (entry) => navigate(`/billing/edit/${entry.id}`) : undefined}
+        onMarkAsPaid={canDeleteBills ? () => setPayingItem(viewedItem ?? null) : undefined}
+        onDelete={canDeleteBills ? () => viewedItem && askToDeleteBill(viewedItem) : undefined}
+        onPaymentsChanged={() => void loadSettlements()}
+      />
 
       <RecordPaymentModal
         open={payingItem !== null}

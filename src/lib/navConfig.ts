@@ -12,6 +12,7 @@ import {
   Database,
   Factory,
   FileText,
+  Files,
   Gauge,
   Layers,
   PackageOpen,
@@ -70,6 +71,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Inward', to: '/inventory?tab=inward', match: '/inventory', tab: 'inward', icon: PackageOpen },
       { label: 'Dispatch', to: '/inventory?tab=dispatch', match: '/inventory', tab: 'dispatch', icon: Truck },
       { label: 'Billing', to: '/inventory?tab=bills', match: '/inventory', tab: 'bills', icon: ReceiptText, moneyOnly: true },
+      { label: 'All bills', to: '/billing/list', match: '/billing/list', icon: Files, moneyOnly: true },
     ],
   },
   {
