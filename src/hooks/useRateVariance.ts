@@ -65,17 +65,22 @@ export function useRateVariance() {
   const settled = useDebounced(state, 300)
   const enabled = allowed && settled.filters.dateFrom <= settled.filters.dateTo
 
-  const summary = useQuery({ queryKey: ['rv-summary', settled.filters], queryFn: () => fetchVarianceSummary(settled.filters), enabled })
-  const unbilled = useQuery({ queryKey: ['rv-unbilled', settled.filters], queryFn: () => fetchUnbilledSummary(settled.filters), enabled })
+  // Bills change on other screens, so each filter is read again every time it is shown. The app's 5-minute default
+  // left one filter with old figures beside another with new ones.
+  const staleTime = 0
+  const summary = useQuery({ queryKey: ['rv-summary', settled.filters], queryFn: () => fetchVarianceSummary(settled.filters), enabled, staleTime })
+  const unbilled = useQuery({ queryKey: ['rv-unbilled', settled.filters], queryFn: () => fetchUnbilledSummary(settled.filters), enabled, staleTime })
   const byParty = useQuery({
     queryKey: ['rv-party', settled.filters],
     queryFn: () => fetchVarianceByParty(settled.filters),
     enabled: enabled && settled.tab === 'party',
+    staleTime,
   })
   const ledger = useQuery({
     queryKey: ['rv-ledger', settled.filters, settled.page, settled.sort, settled.dir],
     queryFn: () => fetchVarianceRows(settled.filters, settled.page, DEFAULT_PAGE_SIZE, settled.sort, settled.dir),
     enabled: enabled && settled.tab === 'ledger',
+    staleTime,
     placeholderData: (prev) => prev,
   })
   const lookups = useQuery({ queryKey: ['rv-lookups'], queryFn: fetchFirmsAndGrades, enabled: allowed, staleTime: 5 * 60_000 })

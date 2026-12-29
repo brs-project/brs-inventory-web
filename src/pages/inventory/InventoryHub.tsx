@@ -4,6 +4,7 @@ import {
   Search,
   Eye,
   Printer,
+  CreditCard,
   Edit3,
   Trash2,
   ArrowUpDown,
@@ -24,9 +25,10 @@ import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
-import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, excludedNote, sumBalances, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
 import { BillAmount } from '@components/billing/BillAmount'
+import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 import { fetchBillBalances } from '@/services/paymentService'
 import { cn } from '@lib/utils'
 import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
@@ -163,6 +165,7 @@ export function InventoryHub() {
 
   const [settleModalOpen, setSettleModalOpen] = useState(false)
   const [selectedSettlementItem, setSelectedSettlementItem] = useState<BillSettlementItem | null>(null)
+  const [payingItem, setPayingItem] = useState<BillSettlementItem | null>(null)
 
   // Data Hooks
   const { transactions: inwardTransactions, isLoading: isInwardLoading, deleteTransaction } = useInventory()
@@ -457,6 +460,18 @@ export function InventoryHub() {
     () => (isAdmin ? filteredSettlements.filter((s) => hubBillMoney(s).unrated).length : 0),
     [filteredSettlements, isAdmin]
   )
+  /** The foot of the Billing tab: what is left on the bills shown, each way. */
+  const billTotals = useMemo(() => {
+    const left = sumBalances(filteredSettlements.map((s) => hubBalance(s, isAdmin)))
+    const text = (n: number) => (filteredSettlements.length > 0 && left.known === 0 ? '—' : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+    const without = filteredSettlements.length - left.known - unratedBills
+    return {
+      mt: filteredSettlements.reduce((sum, s) => sum + Number(s.quantity_mt || 0), 0).toFixed(3),
+      toPay: text(left.toPay),
+      toReceive: text(left.toReceive),
+      note: [excludedNote(unratedBills), without > 0 ? `${without} without an amount, left out` : ''].filter(Boolean).join(', '),
+    }
+  }, [filteredSettlements, isAdmin, unratedBills])
 
   // Live Count Badges
   const inwardCount = filteredInwards.length
@@ -1025,11 +1040,11 @@ export function InventoryHub() {
                           {canDeleteBills && item.payment_status !== 'paid' && (
                             <button
                               type="button"
-                              onClick={() => handleOpenSettle(item)}
+                              onClick={() => (item.payment_status === 'partial' ? setPayingItem(item) : handleOpenSettle(item))}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-50 hover:bg-primary-100 border border-primary-200 text-primary-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Mark settled</span>
+                              {item.payment_status === 'partial' ? <CreditCard className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+                              <span>{item.payment_status === 'partial' ? 'Record payment' : 'Mark settled'}</span>
                             </button>
                           )}
                           {canDeleteBills && deleteBtn(() => setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` }), 'bill')}
@@ -1041,6 +1056,17 @@ export function InventoryHub() {
               </tbody>
             </table>
           </div>
+          {!isSettlementsLoading && (
+            <div data-testid="billing-totals" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-sm text-slate-700 tabular-nums">
+              <span>
+                {filteredSettlements.length} {filteredSettlements.length === 1 ? 'bill' : 'bills'}, <span className="font-mono">{billTotals.mt}</span> MT
+              </span>
+              <span>
+                To pay <strong className="font-mono">{billTotals.toPay}</strong> · To receive <strong className="font-mono">{billTotals.toReceive}</strong>
+                {billTotals.note && <span className="text-slate-500"> · {billTotals.note}</span>}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -1069,6 +1095,13 @@ export function InventoryHub() {
           onSuccess={() => loadSettlements()}
         />
       )}
+
+      <RecordPaymentModal
+        open={payingItem !== null}
+        onClose={() => setPayingItem(null)}
+        bill={payingItem && { id: payingItem.id, label: payingItem.lorry_no || 'Bill', supplier: payingItem.parties?.name || 'Supplier' }}
+        onSaved={() => { toast.success('Payment recorded.'); void loadSettlements() }}
+      />
 
       {/* Printable Weighbridge Slip Modal for Tab 1 */}
       {selectedSlipRecord && (
