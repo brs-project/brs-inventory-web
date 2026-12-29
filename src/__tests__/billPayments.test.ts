@@ -658,6 +658,18 @@ describe('money to pay and money to receive are never netted', () => {
     expect(foot).not.toMatch(NETTED)
     if (role !== 'admin') expect(foot).not.toMatch(RATE)
   })
+  it.each(['admin', 'manager'])('Billing tab, %s: the pending count follows the dates and the search, like the list', async (role) => {
+    withLoads(role)
+    const bills = db.bill as never as Record<string, unknown>[]
+    db.bill = [...bills, { ...bills.find((b) => b.id === 'PAY-NEW')!, id: 'OLD', lorry_no: 'OLD', bill_date: '2020-01-15' }] as never
+    app('/inventory?tab=bills')
+    await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
+    const tab = () => screen.getByRole('tab', { name: /bill/i }).textContent
+    expect(rowOf('OLD')).toBeUndefined() // outside this month
+    expect(tab()).toContain('(3 pending)')
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'PAY-NEW' } })
+    await waitFor(() => expect(tab()).toContain('(1 pending)'))
+  })
   it('Billing tab: the foot follows the search', async () => {
     await openBilling('admin')
     fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'REC-PART' } })
