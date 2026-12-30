@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { createBillFromTicket, fetchUnbilledTickets, type UnbilledTicket } from '@/services/billTicketService'
 import { formatISTDate } from '@lib/dateUtils'
 import { toRateOrNull } from '@lib/agreedRate'
@@ -15,6 +16,7 @@ export function UnbilledTickets({ canCreate, onCreated }: UnbilledTicketsProps) 
   const [rates, setRates] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
 
   const load = useCallback(
     () =>
@@ -64,11 +66,27 @@ export function UnbilledTickets({ canCreate, onCreated }: UnbilledTicketsProps) 
   const row = 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm text-slate-700'
 
   return (
-    <section aria-label="Entries without a bill" className="rounded-lg border border-slate-200 bg-white print:hidden">
+    <section aria-label="Entries without a bill" className="overflow-hidden rounded-lg border border-amber-200 bg-white print:hidden">
       {error && <p role="alert" className="px-4 py-2 text-sm text-red-700">{error}</p>}
-      {ready.length > 0 && (
+      {tickets.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full cursor-pointer items-center gap-2 bg-amber-50 px-4 py-2 text-left text-sm font-medium text-amber-900 hover:bg-amber-100"
+        >
+          <span>
+            {ready.length || 'No'} {ready.length === 1 ? 'load' : 'loads'} waiting for a bill
+            {check.length > 0 && <span className="font-normal"> · {check.length} to check</span>}
+          </span>
+          <span className="ml-auto inline-flex items-center gap-1 font-normal">
+            {open ? 'Hide' : 'Show'}
+            <ChevronDown className={`h-4 w-4 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </span>
+        </button>
+      )}
+      {open && ready.length > 0 && (
         <>
-          <h2 className="px-4 pt-3 text-sm font-medium text-slate-900">Entries without a bill ({ready.length})</h2>
           <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
             {ready.map((t) => (
               <li key={t.id} className={row}>
@@ -100,15 +118,15 @@ export function UnbilledTickets({ canCreate, onCreated }: UnbilledTicketsProps) 
           </ul>
         </>
       )}
-      {check.length > 0 && (
-        <details className="border-t border-slate-100">
-          <summary className="cursor-pointer px-4 py-2 text-sm text-slate-700">
-            {check.length} more may already have a bill that is not linked. Check the bills list first.
-          </summary>
+      {open && check.length > 0 && (
+        <div className="border-t border-slate-200">
+          <p className="px-4 py-2 text-sm text-slate-700">
+            {check.length} may already have a bill that is not linked. Check the bills list first.
+          </p>
           <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
             {check.map((t) => <li key={t.id} className={row}>{facts(t)}</li>)}
           </ul>
-        </details>
+        </div>
       )}
     </section>
   )

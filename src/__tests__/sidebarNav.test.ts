@@ -20,8 +20,7 @@ const BASELINE: Record<string, readonly string[]> = {
   Dashboard: ALL,
   Inward: ALL,
   Dispatch: ALL,
-  Billing: ['admin', 'manager', 'accountant', 'auditor'],
-  'All bills': ['admin', 'manager', 'accountant', 'auditor'], // added 2026-12-29: the page had no link
+  Bills: ['admin', 'manager', 'accountant', 'auditor'], // 2026-12-30: one item in place of Billing and All bills
   Parties: ALL,
   Transporters: ALL,
   'Quality Grades': ALL,
@@ -80,7 +79,7 @@ describe('sidebar: groups', () => {
     expect(activeGroupId(groups, '/master/party-rates', '')).toBe('masters')
     expect(activeGroupId(groups, '/settings/users', '')).toBe('admin')
     expect(activeGroupId(groups, '/reports/rate-diff-qty', '')).toBe('reports')
-    expect(activeGroupId(groups, '/inventory', '?tab=bills')).toBe('operations')
+    expect(activeGroupId(groups, '/bills', '')).toBe('operations')
     expect(activeGroupId(groups, '/nowhere', '')).toBeNull()
   })
 })
@@ -97,15 +96,16 @@ describe('sidebar: reports', () => {
   })
 })
 
-describe('sidebar: All bills', () => {
+describe('sidebar: Bills', () => {
   const operations = NAV_GROUPS.find((g) => g.id === 'operations')!.items
   const active = (path: string, search = '') => operations.filter((i) => isNavItemActive(i, path, search)).map((i) => i.label)
-  it('opens the bills page and comes straight after Billing', () => {
-    expect(operations.map((i) => [i.label, i.to]).slice(-2)).toEqual([['Billing', '/inventory?tab=bills'], ['All bills', '/billing/list']])
+  it('is one item, straight after Dispatch', () => {
+    expect(operations.map((i) => [i.label, i.to]).slice(1)).toEqual([['Dispatch', '/inventory?tab=dispatch'], ['Bills', '/bills']])
   })
-  it('is marked only on its own page', () => {
-    expect(active('/billing/list')).toEqual(['All bills'])
-    expect(active('/inventory', '?tab=bills')).toEqual(['Billing'])
+  it('is marked on both tabs, and only there', () => {
+    expect(active('/bills')).toEqual(['Bills'])
+    expect(active('/bills', '?tab=all')).toEqual(['Bills'])
+    expect(active('/inventory', '?tab=dispatch')).toEqual(['Dispatch'])
     expect(active('/billing/add')).toEqual([])
   })
 })

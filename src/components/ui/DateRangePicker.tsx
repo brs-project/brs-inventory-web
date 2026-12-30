@@ -28,6 +28,8 @@ interface DateRangePickerProps {
   label?: string
   /** A single 36px row with no label above it, for filter bars. */
   compact?: boolean
+  /** For a picker at the right edge of the page: the window opens towards the left. */
+  alignRight?: boolean
   className?: string
 }
 
@@ -47,7 +49,7 @@ function show(iso: string) {
  * Pick a from and to date in one popover. Two clicks choose the range.
  * Future dates are disabled. Esc or a click outside closes it.
  */
-export function DateRangePicker({ value, onChange, onClear, label = 'Date range', compact, className }: DateRangePickerProps) {
+export function DateRangePicker({ value, onChange, onClear, label = 'Date range', compact, alignRight, className }: DateRangePickerProps) {
   const today = todayIST()
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(() => startOfMonth(parseISO(value?.to || today)))
@@ -140,7 +142,7 @@ export function DateRangePicker({ value, onChange, onClear, label = 'Date range'
         <div
           role="dialog"
           aria-label={label}
-          className="absolute left-0 top-full z-40 mt-1 flex w-[440px] max-w-[92vw] rounded-xl border border-slate-200 bg-white shadow-lg"
+          className={cn('absolute left-0 top-full z-40 mt-1 flex w-[440px] max-w-[92vw] rounded-xl border border-slate-200 bg-white shadow-lg', alignRight && 'md:left-auto md:right-0')}
         >
           <ul className="w-[130px] shrink-0 space-y-0.5 border-r border-slate-200 p-2">
             {onClear && (

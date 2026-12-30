@@ -4,6 +4,8 @@ import supabase from '@/services/supabaseClient'
 import { useAuthStore } from '@store/authStore'
 import { canSeeMoney } from '@lib/permissions'
 import { stockTotal } from '@lib/stockSummary'
+import { fetchBillSettlements } from '@/services/billingService'
+import { isOpenBill } from '@lib/billStatus'
 import { fetchStockSummary, STOCK_SUMMARY_KEY } from '@/services/stockService'
 
 const PAGE_SIZE = 1000
@@ -25,9 +27,13 @@ async function fetchAllRows(table: 'inventory_transactions' | 'dispatch_records'
 
 export function useDashboard() {
   const [manualLoading, setManualLoading] = useState(false)
+  const role = useAuthStore((s) => s.user?.role)
 
   const query = useQuery({
-    queryKey: ['dashboard-metrics-live'],
+    // By role: the Open count on the Bills page is worked out from what this role can read.
+    queryKey: ['dashboard-metrics-live', role],
+    // A bill may have been paid since the last look, and this count must match the Bills page.
+    refetchOnMount: 'always',
     queryFn: async () => {
       // 1. Fetch live transactions
       // Drafts and cancelled entries never moved material, so they stay out of every figure.
@@ -86,14 +92,14 @@ export function useDashboard() {
         if (d.dispatch_date === todayStr && d.lorry_no) lorriesSet.add(d.lorry_no)
       })
 
-      // Bills still waiting for an invoice rate or for payment (money roles only)
-      let pendingBills = 0
-      if (canSeeMoney(useAuthStore.getState().user?.role)) {
-        const { count } = await supabase
-          .from('bill_settlements')
-          .select('id', { count: 'exact', head: true })
-          .or('payment_status.in.(pending,partial),bill_rate.is.null,bill_rate.lte.0')
-        pendingBills = count || 0
+      // The same bills as the Open tab of the Bills page (money roles only)
+      /** Null when the bills could not be read: show that, never 0. */
+      let pendingBills: number | null = null
+      if (canSeeMoney(role)) {
+        pendingBills = await fetchBillSettlements().then(
+          (bills) => bills.filter((b) => isOpenBill(b, role === 'admin')).length,
+          () => null
+        )
       }
 
       const inwardTripsToday = (invTxns || []).filter((t) => t.transaction_date === todayStr).length
@@ -210,7 +216,7 @@ export function useDashboard() {
       outwardTripsToday: 0,
       totalInwardToday: 0,
       totalOutwardToday: 0,
-      pendingBills: 0,
+      pendingBills: null,
       totalInwardWeek: 0,
       totalOutwardWeek: 0,
       totalInwardYesterday: 0,

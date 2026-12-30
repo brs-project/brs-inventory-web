@@ -47,7 +47,7 @@ function PaymentForm({ bill, onClose, onSaved }: { bill: NonNullable<RecordPayme
 
   const left = info?.left ?? 0
   const receive = info?.direction === 'RECEIVE'
-  const shown = amount ?? (left > 0 ? String(left) : '')
+  const shown = amount ?? (left > 0 ? left.toFixed(2) : '')
   const canPay = info !== null && !info.blocked && left > 0
 
   const submit = async (e: React.FormEvent) => {

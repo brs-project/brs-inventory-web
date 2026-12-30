@@ -14,9 +14,9 @@ export function EditBillEntry() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { getBillById, updateBillEntry, isLoading, isSaving } = useBill()
-  // The Billing tab says it sent the person here. Everyone else goes back to All bills.
+  // The Bills page says which tab it was on.
   const { state } = useLocation()
-  const backTo = (state as { from?: string } | null)?.from === 'billing-tab' ? '/inventory?tab=bills' : '/billing/list'
+  const backTo = (state as { from?: string } | null)?.from ?? '/billing/list'
 
   const entry = useMemo(() => {
     if (!id) return undefined

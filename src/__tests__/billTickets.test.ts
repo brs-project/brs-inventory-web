@@ -60,11 +60,38 @@ describe('saving an inward entry', () => {
 describe('entries without a bill', () => {
   const ticket = (id: string, may_be_billed = false) => ({ id, transaction_date: '2026-12-01', invoice_no: `WB-${id}`, party_name: 'ZZSEED Metals', grade_name: 'HMS', lorry_number: 'L1', weight_mt: 4, may_be_billed })
   const show = (canCreate: boolean, onCreated = vi.fn()) => { render(createElement(UnbilledTickets, { canCreate, onCreated })); return onCreated }
+  /** The loads sit behind one line, which has to be clicked first. */
+  const open = async () => userEvent.setup().click(await screen.findByRole('button', { name: /waiting for a bill/ }))
+
+  it('is one closed line with the number of loads, and opens and closes on a click', async () => {
+    fixtures['rpc:get_unbilled_tickets'] = [ticket('a'), ticket('c'), ticket('b', true)]
+    show(true)
+    const line = await screen.findByRole('button', { name: /2 loads waiting for a bill/ })
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    expect(line.textContent).toContain('1 to check')
+    expect(screen.queryByText('WB-a')).toBeNull()
+    await open()
+    expect(line.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('WB-a')).toBeTruthy()
+    await open()
+    expect(screen.queryByText('WB-a')).toBeNull()
+  })
+  it('one load is "1 load", and none is no line at all', async () => {
+    fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
+    show(true)
+    expect(await screen.findByRole('button', { name: /^1 load waiting for a bill/ })).toBeTruthy()
+    cleanup()
+    fixtures['rpc:get_unbilled_tickets'] = []
+    show(true)
+    await waitFor(() => expect(rpcCalls.filter((c) => c.name === 'get_unbilled_tickets')).toHaveLength(2))
+    expect(screen.queryByRole('button')).toBeNull()
+  })
 
   it('makes the bill, with the rate if it was typed, and tells the page', async () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
     const user = userEvent.setup()
     const onCreated = show(true)
+    await open()
     await user.type(await screen.findByLabelText('Invoice rate (₹/kg) for WB-a'), '42')
     await user.click(screen.getByRole('button', { name: 'Create bill' }))
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1))
@@ -73,6 +100,7 @@ describe('entries without a bill', () => {
   it('an empty rate is sent as empty, never 0', async () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
     show(true)
+    await open()
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Create bill' }))
     await waitFor(() => expect(billCalls()[0].args).toEqual({ p_inward_id: 'a', p_bill_rate: null }))
   })
@@ -80,6 +108,7 @@ describe('entries without a bill', () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
     const user = userEvent.setup()
     show(true)
+    await open()
     await user.type(await screen.findByLabelText('Invoice rate (₹/kg) for WB-a'), typed)
     await user.click(screen.getByRole('button', { name: 'Create bill' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
@@ -88,12 +117,14 @@ describe('entries without a bill', () => {
   it('a possible old bill is shown for checking, with no button', async () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('b', true)]
     show(true)
+    await open()
     expect(await screen.findByText(/may already have a bill/i)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Create bill' })).toBeNull()
   })
   it('an auditor sees the list without the button', async () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
     show(false)
+    await open()
     expect(await screen.findByText('WB-a')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Create bill' })).toBeNull()
   })
@@ -101,6 +132,7 @@ describe('entries without a bill', () => {
     fixtures['rpc:get_unbilled_tickets'] = [ticket('a')]
     refuse('create_bill_from_ticket', 'This entry is already billed.')
     const onCreated = show(true)
+    await open()
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Create bill' }))
     expect((await screen.findByRole('alert')).textContent).toContain('This entry is already billed.')
     expect(onCreated).not.toHaveBeenCalled()

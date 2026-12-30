@@ -226,7 +226,7 @@ export function Dashboard() {
       { metric: 'Inward today', value: k.totalInwardToday.toFixed(3), unit: 'MT' },
       { metric: 'Dispatch today', value: k.totalOutwardToday.toFixed(3), unit: 'MT' },
       { metric: 'Yard stock', value: stock.totalMt === null ? 'Not available' : stock.totalMt.toFixed(3), unit: 'MT' },
-      { metric: 'Pending bills', value: String(k.pendingBills), unit: 'bills' },
+      { metric: 'Pending bills', value: k.pendingBills === null ? 'Not available' : String(k.pendingBills), unit: 'bills' },
       ...withStock.map((g) => ({ metric: `Stock: ${g.gradeName}`, value: g.closingMt.toFixed(3), unit: 'MT' })),
     ]
     exportToCSV(rows, `dashboard-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}`, [
@@ -305,14 +305,14 @@ export function Dashboard() {
         {showMoney ? (
           <Kpi
             label="Pending Bills"
-            value={String(k.pendingBills)}
-            unit="pending"
+            value={k.pendingBills === null ? 'Not available' : String(k.pendingBills)}
+            unit={k.pendingBills === null ? undefined : 'pending'}
             icon={<FileText className="h-4 w-4" />}
             tone="bill"
             scene="bill"
-            note={k.pendingBills > 0 ? 'Awaiting settlement' : 'All bills settled'}
+            note={k.pendingBills === null ? 'Bills could not be read' : k.pendingBills > 0 ? 'Awaiting settlement' : 'All bills settled'}
             noteTone="amber"
-            to="/inventory?tab=bills"
+            to="/bills"
             loading={isLoading}
           />
         ) : (

@@ -6,7 +6,7 @@ import { amountDue, excludedNote, isUnrated, payBlock, toRateOrNull } from '@lib
 import { agreedRateProblem, agreedRateToSend, mayAutofillAgreedRate } from '@lib/billFormRules'
 import { buildPartyItemMatrix, compareDeals, dealExportRows, groupDealsByParty, statementLines, summarizeDeals, summarizeDealsByItem } from '@lib/rateDifference'
 import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal } from '@lib/agreedRateReport'
-import { hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
+import { mapRowToBillEntry } from '@/services/billingService'
 import { getBillCSVData, getBillExcelConfig, getBillPDFConfig, getPendingRTGSExcelConfig, getPendingRTGSPDFConfig, prepareBillExportRows } from '@lib/reportConfigs'
 
 const bill = (o: Partial<BillEntry> = {}): BillEntry => ({
@@ -154,18 +154,19 @@ describe('agreed rate report', () => {
   })
 })
 
-describe('Inventory Hub', () => {
-  const item = (o = {}) => ({ id: 'h', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, actual_rate: 40 as number | null, bill_rate: 38, payment_status: 'pending', ...o })
+describe('Bills page, from a database row', () => {
+  const item = (o = {}, admin = true) => mapRowToBillEntry({ id: 'h-000000', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, actual_rate: 40, bill_rate: 38, payment_status: 'pending', ...o } as never, admin)
+  const csv = (o = {}, admin = true) => getBillCSVData([item(o, admin)], admin).data[0]
   it('difference and amount', () => {
-    expect(hubBillMoney(item())).toEqual({ unrated: false, diff: 2, amount: 20000 })
-    expect(hubBillMoney(item({ actual_rate: null }))).toEqual({ unrated: true, diff: null, amount: null })
-    expect(hubBillMoney(item({ actual_rate: 0 }))).toEqual({ unrated: true, diff: null, amount: null })
-    expect(hubBillMoney(item({ bill_rate: 0 }))).toEqual({ unrated: false, diff: null, amount: null })
+    expect(item()).toMatchObject({ billing_type: 'under', rate_difference: 2, rtgs_amount: 20000 })
+    expect(item({ actual_rate: null })).toMatchObject({ billing_type: 'unrated', rate_difference: null })
+    expect(item({ actual_rate: 0 })).toMatchObject({ billing_type: 'unrated', rate_difference: null })
+    expect(item({ bill_rate: 0 })).toMatchObject({ bill_rate: null, rate_difference: null })
   })
   it('export', () => {
-    expect(hubBillExportRow(item({ actual_rate: null }), true)).toMatchObject({ rate_per_kg: 'Not rated', difference: 'Not rated', amount: 'Not rated' })
-    expect(hubBillExportRow(item(), true)).toMatchObject({ rate_per_kg: '40.00', difference: '2.00', amount: 20000 })
-    expect(hubBillExportRow(item({ actual_rate: 0 }), true)).toMatchObject({ rate_per_kg: 'Not rated', difference: 'Not rated', amount: 'Not rated' })
-    expect(JSON.stringify(hubBillExportRow(item({ actual_rate: null }), false))).not.toMatch(/Not rated|rate_per_kg/)
+    expect(csv({ actual_rate: null })).toMatchObject({ actual_rate: 'Not rated', rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
+    expect(csv()).toMatchObject({ actual_rate: 40, rate_difference: 2, rtgs_amount: 20000 })
+    expect(csv({ actual_rate: 0 })).toMatchObject({ rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
+    expect(JSON.stringify(csv({ actual_rate: null }, false))).not.toMatch(/Not rated|actual_rate/)
   })
 })

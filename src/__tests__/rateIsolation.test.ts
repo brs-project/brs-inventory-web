@@ -395,6 +395,38 @@ describe('party auto-fill queries', () => {
   })
 })
 
+// ---------------------------------------------------------------------------
+// The Bills page: a missing agreed rate is named to Admin only.
+// ---------------------------------------------------------------------------
+describe('Bills page: status, button and export per role', () => {
+  const others = ['manager', 'accountant', 'auditor']
+  const row = { id: 'zz', bill_date: '2026-12-01', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, bill_rate: 38, actual_rate: null, payment_status: 'pending' }
+  const load = async (admin: boolean) => {
+    const { mapRowToBillEntry } = await import('../services/billingService')
+    const bill = mapRowToBillEntry(row as never, admin)
+    return admin ? bill : { ...bill, balance: { owed: null, left: null, direction: null } }
+  }
+
+  it('only Admin is told what is missing, and only Admin may add it', async () => {
+    const { BILL_STATE, billAction, billState } = await import('../lib/billStatus')
+    expect(BILL_STATE[billState(await load(true), true)].label).toBe('Needs agreed rate')
+    expect(billAction(await load(true), 'admin')).toBe('rate')
+    for (const role of others) {
+      expect(BILL_STATE[billState(await load(false), false)].label).toBe('Needs Admin check')
+      expect(billAction(await load(false), role)).toBeNull()
+    }
+  })
+  it('the Status filter of the other roles does not name it either', async () => {
+    const { BILL_STATE, statesFor } = await import('../lib/billStatus')
+    for (const tab of ['open', 'all'] as const) expect(statesFor(tab, false).map((s) => BILL_STATE[s].label).join()).not.toMatch(/agreed/i)
+  })
+  it('the CSV of the other roles has the invoice amount and no agreed figure', async () => {
+    const { data, headers } = getBillCSVData([await load(false)], false)
+    expect(data[0]).toMatchObject({ invoice_amount: 380000 })
+    expect(JSON.stringify([data, headers])).not.toMatch(/actual_rate|rate_difference|rtgs_amount|agreed|not rated/i)
+  })
+})
+
 describe('toInwardSuggestion', () => {
   it('leaves a NULL bill type unset', () => {
     const s = toInwardSuggestion({ quality_grade_id: 'g1', bill_type: null, bill_to: 'Godown', bill_to_target: 'Bay 1', transporter_id: 't1' })

@@ -10,7 +10,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useVehicles } from '@hooks/useMasterData'
 import supabase from '@/services/supabaseClient'
-import { calculateBillEntry, formatCurrency } from '@lib/billCalculations'
+import { calculateBillEntry, formatCurrency, invoiceAmount } from '@lib/billCalculations'
 import { SearchableSelect, type SearchableSelectOption } from '@components/inventory/SearchableSelect'
 import { BillDatePicker } from './form/BillDatePicker'
 import { DraftRestoreBanner } from './form/DraftRestoreBanner'
@@ -669,7 +669,7 @@ export function BillEntryForm({
               <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
                 <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(numQty * 1000).replace('.00', '')} kg</dd></div>
                 <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
-                <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>Invoice amount</dt><dd>{formatCurrency(Math.round(numBillRate * numQty * 1000))}</dd></div>
+                <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>Invoice amount</dt><dd>{formatCurrency(invoiceAmount({ bill_rate: numBillRate, quantity_kg: numQty * 1000 }) ?? 0)}</dd></div>
               </dl>
             ) : (
               <p className="mt-2 text-sm text-slate-600">Enter the weight and invoice rate to see the amount.</p>

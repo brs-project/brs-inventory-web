@@ -14,7 +14,6 @@ import {
   Database,
   Factory,
   FileText,
-  Files,
   Gauge,
   HandCoins,
   Layers,
@@ -38,7 +37,7 @@ export interface NavItem {
   /** Path only, used to mark the item active. */
   match: string
   /** Operations tab this item opens. */
-  tab?: 'inward' | 'dispatch' | 'bills'
+  tab?: 'inward' | 'dispatch'
   /** Masters tab this item opens. */
   masterTab?: 'parties' | 'transporters' | 'grades'
   icon: LucideIcon
@@ -75,8 +74,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Inward', to: '/inventory?tab=inward', match: '/inventory', tab: 'inward', icon: PackageOpen },
       { label: 'Dispatch', to: '/inventory?tab=dispatch', match: '/inventory', tab: 'dispatch', icon: Truck },
-      { label: 'Billing', to: '/inventory?tab=bills', match: '/inventory', tab: 'bills', icon: ReceiptText, moneyOnly: true },
-      { label: 'All bills', to: '/billing/list', match: '/billing/list', icon: Files, moneyOnly: true },
+      { label: 'Bills', to: '/bills', match: '/bills', icon: ReceiptText, moneyOnly: true },
     ],
   },
   {
