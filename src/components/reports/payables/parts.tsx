@@ -30,9 +30,9 @@ export function Chip({ tone, children }: { tone: keyof typeof TONES; children: R
   return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums', TONES[tone])}>{children}</span>
 }
 
-/** A figure that cannot be worked out, with the reason. Never a 0. */
+/** A figure that cannot be worked out, with the reason. Never a 0. "relative" keeps the hidden text inside a scrolling table. */
 export function Unknown({ why }: { why: string }) {
-  return <span className="text-amber-800" title={why}>{NOT_AVAILABLE}<span className="sr-only">: {why}</span></span>
+  return <span className="relative text-amber-800" title={why}>{NOT_AVAILABLE}<span className="sr-only">: {why}</span></span>
 }
 
 export function Kpi({ label, value, note, accent }: { label: string; value: ReactNode; note?: ReactNode; accent?: string }) {

@@ -536,3 +536,30 @@ describe('Supplier and transporter payments (Batch B)', () => {
     for (const f of users) expect(readFileSync(resolve(__dirname, '..', f), 'utf8')).not.toContain('payablesService')
   })
 })
+
+// ---------------------------------------------------------------------------
+// Batch C: stock reconciliation. Weights for Admin, Manager and Auditor; cost and value for Admin only.
+// ---------------------------------------------------------------------------
+describe('Stock Reconciliation (Batch C)', () => {
+  const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261231050000_stock_reconciliation.sql'), 'utf8')
+  const body = sql.split('function public.get_stock_reconciliation(')[1].split('\n$$;')[0]
+
+  it('the database refuses other roles before it reads anything', () => {
+    expect(body).toMatch(/security definer set search_path = public as \$\$\ndeclare who text := public\.app_role\(\);\nbegin\n  if who is null or who not in \('admin', 'manager', 'auditor'\) then\n    raise exception/)
+  })
+  it('cost is read for Admin only, so everybody else gets NULL from the database', () => {
+    expect(body).toContain("from public.get_stock_summary() c where who = 'admin'")
+    expect(body).not.toMatch(/actual_rate|bill_settlements|party_rate_contracts/)
+  })
+  it('the export leaves the cost columns out unless Admin', async () => {
+    const { stockReconciliationCsv } = await import('../lib/stockReconciliation')
+    const totals = { opening_mt: 1, inward_mt: 0, out_mt: 0, adjustments_mt: 0, computed_mt: 1, system_mt: 1, not_matching: 0, below_zero: 0, with_early_entries: 0, stock_value: 43000, not_valued: 0 }
+    const one = { grade_id: 'g', grade_name: 'ZZ', opening_mt: 1, opening_as_of: null, inward_mt: 0, out_mt: 0, adjustments_mt: 0, computed_mt: 1, system_mt: 1, difference_mt: 0, status: 'MATCH' as const, early_entries: 0, early_net_mt: 0, avg_cost: 43, stock_value: 43000 }
+    const forRole = (admin: boolean) => JSON.stringify(stockReconciliationCsv({ as_at: '', rows: [one], totals }, admin))
+    expect(forRole(false)).not.toMatch(/cost|value|43/)
+    expect(forRole(true)).toMatch(/avg_cost.*stock_value/)
+  })
+  it('it does not go through the Admin-only money service', () => {
+    expect(readFileSync(resolve(__dirname, '../pages/reports/StockReconciliationReport.tsx'), 'utf8')).not.toContain('payablesService')
+  })
+})

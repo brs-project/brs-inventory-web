@@ -30,6 +30,7 @@ const BASELINE: Record<string, readonly string[]> = {
   'Rate Variance': ['admin'],
   'Supplier Ledger': ['admin'], // Batch B
   'Transport Payments': ['admin'], // Batch B
+  'Stock Reconciliation': ['admin', 'manager', 'auditor'], // Batch C: weights only, cost columns for Admin
   Users: ['admin'],
   Settings: ['admin', 'manager'],
 }
@@ -67,7 +68,8 @@ describe('sidebar: groups', () => {
     expect(visibleNavGroups('operator').map((g) => g.title ?? 'Dashboard')).toEqual(['Dashboard', 'Operations', 'Masters'])
     expect(visibleNavGroups('viewer').some((g) => g.id === 'reports' || g.id === 'admin')).toBe(false)
     expect(visibleNavGroups('accountant').some((g) => g.id === 'reports' || g.id === 'admin')).toBe(false)
-    expect(visibleNavGroups('manager').map((g) => g.id)).toEqual(['main', 'operations', 'masters', 'admin'])
+    expect(visibleNavGroups('manager').map((g) => g.id)).toEqual(['main', 'operations', 'reports', 'masters', 'admin'])   // Batch C: Reports holds Stock Reconciliation
+    expect(visibleNavGroups('auditor').find((g) => g.id === 'reports')!.items.map((i) => i.label)).toEqual(['Stock Reconciliation'])
   })
   it('Masters and Admin are closed by default; the rest are open', () => {
     expect(defaultOpenGroups()).toEqual({ main: true, operations: true, reports: true, masters: false, admin: false })
@@ -91,6 +93,7 @@ describe('sidebar: reports', () => {
     expect(active('/reports/rate-diff-qty')).toEqual(['Rate Variance'])
     expect(active('/reports/supplier-ledger')).toEqual(['Supplier Ledger'])
     expect(active('/reports/transport-payments')).toEqual(['Transport Payments'])
+    expect(active('/reports/stock-reconciliation')).toEqual(['Stock Reconciliation'])
   })
 })
 
