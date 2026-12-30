@@ -1,23 +1,9 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  Search,
-  Eye,
-  Printer,
-  CreditCard,
-  Edit3,
-  Trash2,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import { supabase } from '@/services/supabaseClient'
-import { fetchAdminBills, mapRowToBillEntry, type BillSettlementRow } from '@/services/billingService'
-import { deleteBillSettlement } from '@/services/billingService'
+import { useState, useMemo, useEffect } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Search, Eye, Printer, Trash2, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
 import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { useAuth } from '@hooks/useAuth'
-import { canSeeMoney, canEnterWeights, canEditBilling } from '@lib/permissions'
+import { canSeeMoney, canEnterWeights } from '@lib/permissions'
 import { PageHeader } from '@components/ui/PageHeader'
 import { StatusText } from '@components/ui/StatusDot'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
@@ -25,14 +11,7 @@ import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { exportToCSV } from '@lib/exportCSV'
-import { NOT_RATED, excludedNote, isLockedByPayment, sumBalances, toInvoiceRateOrNull } from '@lib/agreedRate'
-import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
-import { BillAmount } from '@components/billing/BillAmount'
-import { BillDetailDrawer } from '@components/billing/BillDetailDrawer'
-import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
-import { fetchBillBalances } from '@/services/paymentService'
 import { cn } from '@lib/utils'
-import { QuickSettleModal, type BillSettlementItem } from '@components/inventory/hub/QuickSettleModal'
 import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/inventory/hub/DispatchGatePassModal'
 import { PrintableWeighbridgeSlip } from '@components/inventory/inward/PrintableWeighbridgeSlip'
 import type { SavedWeighbridgeRecord, YardLot } from '@components/inventory/inward/types'
@@ -119,12 +98,10 @@ export function InventoryHub() {
 
   // RBAC permissions check
   // Operators and viewers never see rates; only roles that enter weights get the entry buttons.
-  const isAdmin = (user?.role || '').toLowerCase() === 'admin'
-  const isOperator = !canSeeMoney(user?.role)
+  const seesBills = canSeeMoney(user?.role)
   const canEnter = canEnterWeights(user?.role)
-  // Same rules as the database: weighments and dispatches are deleted by admin and manager; bills by admin, manager and accountant.
+  // Same rules as the database: weighments and dispatches are deleted by admin and manager.
   const canDeleteWeights = ['admin', 'manager'].includes((user?.role || '').toLowerCase())
-  const canDeleteBills = canEditBilling(user?.role)
 
   // Sort state for Inward & Dispatch tabs (default: newest date / created order first)
   const [inwardSort, setInwardSort] = useState<{ key: InwardSortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
@@ -139,18 +116,17 @@ export function InventoryHub() {
       prev.key === key ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'date' || key === 'weight' ? 'desc' : 'asc' }
     )
 
-  // Tab State: 1 = Inward, 2 = Dispatch, 3 = Bill & Under-Billing
+  // Tab State: 1 = Inward, 2 = Dispatch
   const [searchParams, setSearchParams] = useSearchParams()
   const tabFromUrl = searchParams.get('tab')
-  const activeTab: 1 | 2 | 3 = tabFromUrl === 'dispatch' ? 2 : tabFromUrl === 'bills' ? 3 : 1
-  const setActiveTab = (t: 1 | 2 | 3) => setSearchParams({ tab: t === 2 ? 'dispatch' : t === 3 ? 'bills' : 'inward' }, { replace: true })
+  const activeTab: 1 | 2 = tabFromUrl === 'dispatch' ? 2 : 1
+  const setActiveTab = (t: 1 | 2) => setSearchParams({ tab: t === 2 ? 'dispatch' : 'inward' }, { replace: true })
 
-  // Guard: if Operator somehow hits tab 3, reset to tab 1
+  // The Billing tab is now the Bills page. Its old address still works; a role without bills gets Inward, as before.
+  const oldBillsLink = tabFromUrl === 'bills'
   useEffect(() => {
-    if (isOperator && activeTab === 3) {
-      setActiveTab(1)
-    }
-  }, [isOperator, activeTab])
+    if (oldBillsLink && !seesBills) setSearchParams({ tab: 'inward' }, { replace: true })
+  }, [oldBillsLink, seesBills, setSearchParams])
 
   // Filters State
   const [dateFrom, setDateFrom] = useState<string>(getFirstDayOfMonthIST())
@@ -164,87 +140,13 @@ export function InventoryHub() {
   const [gatePassModalOpen, setGatePassModalOpen] = useState(false)
   const [selectedGatePass, setSelectedGatePass] = useState<DispatchGatePassItem | null>(null)
 
-  const [settleModalOpen, setSettleModalOpen] = useState(false)
-  const [selectedSettlementItem, setSelectedSettlementItem] = useState<BillSettlementItem | null>(null)
-  const [payingItem, setPayingItem] = useState<BillSettlementItem | null>(null)
-  const [viewingBillId, setViewingBillId] = useState<string | null>(null)
-  const navigate = useNavigate()
 
   // Data Hooks
   const { transactions: inwardTransactions, isLoading: isInwardLoading, deleteTransaction } = useInventory()
   const { dispatches, isLoading: isDispatchLoading, deleteDispatch } = useDispatch()
 
-  // Bill Settlements Data
-  const [billSettlements, setBillSettlements] = useState<BillSettlementItem[]>([])
-  const [isSettlementsLoading, setIsSettlementsLoading] = useState(true)
-  const [settlementsFailed, setSettlementsFailed] = useState(false)
-
-  const loadSettlements = useCallback(async () => {
-    setIsSettlementsLoading(true)
-    setSettlementsFailed(false)
-    try {
-      if (isAdmin) {
-        const { data, error } = await fetchAdminBills('*, parties(name, code, gstin, city), quality_grades(name, hsn_code), dispatch_records(id, outward_bill_no, lorry_no, quality_grade_id)', { orderBy: 'bill_date' })
-
-        if (error) {
-          console.error('Error fetching settlements:', error)
-          setSettlementsFailed(true)
-        } else {
-          setBillSettlements((data as unknown as BillSettlementItem[]) || [])
-        }
-      } else {
-        // Non-admin billing roles read through the billing-safe RPC (rate fields stay stripped at DB level).
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const [{ data, error }, balances] = await Promise.all([(supabase.rpc as any)('get_bill_settlements_billing', {}), fetchBillBalances()])
-        if (error) {
-          console.error('Error fetching billing-safe settlements:', error)
-          setSettlementsFailed(true)
-        } else {
-          const rows = (data as Array<Record<string, any>>) || []
-          setBillSettlements(
-            rows.map((row) => ({
-              id: row.id,
-              bill_date: row.bill_date,
-              lorry_no: row.lorry_no || null,
-              party_id: row.party_id,
-              quality_grade_id: row.quality_grade_id || null,
-              quantity_mt: Number(row.quantity_mt || 0),
-              quantity_kg: row.quantity_kg != null ? Number(row.quantity_kg) : null,
-              actual_rate: null, // hidden from this role, not missing
-              bill_rate: toInvoiceRateOrNull(row.bill_rate),
-              rate_diff: null,
-              rtgs_amount: null,
-              amount_paid: row.amount_paid != null ? Number(row.amount_paid) : null,
-              balance: balances.get(row.id),
-              payment_status: row.payment_status || null,
-              payment_mode: row.payment_mode || null,
-              bank_utr: row.bank_utr || null,
-              notes: row.notes || null,
-              created_at: row.created_at ?? null,
-              settled_at: row.settled_at ?? null,
-              dispatch_records: row.outward_bill_no ? { outward_bill_no: row.outward_bill_no } : null,
-              parties: row.party_name ? { name: row.party_name, code: row.party_code ?? null } : null,
-              quality_grades: row.quality_name ? { name: row.quality_name } : null,
-            }))
-          )
-        }
-      }
-    } catch (err) {
-      console.error('Error loading settlements:', err)
-      setSettlementsFailed(true)
-    } finally {
-      setIsSettlementsLoading(false)
-    }
-  }, [isAdmin])
-
-  useEffect(() => {
-    if (!isOperator) {
-      loadSettlements()
-    }
-  }, [isOperator, loadSettlements])
-
   // Delete (with a confirm box). Hidden unless the role may delete, as the database also enforces.
-  const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch' | 'bill'; id: string; label: string } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch'; id: string; label: string } | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
   const handleConfirmDelete = async () => {
@@ -252,16 +154,10 @@ export function InventoryHub() {
     setIsDeleting(true)
     try {
       if (pendingDelete.kind === 'inward') await deleteTransaction(pendingDelete.id)
-      else if (pendingDelete.kind === 'dispatch') await deleteDispatch(pendingDelete.id)
-      else {
-        await deleteBillSettlement(pendingDelete.id)
-        toast.success('Bill deleted')
-        await loadSettlements()
-      }
+      else await deleteDispatch(pendingDelete.id)
       setPendingDelete(null)
-    } catch (err) {
-      // The hooks already show their own error; bills do not, so say it here.
-      if (pendingDelete.kind === 'bill') toast.error(err instanceof Error ? err.message : 'Could not delete the bill')
+    } catch {
+      // The hooks already show their own error.
     } finally {
       setIsDeleting(false)
     }
@@ -433,65 +329,9 @@ export function InventoryHub() {
     })
   }, [dispatches, dateFrom, dateTo, searchQuery, dispatchSort])
 
-  // =========================================================================
-  // 3. FILTERED BILL & UNDER-BILLING DATA
-  // =========================================================================
-  const filteredSettlements = useMemo(() => {
-    let rows = [...billSettlements]
-
-    if (dateFrom) {
-      rows = rows.filter((s) => s.bill_date >= dateFrom)
-    }
-    if (dateTo) {
-      rows = rows.filter((s) => s.bill_date <= dateTo)
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim()
-      rows = rows.filter((s) => {
-        const lorry = (s.lorry_no || '').toLowerCase()
-        const party = (s.parties?.name || '').toLowerCase()
-        const code = (s.parties?.code || '').toLowerCase()
-        const quality = (s.quality_grades?.name || '').toLowerCase()
-        const utr = (s.bank_utr || '').toLowerCase()
-        return (
-          lorry.includes(q) ||
-          party.includes(q) ||
-          code.includes(q) ||
-          quality.includes(q) ||
-          utr.includes(q)
-        )
-      })
-    }
-
-
-    return [...rows].sort((a, b) => cmpDefaultDesc(a.bill_date, b.bill_date, null, null, a.id, b.id))
-  }, [billSettlements, dateFrom, dateTo, searchQuery])
-  const unratedBills = useMemo(
-    () => (isAdmin ? filteredSettlements.filter((s) => hubBillMoney(s).unrated).length : 0),
-    [filteredSettlements, isAdmin]
-  )
-  /** The foot of the Billing tab: what is left on the bills shown, each way. */
-  const billTotals = useMemo(() => {
-    const left = sumBalances(filteredSettlements.map((s) => hubBalance(s, isAdmin)))
-    const text = (n: number) => (filteredSettlements.length > 0 && left.known === 0 ? '—' : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
-    const without = filteredSettlements.length - left.known - unratedBills
-    return {
-      mt: filteredSettlements.reduce((sum, s) => sum + Number(s.quantity_mt || 0), 0).toFixed(3),
-      toPay: text(left.toPay),
-      toReceive: text(left.toReceive),
-      note: [excludedNote(unratedBills), without > 0 ? `${without} without an amount, left out` : ''].filter(Boolean).join(', '),
-    }
-  }, [filteredSettlements, isAdmin, unratedBills])
-
   // Live Count Badges
   const inwardCount = filteredInwards.length
   const dispatchCount = filteredDispatches.length
-  const pendingBillCount = useMemo(() => {
-    return filteredSettlements.filter(
-      (s) => !s.bill_rate || s.bill_rate <= 0 || s.payment_status === 'pending'
-    ).length
-  }, [filteredSettlements])
 
   // Export CSV Handler (respects active filters, active sort, and strict rate isolation)
   const handleExportActiveTab = () => {
@@ -535,35 +375,6 @@ export function InventoryHub() {
         { key: 'transporter', label: 'Transporter' },
         { key: 'bill_no', label: 'Bill no.' },
       ])
-    } else {
-      if (settlementsFailed) return void toast.error('The bills could not be loaded, so they cannot be exported.')
-      const rows = filteredSettlements.map((s) => hubBillExportRow(s, isAdmin))
-
-      const headers = isAdmin
-        ? [
-            { key: 'date', label: 'Date' },
-            { key: 'from', label: 'From' },
-            { key: 'quality', label: 'Quality' },
-            { key: 'lorry_no', label: 'Lorry no.' },
-            { key: 'quantity', label: 'Quantity (MT)' },
-            { key: 'bill_rate', label: 'Invoice rate' },
-            { key: 'rate_per_kg', label: 'Agreed rate' },
-            { key: 'difference', label: 'Difference' },
-            { key: 'amount', label: 'Amount' },
-            { key: 'payment_status', label: 'Payment Status' },
-          ]
-        : [
-            { key: 'date', label: 'Date' },
-            { key: 'from', label: 'From' },
-            { key: 'quality', label: 'Quality' },
-            { key: 'lorry_no', label: 'Lorry no.' },
-            { key: 'quantity', label: 'Quantity (MT)' },
-            { key: 'bill_rate', label: 'Invoice rate' },
-            { key: 'invoice_amount', label: 'Invoice amount' },
-            { key: 'payment_status', label: 'Payment Status' },
-          ]
-
-      exportToCSV(rows, `Bill_Register_${todayIST}.csv`, headers)
     }
   }
 
@@ -607,18 +418,7 @@ export function InventoryHub() {
     setGatePassModalOpen(true)
   }
 
-  /** The bill whose details are open. Read from the list, so it is up to date after a payment or reversal. */
-  const viewedItem = billSettlements.find((s) => s.id === viewingBillId)
-  const viewedBill = viewedItem && { ...mapRowToBillEntry(viewedItem as unknown as BillSettlementRow, isAdmin), balance: viewedItem.balance }
-  const closeDetails = useCallback(() => setViewingBillId(null), [])
-  const askToDeleteBill = (item: BillSettlementItem) =>
-    setPendingDelete({ kind: 'bill', id: item.id, label: `the bill for ${item.lorry_no || 'this lorry'} (${Number(item.quantity_mt).toFixed(3)} MT)` })
-
-  // Open Settle Modal
-  const handleOpenSettle = (item: BillSettlementItem) => {
-    setSelectedSettlementItem(item)
-    setSettleModalOpen(true)
-  }
+  if (oldBillsLink && seesBills) return <Navigate to="/bills" replace />
 
   return (
     <div className="space-y-4 select-none pb-16">
@@ -632,10 +432,6 @@ export function InventoryHub() {
           ) : activeTab === 2 && canEnter ? (
             <Link to="/dispatch/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
               Add dispatch
-            </Link>
-          ) : activeTab === 3 && canEditBilling(user?.role) ? (
-            <Link to="/billing/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
-              Add bill entry
             </Link>
           ) : null
         }
@@ -681,8 +477,7 @@ export function InventoryHub() {
           {([
             [1, 'Inward', inwardCount],
             [2, 'Dispatch', dispatchCount],
-            ...(!isOperator ? [[3, 'Billing', settlementsFailed ? null : pendingBillCount > 0 ? `${pendingBillCount} pending` : filteredSettlements.length]] : []),
-          ] as Array<[1 | 2 | 3, string, number | string | null]>).map(([id, label, count]) => (
+          ] as Array<[1 | 2, string, number]>).map(([id, label, count]) => (
             <button
               key={id}
               type="button"
@@ -696,7 +491,7 @@ export function InventoryHub() {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               )}
             >
-              {label} {count !== null && <span className="text-slate-500">({count})</span>}
+              {label} <span className="text-slate-500">({count})</span>
             </button>
           ))}
         </div>
@@ -913,199 +708,6 @@ export function InventoryHub() {
       )}
 
       {/* =========================================================================
-          TAB 3: BILL & UNDER-BILLING (Exact Excel Columns - Subject to RBAC & Rate Isolation)
-      ========================================================================= */}
-      {activeTab === 3 && !isOperator && (
-        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
-          {isAdmin && unratedBills > 0 && (
-            <p className="border-b border-zinc-200 px-3 py-2 text-xs text-slate-600">
-              {unratedBills} not rated: no difference or amount until the agreed rate is entered.
-            </p>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
-                <tr>
-                  <th className="py-2.5 px-2.5">Date</th>
-                  <th className="py-2.5 px-2.5">From</th>
-                  <th className="py-2.5 px-2.5">Grade</th>
-                  <th className="py-2.5 px-2.5">Lorry no.</th>
-                  <th className="py-2.5 px-2.5 text-right">Weight (MT)</th>
-                  <th className="py-2.5 px-2.5 text-right">Invoice rate (₹/kg)</th>
-                  {isAdmin && <th className="py-2.5 px-2.5 text-right">Agreed rate (₹/kg)</th>}
-                  {isAdmin && <th className="py-2.5 px-2.5 text-right">Difference (₹/kg)</th>}
-                  <th className="py-2.5 px-2.5 text-right">{isAdmin ? 'Amount to pay (₹)' : 'Invoice amount (₹)'}</th>
-                  {!isAdmin && <th className="py-2.5 px-2.5 text-right">Left to pay (₹)</th>}
-                  <th className="py-2.5 px-2.5 text-center">Payment Status</th>
-                  <th className="py-2.5 px-2.5 text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {isSettlementsLoading ? (
-                  <tr>
-                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center text-slate-500">
-                      Loading commercial records...
-                    </td>
-                  </tr>
-                ) : settlementsFailed ? (
-                  <tr>
-                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center">
-                      <div role="alert" className="text-red-700">
-                        The bills could not be loaded. Check the connection.
-                        <button type="button" onClick={() => void loadSettlements()} className="ml-2 cursor-pointer font-medium underline">Try again</button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : filteredSettlements.length === 0 ? (
-                  <tr>
-                    <td colSpan={isAdmin ? 11 : 10} className="py-8 text-center text-slate-500">
-                      No commercial settlements found.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredSettlements.map((item) => {
-                    const qty = Number(item.quantity_mt || 0)
-                    const qtyKg = Number(item.quantity_kg || qty * 1000)
-                    const invoiceRate = toInvoiceRateOrNull(item.bill_rate)
-                    const isPending = invoiceRate === null
-                    const { unrated, diff } = hubBillMoney(item)
-                    const rateDiff = diff ?? 0
-                    const invoiceAmount = invoiceRate !== null ? Math.round(invoiceRate * qtyKg) : 0
-
-                    return (
-                      <tr
-                        key={item.id}
-                        tabIndex={0}
-                        title="Open bill details"
-                        onClick={() => setViewingBillId(item.id)}
-                        onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setViewingBillId(item.id) }}
-                        className="h-12 cursor-pointer hover:bg-slate-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
-                      >
-                        {/* DATE */}
-                        <td className="py-2 px-2.5 text-slate-700 tabular-nums">
-                          {formatISTDate(item.bill_date)}
-                        </td>
-
-                        {/* From (Party Code or Ref) */}
-                        <td className="py-2 px-2.5 font-mono text-slate-700">
-                          {item.parties?.code || item.notes || '—'}
-                        </td>
-
-                        {/* Quality */}
-                        <td className="py-2 px-2.5 text-slate-800">
-                          {item.quality_grades?.name || 'Melting'}
-                        </td>
-
-                        {/* Lorry No */}
-                        <td className="py-2 px-2.5 font-id text-slate-900">
-                          {item.lorry_no || '—'}
-                        </td>
-
-                        {/* Quantity (MT) */}
-                        <td className="py-2 px-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
-                          {qty.toFixed(3)}
-                        </td>
-
-                        {/* Bill Rate (₹/kg) */}
-                        <td className="py-2 px-2.5 text-right font-mono font-semibold tabular-nums">
-                          {invoiceRate !== null ? (
-                            invoiceRate.toFixed(2)
-                          ) : (
-                            <span className="text-amber-600 italic text-[11px]">Awaiting invoice rate</span>
-                          )}
-                        </td>
-
-                        {/* Agreed Rate (₹/kg) - Admin only */}
-                        {isAdmin && (
-                          <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                            {unrated ? NOT_RATED : Number(item.actual_rate) > 0 ? Number(item.actual_rate).toFixed(2) : '—'}
-                          </td>
-                        )}
-
-                        {/* Difference (₹/kg) - Admin only */}
-                        {isAdmin && (
-                          <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
-                            {unrated ? (
-                              NOT_RATED
-                            ) : !isPending ? (
-                              <span className={rateDiff > 0 ? 'text-amber-700' : 'text-slate-600'}>
-                                {rateDiff > 0 ? `+${rateDiff.toFixed(2)}` : rateDiff.toFixed(2)}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        )}
-
-                        {/* Amount (₹) */}
-                        <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums">
-                          {isAdmin && unrated ? (
-                            NOT_RATED
-                          ) : !isPending ? (
-                            isAdmin ? (
-                              <span className="text-slate-900"><BillAmount balance={hubBalance(item, true)} /></span>
-                            ) : (
-                              <span className="text-slate-900">{invoiceAmount.toLocaleString('en-IN')}</span>
-                            )
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-
-                        {/* Left to pay: Admin has it in the column before */}
-                        {!isAdmin && (
-                          <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums"><BillAmount balance={hubBalance(item, false)} /></td>
-                        )}
-
-                        {/* Payment Status Badge */}
-                        <td className="py-2 px-2.5 text-center">
-                          {isPending ? (
-                            <StatusDot tone="amber" word="Pending" />
-                          ) : item.payment_status === 'partial' ? (
-                            <StatusDot tone="amber" word="Partial" />
-                          ) : item.payment_status === 'paid' ? (
-                            <StatusDot tone="green" word="Settled" />
-                          ) : (
-                            <StatusDot tone="amber" word="Pending" />
-                          )}
-                        </td>
-
-                        {/* Action: Edit Rates / Settle — hidden for Auditor and below */}
-                        <td className="py-2 px-2.5 text-center" onClick={(e) => e.stopPropagation()}>
-                          {canDeleteBills && item.payment_status !== 'paid' && (
-                            <button
-                              type="button"
-                              onClick={() => (item.payment_status === 'partial' ? setPayingItem(item) : handleOpenSettle(item))}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-50 hover:bg-primary-100 border border-primary-200 text-primary-700 text-[11px] font-bold transition cursor-pointer shadow-2xs"
-                            >
-                              {item.payment_status === 'partial' ? <CreditCard className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
-                              <span>{item.payment_status === 'partial' ? 'Record payment' : 'Mark settled'}</span>
-                            </button>
-                          )}
-                          {canDeleteBills && !isLockedByPayment(item) && deleteBtn(() => askToDeleteBill(item), 'bill')}
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-          {!isSettlementsLoading && !settlementsFailed && (
-            <div data-testid="billing-totals" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-zinc-200 bg-zinc-50/90 px-3 py-2.5 text-sm text-slate-700 tabular-nums">
-              <span>
-                {filteredSettlements.length} {filteredSettlements.length === 1 ? 'bill' : 'bills'}, <span className="font-mono">{billTotals.mt}</span> MT
-              </span>
-              <span>
-                To pay <strong className="font-mono">{billTotals.toPay}</strong> · To receive <strong className="font-mono">{billTotals.toReceive}</strong>
-                {billTotals.note && <span className="text-slate-500"> · {billTotals.note}</span>}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* =========================================================================
           MODALS
       ========================================================================= */}
 
@@ -1118,35 +720,6 @@ export function InventoryHub() {
         confirmLabel="Delete"
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
-      />
-
-      {/* Quick Settle Modal for Tab 3 */}
-      {selectedSettlementItem && (
-        <QuickSettleModal
-          open={settleModalOpen}
-          onClose={() => setSettleModalOpen(false)}
-          item={selectedSettlementItem}
-          isAdmin={isAdmin}
-          onSuccess={() => loadSettlements()}
-        />
-      )}
-
-      <BillDetailDrawer
-        open={viewedBill !== undefined}
-        onClose={closeDetails}
-        entry={viewedBill}
-        isAdmin={isAdmin}
-        onEdit={canDeleteBills ? (entry) => navigate(`/billing/edit/${entry.id}`, { state: { from: 'billing-tab' } }) : undefined}
-        onMarkAsPaid={canDeleteBills ? () => setPayingItem(viewedItem ?? null) : undefined}
-        onDelete={canDeleteBills ? () => viewedItem && askToDeleteBill(viewedItem) : undefined}
-        onPaymentsChanged={() => void loadSettlements()}
-      />
-
-      <RecordPaymentModal
-        open={payingItem !== null}
-        onClose={() => setPayingItem(null)}
-        bill={payingItem && { id: payingItem.id, label: payingItem.lorry_no || 'Bill', supplier: payingItem.parties?.name || 'Supplier' }}
-        onSaved={() => { toast.success('Payment recorded.'); void loadSettlements() }}
       />
 
       {/* Printable Weighbridge Slip Modal for Tab 1 */}

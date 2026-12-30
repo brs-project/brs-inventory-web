@@ -6,7 +6,6 @@ import { NOT_RATED, knownBalance, toBalance, toInvoiceRateOrNull, toRateOrNull }
 import { formatCurrency } from '@lib/billCalculations'
 import type { BillBalance } from '@types'
 import { databaseError } from '@lib/databaseError'
-import { RecordPaymentModal } from '@components/billing/RecordPaymentModal'
 
 export interface BillSettlementItem {
   id: string
@@ -69,7 +68,6 @@ export function QuickSettleModal({
   const [saudaRate, setSaudaRate] = useState<number | ''>(initialSaudaRate)
   const [notes, setNotes] = useState<string>(item.notes || '')
   const [isSaving, setIsSaving] = useState(false)
-  const [isPayOpen, setIsPayOpen] = useState(false)
 
   // Sync state when item changes
   useEffect(() => {
@@ -92,8 +90,6 @@ export function QuickSettleModal({
   const balance = isAdmin
     ? (bothRates ? toBalance(Math.round(rateDiff * quantityKg * 100) / 100, item.amount_paid) : null)
     : knownBalance(item.balance)
-  /** Payments go by the saved rates, not by what is typed here. */
-  const mayPay = toInvoiceRateOrNull(item.bill_rate) !== null && (isAdmin ? Number(item.actual_rate) > 0 : !item.balance || !!item.balance.left)
 
   // Handle Save
   const handleSave = async (e: React.FormEvent) => {
@@ -144,7 +140,7 @@ export function QuickSettleModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-lg w-full max-h-[92vh] overflow-y-auto flex flex-col">
+      <div role="dialog" aria-modal="true" aria-labelledby="add-rate-title" className="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-lg w-full max-h-[92vh] overflow-y-auto flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 border-b border-zinc-200 bg-zinc-50">
           <div className="flex items-center gap-2">
@@ -152,11 +148,11 @@ export function QuickSettleModal({
               <IndianRupee className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-zinc-900">
-                Commercial Bill & Under-Billing Settlement
+              <h3 id="add-rate-title" className="text-sm font-bold text-zinc-900">
+                Add rate
               </h3>
               <p className="text-[11px] text-zinc-500">
-                Invoice rate, notes and payments
+                Enter the missing rate. Payments are recorded after it is saved.
               </p>
             </div>
           </div>
@@ -309,17 +305,6 @@ export function QuickSettleModal({
             >
               Cancel
             </button>
-            {item.payment_status !== 'paid' && (
-              <button
-                type="button"
-                onClick={() => setIsPayOpen(true)}
-                disabled={isSaving || !mayPay}
-                title={mayPay ? undefined : isAdmin || toInvoiceRateOrNull(item.bill_rate) === null ? 'Save the rates first' : 'There is no amount to pay on this bill'}
-                className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 font-semibold hover:bg-zinc-50 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Record payment
-              </button>
-            )}
             <button
               type="submit"
               disabled={isSaving}
@@ -331,12 +316,6 @@ export function QuickSettleModal({
           </div>
         </form>
       </div>
-      <RecordPaymentModal
-        open={isPayOpen}
-        onClose={() => setIsPayOpen(false)}
-        bill={{ id: item.id, label: item.lorry_no || 'Bill', supplier: item.parties?.name || 'Supplier' }}
-        onSaved={() => { toast.success('Payment recorded.'); onSuccess(); onClose() }}
-      />
     </div>
   )
 }

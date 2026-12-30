@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
 import { formatCurrency } from '@lib/billCalculations'
-import { NOT_RATED, PAYMENT_LOCK_NOTE, billBalance, isLockedByPayment, isUnrated, payBlock } from '@lib/agreedRate'
+import { NOT_RATED, PAYMENT_LOCK_NOTE, billBalance, isLockedByPayment, isUnrated } from '@lib/agreedRate'
+import { BILL_STATE, billState } from '@lib/billStatus'
 import { StatusText } from '@components/ui/StatusDot'
 import { PaymentPanel } from './PaymentPanel'
 import type { BillEntry } from '@types'
@@ -68,11 +69,9 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
   const supplier = entry.parties?.party_name || '—'
 
   const locked = isLockedByPayment(entry)
-  const settled = entry.payment_status === 'paid'
-  const partial = entry.payment_status === 'partial'
-  const canSettle = (entry.payment_status === 'pending' || entry.payment_status === 'partial') && !isExact && payBlock(entry) === null && !(entry.balance && !entry.balance.left)
-  const statusLabel = isExact ? 'Nothing to pay' : settled ? 'Settled' : partial ? 'Part paid' : 'Pending'
-  const statusTone = isExact ? 'neutral' : settled ? 'success' : partial ? 'warning' : 'warning'
+  const state = billState(entry, isAdmin)
+  const canSettle = state === 'pending' || state === 'part'
+  const status = BILL_STATE[state]
   const utr = entry.rtgs_reference || entry.bank_utr || entry.bankUtr
 
   return (
@@ -134,7 +133,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
           <section aria-label="Settlement">
             <h3 className="text-sm font-semibold text-zinc-900">Settlement</h3>
             <dl className="mt-2 divide-y divide-zinc-100 border-y border-zinc-200">
-              <Row label="Status" value={<StatusText label={statusLabel} tone={statusTone} />} />
+              <Row label="Status" value={<StatusText label={status.label} tone={status.tone} />} />
               <Row label="UTR / RTGS ref" value={utr ? <span className="font-id">{utr}</span> : '—'} />
             </dl>
             {!needsInvoice && !unrated && (

@@ -37,6 +37,10 @@ export const formatRate = (rate: number): string => {
   return `₹${rate.toFixed(2)}/kg`
 }
 
+/** Invoice rate × weight, to the paise. Null while there is no invoice rate. */
+export const invoiceAmount = (bill: { bill_rate: number | null; quantity_kg: number }): number | null =>
+  bill.bill_rate === null ? null : Math.round(bill.bill_rate * bill.quantity_kg * 100) / 100
+
 export const formatMT = (qty: number): string => {
   return `${qty.toFixed(3)} MT`
 }

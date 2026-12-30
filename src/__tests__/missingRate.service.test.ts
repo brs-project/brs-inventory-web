@@ -17,7 +17,7 @@ vi.mock('../services/supabaseClient', () => {
   const chain = (call: Call, reply: () => unknown) => {
     db.calls.push(call)
     const c: Record<string, unknown> = {}
-    for (const m of ['eq', 'order', 'limit', 'or']) c[m] = () => c
+    for (const m of ['eq', 'order', 'range', 'limit', 'or']) c[m] = () => c
     c.select = () => c
     c.insert = (payload: Record<string, unknown>) => { call.op = 'insert'; call.payload = payload; return c }
     c.update = (payload: Record<string, unknown>) => { call.op = 'update'; call.payload = payload; return c }

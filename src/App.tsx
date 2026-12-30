@@ -102,8 +102,10 @@ function AppRoutes() {
 
           {/* Billing Routes */}
           <Route path="/billing/add" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><AddBillEntry /></ProtectedRoute>} />
-          <Route path="/billing/sheet" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
-          <Route path="/billing/list" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+          <Route path="/bills" element={<ProtectedRoute allowedRoles={MONEY_ROLES}><ViewBills /></ProtectedRoute>} />
+          {/* Old addresses of the bills list */}
+          <Route path="/billing/list" element={<Navigate to="/bills?tab=all" replace />} />
+          <Route path="/billing/sheet" element={<Navigate to="/bills?tab=all" replace />} />
           <Route path="/billing/edit/:id" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><EditBillEntry /></ProtectedRoute>} />
 
           {/* Reports Routes */}

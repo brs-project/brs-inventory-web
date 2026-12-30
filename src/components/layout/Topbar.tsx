@@ -25,11 +25,11 @@ function getTrail(pathname: string, search: string): Array<{ label: string; to?:
   if (pathname.startsWith('/dispatch/add')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Add dispatch' }]
   if (pathname.startsWith('/dispatch/edit')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'Edit dispatch' }]
   if (pathname.startsWith('/dispatch/list')) return [home, ops, { label: 'Dispatch', to: '/inventory?tab=dispatch' }, { label: 'All dispatches' }]
-  if (pathname.startsWith('/billing/add')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Add bill' }]
-  if (pathname.startsWith('/billing/edit')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'Edit bill' }]
-  if (pathname.startsWith('/billing')) return [home, ops, { label: 'Billing', to: '/inventory?tab=bills' }, { label: 'All bills' }]
+  if (pathname.startsWith('/billing/add')) return [home, ops, { label: 'Bills', to: '/bills' }, { label: 'Add bill' }]
+  if (pathname.startsWith('/billing/edit')) return [home, ops, { label: 'Bills', to: '/bills' }, { label: 'Edit bill' }]
+  if (pathname.startsWith('/bills')) return [home, ops, { label: 'Bills' }]
   if (pathname.startsWith('/inventory')) {
-    const name = tab === 'dispatch' ? 'Dispatch' : tab === 'bills' ? 'Billing' : 'Inward'
+    const name = tab === 'dispatch' ? 'Dispatch' : 'Inward'
     return [home, { label: 'Operations', to: '/inventory?tab=inward' }, { label: name }]
   }
   if (pathname.startsWith('/reports/rate-diff-qty')) return [home, { label: 'Reports' }, { label: 'Rate Variance' }]

@@ -27,14 +27,17 @@ export function useDispatchPartyLookup() {
 export function useBill() {
   const [entries, setEntries] = useState<BillEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
   const loadBillEntries = useCallback(async () => {
     setIsLoading(true)
+    setLoadFailed(false)
     try {
       const data = await fetchBillSettlements()
       setEntries(data)
     } catch (err: unknown) {
+      setLoadFailed(true)
       const msg = err instanceof Error ? err.message : 'Failed to fetch bill settlements'
       toast.error(msg)
     } finally {
@@ -83,6 +86,7 @@ export function useBill() {
             (e.bill_number || '').toLowerCase().includes(q) ||
             (e.parties?.party_name || '').toLowerCase().includes(q) ||
             (e.party_code || '').toLowerCase().includes(q) ||
+            (e.qualities?.quality_name || '').toLowerCase().includes(q) ||
             (e.lorry_number || '').toLowerCase().includes(q) ||
             (e.rtgs_reference || '').toLowerCase().includes(q)
         )
@@ -304,6 +308,7 @@ export function useBill() {
 
   return {
     entries,
+    loadFailed,
     isLoading,
     isSaving,
     refetch: loadBillEntries,

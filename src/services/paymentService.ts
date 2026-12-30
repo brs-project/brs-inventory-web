@@ -1,5 +1,6 @@
 import { databaseError } from '@lib/databaseError'
 import type { BillBalance } from '@types'
+import { readAllRpc } from '@lib/readAll'
 import { supabase } from './supabaseClient'
 
 export const PAYMENT_MODES = [
@@ -57,7 +58,8 @@ export async function fetchBillPayments(billId: string): Promise<BillPayments> {
  */
 export async function fetchBillBalances(): Promise<Map<string, BillBalance>> {
   try {
-    const rows = ((await rpc('get_bill_balances', {})) ?? []) as { bill_id: string; owed: number | null; amount_left: number | null; direction: BillBalance['direction'] }[]
+    const { data: rows, error } = await readAllRpc<{ bill_id: string; owed: number | null; amount_left: number | null; direction: BillBalance['direction'] }>(supabase, 'get_bill_balances', 'bill_id')
+    if (error) throw databaseError(error)
     const num = (v: number | null) => (v === null ? null : Number(v))
     return new Map(rows.map((r) => [r.bill_id, { owed: num(r.owed), left: num(r.amount_left), direction: r.direction }]))
   } catch (err) {

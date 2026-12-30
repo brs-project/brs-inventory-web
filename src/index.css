@@ -311,3 +311,44 @@
   background: rgba(255, 255, 255, 0.4);
 }
 
+/* The bills list. What is left, the status and the button stay in view when a narrow window scrolls the table. */
+.bill-table :is(th, td) { padding: 6px 5px; }
+.bill-table th { font-weight: 500; line-height: 1.25; vertical-align: middle; }
+.bill-table th:first-child, .bill-table td:first-child { padding-left: 12px; }
+.bill-table th:nth-child(2) { min-width: 130px; }
+.bill-table .bill-supplier { width: 100%; max-width: 0; }
+.bill-table .bill-pin-left { min-width: 106px; }
+.bill-table .bill-pin-status { width: 150px; min-width: 150px; padding-left: 8px; }
+.bill-table .bill-pin-action { width: 148px; min-width: 148px; padding-right: 8px; }
+@media screen and (min-width: 768px) {
+  .bill-table .bill-pin { position: sticky; background: #fff; }
+  .bill-table thead .bill-pin, .bill-table tr:hover .bill-pin { background: #F7FAF9; }
+  .bill-table .bill-pin-action { right: 0; }
+  .bill-table .bill-pin-status { right: 148px; }
+  .bill-table .bill-pin-left { right: 298px; }
+}
+@media screen and (max-width: 767px) {
+  .bill-table, .bill-table tbody { display: block; }
+  .bill-table thead, .bill-table .bill-extra { display: none; }
+  .bill-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "supplier left" "lorry status" "date action";
+    align-items: center;
+    height: auto;
+    padding: 8px 6px;
+  }
+  .bill-table tbody tr > [class] { width: auto; min-width: 0; max-width: none; padding: 3px 6px; }
+  .bill-table tbody tr > .bill-extra { display: none; }
+  .bill-table tbody tr > .bill-supplier { grid-area: supplier; }
+  .bill-table tbody tr > .bill-lorry { grid-area: lorry; }
+  .bill-table tbody tr > .bill-date { grid-area: date; }
+  .bill-table tbody tr > .bill-pin-left { grid-area: left; }
+  .bill-table tbody tr > .bill-pin-status { grid-area: status; justify-self: end; }
+  .bill-table tbody tr > .bill-pin-action { grid-area: action; }
+}
+@media print {
+  .bill-table .bill-supplier { width: auto; max-width: none; }
+  .bill-table .bill-date { white-space: nowrap !important; }
+  .bill-table :is(.bill-pin-status, .bill-pin-left) { width: auto; min-width: 0; }
+}

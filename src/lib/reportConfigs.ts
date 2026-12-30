@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { invoiceAmount } from './billCalculations'
 import { NOT_RATED, amountDue, billBalance, isUnrated, signedLeft, sumLeft } from './agreedRate'
 import type { ExcelExportConfig } from './exportExcel'
 import type { PDFExportConfig } from './exportPDF'
@@ -738,7 +739,7 @@ export function prepareBillExportRows(bills: BillEntry[], isAdmin = false) {
       amount_paid: b.amount_paid ?? 0,
       amount_left: leftOn(b) ?? (isAdmin && isUnrated(b) ? NOT_RATED : '—'),
     }
-    if (!isAdmin) return base
+    if (!isAdmin) return { ...base, invoice_amount: invoiceAmount(b) ?? '—' }
     return {
       ...base,
       actual_rate: b.actual_rate ?? NOT_RATED,
@@ -883,7 +884,7 @@ export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
     { key: 'actual_rate', label: 'Agreed rate' },
     { key: 'rate_difference', label: 'BILL AMT' },
     { key: 'rtgs_amount', label: 'RTGS/AMT' },
-  ] : []
+  ] : [{ key: 'invoice_amount', label: 'Invoice amount' }]
   const headers = [
     { key: 'date', label: 'DATE' },
     { key: 'party_code', label: 'From' },

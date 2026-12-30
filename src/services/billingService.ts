@@ -2,6 +2,7 @@ import { databaseError } from '@lib/databaseError';
 import supabase from './supabaseClient';
 import { useAuthStore } from '../store/authStore';
 import { fetchBillBalances } from './paymentService';
+import { pageRange, readAll, readAllRpc } from '../lib/readAll';
 import { toRateOrNull, toInvoiceRateOrNull } from '../lib/agreedRate';
 import type { BillEntry, Party } from '../types';
 import { BillSavedError } from '../lib/billSavedError';
@@ -100,13 +101,14 @@ const rowSelect = (admin: boolean): string => (admin ? `*, ${BILL_RELATIONS}` : 
  * lets anyone select actual_rate, rate_diff, rtgs_amount or billing_type once 20261222 is applied.
  * Until it is applied the function does not exist, so this falls back to the table (and stops needing to after).
  */
-export async function fetchAdminBills(select: string, opts: { id?: string; orderBy?: string } = {}) {
+export async function fetchAdminBills(select: string, opts: { id?: string; orderBy?: string; from?: number } = {}) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = supabase as any;
   const run = (q: any) => {
     let r = q;
     if (opts.id) r = r.eq('id', opts.id);
     if (opts.orderBy) r = r.order(opts.orderBy, { ascending: false });
+    if (opts.from !== undefined) r = r.order('id').range(...pageRange(opts.from));
     return r;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,7 +174,7 @@ export interface CreateBillSettlementInput {
 
 /**
  * `rateVisible`: whether this session may see the agreed rate. Only then does an empty rate mean "not rated";
- * for everyone else it is hidden, and nothing may suggest that it is missing.
+ * for everyone else it is hidden. Their lists may only say "Needs Admin check" (lib/billStatus.ts), never what is missing.
  */
 export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean = isAdminSession()): BillEntry {
   const party: Party | undefined = row.parties
@@ -202,7 +204,7 @@ export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean =
   const rtgsAmount =
     rateDiff == null ? 0
     : row.rtgs_amount != null ? Number(row.rtgs_amount)
-    : Math.round(rateDiff * quantityKg);
+    : Math.round(rateDiff * quantityKg * 100) / 100;
 
   const billingType: BillEntry['billing_type'] =
     noAmount ? (rateVisible ? 'unrated' : 'exact')
@@ -251,22 +253,25 @@ export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean =
 export async function fetchBillSettlements(): Promise<BillEntry[]> {
   if (isAdminSession()) {
     // Admin sees the agreed rate, difference and RTGS amount, so it reads the table itself.
-    const { data: adminData, error: adminErr } = await fetchAdminBills(rowSelect(true), { orderBy: 'created_at' });
+    const { data: adminData, error: adminErr } = await readAll<BillSettlementRow, { message: string }>((from) => fetchAdminBills(rowSelect(true), { orderBy: 'created_at', from }));
     if (adminErr) {
       console.error('Error fetching bill settlements:', adminErr);
       throw adminErr;
     }
-    return ((adminData as unknown as BillSettlementRow[]) || []).map((r) => mapRowToBillEntry(r, true));
+    return adminData.map((r) => mapRowToBillEntry(r, true));
   }
 
-  const [{ data, error }, balances] = await Promise.all([callRpc('get_bill_settlements_billing', {}), fetchBillBalances()]);
+  const [{ data, error }, balances] = await Promise.all([
+    readAllRpc<RpcBillingRow>(supabase, 'get_bill_settlements_billing', 'id'),
+    fetchBillBalances(),
+  ]);
 
   if (error) {
     console.error('Error fetching bill settlements:', error);
     throw error;
   }
 
-  return ((data as unknown as RpcBillingRow[]) || []).map((row) => ({
+  return data.map((row) => ({
     ...mapRowToBillEntry({
       id: row.id,
       dispatch_id: row.dispatch_id,

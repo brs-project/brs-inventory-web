@@ -45,14 +45,13 @@ import { BillEntryForm } from '@components/billing/BillEntryForm'
 import { QuickSettleModal } from '@components/inventory/hub/QuickSettleModal'
 import { useBill } from '@hooks/useBill'
 import { getBillCSVData, getBillExcelConfig, getBillPDFConfig, getPendingRTGSExcelConfig, getPendingRTGSPDFConfig, unpaidForBank } from '@lib/reportConfigs'
-import { hubBalance, hubBillExportRow, hubBillMoney } from '@lib/hubBilling'
+import { billBalance } from '@lib/agreedRate'
 import { agreedRateField, agreedRateProblem } from '@lib/billFormRules'
 import { fetchRateDifferenceDetails } from '../services/reportService'
 import { groupDealsByParty, statementLines, summarizeDeals } from '@lib/rateDifference'
 import { useDashboard } from '@hooks/useDashboard'
 import RateDifferenceReport from '../pages/reports/RateDifferenceReport'
 import RateVarianceReport from '../pages/reports/RateVarianceReport'
-import { InventoryHub } from '../pages/inventory/InventoryHub'
 import { EditBillEntry } from '../pages/billing/EditBillEntry'
 import { ViewBills } from '../pages/billing/ViewBills'
 import { BillSummaryBar } from '@components/billing/BillSummaryBar'
@@ -60,7 +59,7 @@ import { MarkAsPaidModal } from '@components/billing/MarkAsPaidModal'
 import { PendingTable } from '@components/billing/pending/PendingTable'
 import { ItemWiseSaudaTable } from '@components/reports/ItemWiseSaudaTable'
 import { fetchVarianceByParty } from '../services/rateVarianceService'
-import { createBillSettlement, deleteBillSettlement, fetchBillSettlements, settleBillPayment, updateBillSettlement } from '../services/billingService'
+import { createBillSettlement, deleteBillSettlement, fetchBillSettlements, mapRowToBillEntry, settleBillPayment, updateBillSettlement } from '../services/billingService'
 
 const P = '11111111-1111-4111-8111-111111111111'
 const G = '22222222-2222-4222-8222-222222222222'
@@ -79,7 +78,7 @@ beforeEach(() => {
   db.refuse = {}
   db.balances = []
   db.report = []
-  db.rpc = {}
+  db.rpc = { get_unbilled_tickets: [] }
   db.filters.length = 0
   db.bill = { id: 'b1-0000-0000', party_id: P, quality_grade_id: G, lorry_no: 'L1', bill_date: '2026-12-01', quantity_mt: 10, quantity_kg: 10000, bill_rate: 38, actual_rate: 40, payment_status: 'pending', created_at: null }
   as('admin')
@@ -97,7 +96,7 @@ describe('the payment window', () => {
 
   it('starts with what is left, and sends amount, date, mode, UTR and its own ID', async () => {
     const f = open()
-    await waitFor(() => expect(amount().value).toBe('40000'))
+    await waitFor(() => expect(amount().value).toBe('40000.00'))
     fireEvent.change(amount(), { target: { value: '15000.5' } })
     fireEvent.change(screen.getByLabelText(/^Mode/), { target: { value: 'Bank Transfer' } })
     fireEvent.change(screen.getByLabelText(/^UTR/), { target: { value: ' U7 ' } })
@@ -111,7 +110,7 @@ describe('the payment window', () => {
   })
   it.each(['0', '-1', '', '40000.01'])('amount "%s" is refused before anything is sent', async (v) => {
     open()
-    await waitFor(() => expect(amount().value).toBe('40000'))
+    await waitFor(() => expect(amount().value).toBe('40000.00'))
     fireEvent.change(amount(), { target: { value: v } })
     save()
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
@@ -119,7 +118,7 @@ describe('the payment window', () => {
   })
   it('a future date is refused before anything is sent', async () => {
     open()
-    await waitFor(() => expect(amount().value).toBe('40000'))
+    await waitFor(() => expect(amount().value).toBe('40000.00'))
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2999-01-01' } })
     save()
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('today or an earlier date'))
@@ -127,14 +126,14 @@ describe('the payment window', () => {
   })
   it('a double click sends one request', async () => {
     const f = open()
-    await waitFor(() => expect(amount().value).toBe('40000'))
+    await waitFor(() => expect(amount().value).toBe('40000.00'))
     save(); save()
     await waitFor(() => expect(f.onSaved).toHaveBeenCalled())
     expect(calls('record_bill_payment')).toHaveLength(1)
   })
   it('a refusal shows the reason, reads the figures again, and trying again keeps the same ID', async () => {
     const f = open()
-    await waitFor(() => expect(amount().value).toBe('40000'))
+    await waitFor(() => expect(amount().value).toBe('40000.00'))
     db.refuse.record_bill_payment = 'Only 100.00 is left to pay on this bill.'
     save()
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Only 100.00 is left'))
@@ -258,7 +257,7 @@ const RATE = /45\.00|39\.00|agreed|not rated/i
 describe('every screen shows what is left on a part-paid bill', () => {
   const table = (b: BillEntry, role = 'admin') => { cleanup(); as(role); show(createElement(BillTable, { data: [b], onView: none, onEdit: none, onDelete: none, onMarkAsPaid: none })); return text() }
   const row = () => document.querySelector('tbody')!.textContent!
-  const foot = () => text().slice(text().indexOf('1 bills'))
+  const foot = () => screen.getByTestId('billing-totals').textContent!
 
   it('Bills list, Admin: left first, then the full amount, and the total counts what is left', () => {
     table(under())
@@ -276,7 +275,7 @@ describe('every screen shows what is left on a part-paid bill', () => {
   })
   it.each(['manager', 'accountant', 'auditor'])('Bills list, %s: left, without the agreed rate', (role) => {
     table(masked(), role)
-    expect(screen.getByRole('columnheader', { name: 'Left to pay (₹)' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Amount left (₹)' })).toBeTruthy()
     expect(row()).toContain(`${LEFT}of ${FULL}`)
     expect(foot()).toContain(LEFT)
     expect(text()).not.toMatch(RATE)
@@ -324,25 +323,25 @@ describe('every screen shows what is left on a part-paid bill', () => {
     const list = unpaidForBank([under(), under({ payment_status: 'paid', amount_paid: 120000 }), under({ billing_type: 'exact', rate_difference: 0, rtgs_amount: 0, amount_paid: 0, payment_status: 'pending' })], true)
     expect(getPendingRTGSExcelConfig(list, true).data.map((r) => r.rtgs_amount)).toEqual([40000])
   })
-  it.each(['admin', 'manager'])('Inventory bill list, %s', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s', async (role) => {
     as(role)
     db.bill = { ...db.bill, quantity_mt: 40, quantity_kg: 40000, bill_rate: 42, payment_status: 'partial', amount_paid: 80000, party_name: 'A', ...(role === 'admin' ? { actual_rate: 45, rtgs_amount: 120000 } : { actual_rate: undefined }) }
     db.balances = [{ bill_id: 'b1-0000-0000', owed: 120000, amount_left: 40000, direction: 'PAY' }]
-    show(createElement(InventoryHub))
-    fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
+    show(createElement(ViewBills))
     await waitFor(() => expect(text()).toContain(`${LEFT}of ${FULL}`))
     if (role !== 'admin') expect(document.querySelector('table')!.textContent).not.toMatch(RATE)
   })
-  it('Inventory figures and CSV', () => {
-    const item = (o = {}) => ({ id: 'b1', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 40, actual_rate: 45, bill_rate: 42, amount_paid: 80000, payment_status: 'partial', ...o })
-    expect(hubBalance(item(), true)).toEqual({ owed: 120000, left: 40000, direction: 'PAY' })
-    expect(hubBalance(item({ actual_rate: 39 }), true)).toEqual({ owed: 120000, left: 40000, direction: 'RECEIVE' })
-    expect(hubBalance(item({ actual_rate: 0 }), true)).toBeNull()
-    expect(hubBillMoney(item({ actual_rate: 0 }))).toEqual({ unrated: true, diff: null, amount: null })
-    expect(hubBillExportRow(item(), true)).toMatchObject({ amount: 120000, paid: 80000, left: 40000 })
-    const m = hubBillExportRow(item({ actual_rate: null, balance: { owed: 120000, left: 40000, direction: 'PAY' } }), false)
-    expect(m).toMatchObject({ paid: 80000, left: 40000 })
-    expect(Object.keys(m).join()).not.toMatch(/rate_per_kg|difference/)
+  it('figures and CSV from a database row', () => {
+    const row = (o = {}, admin = true) => mapRowToBillEntry({ id: 'b1-0000-0000', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 40, quantity_kg: 40000, actual_rate: 45, bill_rate: 42, amount_paid: 80000, payment_status: 'partial', ...o } as never, admin)
+    const csv = (b: BillEntry, admin: boolean) => getBillCSVData([b], admin).data[0] as Record<string, unknown>
+    expect(billBalance(row())).toEqual({ owed: 120000, left: 40000, direction: 'PAY' })
+    expect(billBalance(row({ actual_rate: 39 }))).toEqual({ owed: 120000, left: 40000, direction: 'RECEIVE' })
+    expect(billBalance(row({ actual_rate: 0 }))).toBeNull()
+    expect(csv(row({ actual_rate: 0 }), true)).toMatchObject({ rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
+    expect(csv(row(), true)).toMatchObject({ rtgs_amount: 120000, amount_paid: 80000, amount_left: 40000 })
+    const m = csv({ ...row({ actual_rate: null }, false), balance: { owed: 120000, left: 40000, direction: 'PAY' } }, false)
+    expect(m).toMatchObject({ amount_paid: 80000, amount_left: 40000 })
+    expect(Object.keys(m).join()).not.toMatch(/actual_rate|difference|rtgs_amount/)
   })
   it.each([[45, 'PAY', 'Paid'], [39, 'RECEIVE', 'Received']])('quick settle at %s: owed, paid and left', (actual_rate, _d, word) => {
     const item = { id: 'b1', bill_date: '2026-12-01', lorry_no: 'L1', party_id: P, quality_grade_id: G, quantity_mt: 40, actual_rate, bill_rate: 42, amount_paid: 80000, payment_status: 'partial' }
@@ -362,8 +361,9 @@ describe('every screen shows what is left on a part-paid bill', () => {
     expect(inner.querySelector('tbody')!.textContent).toContain(want)
   })
   it('Dashboard counts part-paid bills as pending', async () => {
-    renderHook(() => useDashboard(), { wrapper: ({ children }) => createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, children) })
-    await waitFor(() => expect(db.filters.some((f) => f.includes('payment_status.in.(pending,partial)'))).toBe(true))
+    db.bill = { ...db.bill, payment_status: 'partial', amount_paid: 5000 }
+    const { result } = renderHook(() => useDashboard(), { wrapper: ({ children }) => createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, children) })
+    await waitFor(() => expect(result.current.data.kpis.pendingBills).toBe(1))
   })
 })
 
@@ -462,6 +462,15 @@ describe('money to pay and money to receive are never netted', () => {
   const rowOf = (lorry: string) => [...document.querySelectorAll('tr')].reverse().find((r) => r.textContent!.includes(lorry))! as HTMLElement
   const buttons = (lorry: string) => [...rowOf(lorry).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)
 
+  /** Opens the row's menu, reads it and closes it again. */
+  const menu = (lorry: string) => {
+    const more = within(rowOf(lorry)).getByRole('button', { name: 'More actions' })
+    fireEvent.click(more)
+    const items = screen.getAllByRole('menuitem').map((b) => b.textContent)
+    fireEvent.click(more)
+    return items
+  }
+
   it.each(['admin', 'manager'])('bank export, %s: only bills we must pay, and their total', async (role) => {
     withLoads(role)
     const isAdmin = role === 'admin'
@@ -482,19 +491,20 @@ describe('money to pay and money to receive are never netted', () => {
     }
   })
 
+  /** All tab, so that settled bills are in the list too. */
+  const openAll = () => render(createElement(MemoryRouter, { initialEntries: ['/bills?tab=all'] }, createElement(ViewBills)))
   const openBilling = async (role: string) => {
     withLoads(role)
-    show(createElement(InventoryHub))
-    fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
+    openAll()
     await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
   }
-  it.each(['admin', 'manager'])('Billing tab, %s: "Mark settled" only on pending bills, "Record payment" on part-paid bills, neither on settled bills', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s: "Record payment" on every unpaid bill with an amount, "Add rate" only for the role that has the missing rate, neither on settled bills', async (role) => {
     await openBilling(role)
-    const action = { pending: ['Mark settled'], partial: ['Record payment'], paid: [] } as Record<string, string[]>
-    for (const l of loads) expect([l.lorry, buttons(l.lorry).filter((b) => /Mark settled|Record payment/.test(b!))]).toEqual([l.lorry, action[l.status]])
-    for (const l of loads) expect([l.lorry, buttons(l.lorry).length]).toEqual([l.lorry, { pending: 2, partial: 1, paid: 0 }[l.status]]) // delete only without a payment
+    const action = (l: (typeof loads)[number]) => (l.status === 'paid' ? [] : l.agreed !== null ? ['Record payment'] : role === 'admin' ? ['Add rate'] : [])
+    for (const l of loads) expect([l.lorry, buttons(l.lorry)]).toEqual([l.lorry, [...action(l), 'More actions']])
+    expect(text()).not.toContain('Mark settled')
   })
-  it.each(['admin', 'manager'])('Billing tab, %s: "Record payment" on a part-paid bill opens the payment window for that bill', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s: "Record payment" on a part-paid bill opens the payment window for that bill', async (role) => {
     await openBilling(role)
     fireEvent.click([...rowOf('PAY-PART').querySelectorAll('button')].find((b) => b.textContent === 'Record payment')!)
     const dialog = await screen.findByRole('dialog')
@@ -503,7 +513,7 @@ describe('money to pay and money to receive are never netted', () => {
     expect(document.getElementById('modal-bill-rate')).toBeNull()
   })
   const details = () => screen.findByRole('dialog', { name: /BILL-/ })
-  it('Billing tab, Admin: clicking a bill opens its details with the payments and Reverse, and a reversal reloads the list', async () => {
+  it('Bills page, Admin: clicking a bill opens its details with the payments and Reverse, and a reversal reloads the list', async () => {
     await openBilling('admin')
     fireEvent.click(rowOf('PAY-PAID').querySelector('td')!)
     const drawer = await details()
@@ -519,7 +529,7 @@ describe('money to pay and money to receive are never netted', () => {
     await waitFor(() => expect(calls('get_bill_settlements_admin').length).toBe(loadsBefore + 1))
     expect(await details()).toBeTruthy() // stays open, so the reversal can be seen
   })
-  it.each(['manager', 'accountant', 'auditor'])('Billing tab, %s: details show the payments, without Reverse or the agreed rate', async (role) => {
+  it.each(['manager', 'accountant', 'auditor'])('Bills page, %s: details show the payments, without Reverse or the agreed rate', async (role) => {
     await openBilling(role)
     fireEvent.click(rowOf('PAY-PART').querySelector('td')!)
     const drawer = await details()
@@ -528,7 +538,7 @@ describe('money to pay and money to receive are never netted', () => {
     expect(drawer.textContent).not.toMatch(RATE)
     expect(within(drawer).queryByRole('button', { name: 'Record payment' }) !== null).toBe(role !== 'auditor')
   })
-  it('Billing tab: a bill opens with the Enter key, and its buttons do not open the details', async () => {
+  it('Bills page: a bill opens with the Enter key, and its buttons do not open the details', async () => {
     await openBilling('admin')
     fireEvent.click([...rowOf('PAY-PART').querySelectorAll('button')].find((b) => b.textContent === 'Record payment')!)
     expect(await screen.findByRole('dialog', { name: 'Record payment' })).toBeTruthy()
@@ -538,7 +548,7 @@ describe('money to pay and money to receive are never netted', () => {
     expect(rowOf('PAY-PART').tabIndex).toBe(0)
     expect(await details()).toBeTruthy()
   })
-  it('Billing tab: "Record payment" and "Delete" in the details work on that bill', async () => {
+  it('Bills page: "Record payment" and "Delete" in the details work on that bill', async () => {
     await openBilling('admin')
     fireEvent.click(rowOf('REC-PART').querySelector('td')!)
     fireEvent.click(within(await details()).getByRole('button', { name: 'Record payment' }))
@@ -570,20 +580,20 @@ describe('money to pay and money to receive are never netted', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
     expect(text()).toMatch(LOCK_NOTE)
   })
-  it.each(['admin', 'manager'])('Billing tab, %s: the delete button in the row is only on bills without a payment', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s: Delete in the row menu is only on bills without a payment', async (role) => {
     await openBilling(role)
-    expect(loads.filter((l) => buttons(l.lorry).includes('Delete bill')).map((l) => l.lorry)).toEqual(['UNRATED', 'PAY-NEW', 'REC-NEW'])
+    expect(loads.filter((l) => menu(l.lorry).includes('Delete bill')).map((l) => l.lorry)).toEqual(['UNRATED', 'PAY-NEW', 'REC-NEW'])
   })
-  it.each(['admin', 'manager'])('Bills, %s: the edit and delete buttons in the row are only on bills without a payment', async (role) => {
+  it.each(['admin', 'manager'])('Bills, %s: Edit and Delete in the row menu are only on bills without a payment', async (role) => {
     withLoads(role)
     show(createElement(BillTable, { data: await fetchBillSettlements(), onView: none, onEdit: none, onDelete: none }))
-    for (const name of ['Edit entry', 'Delete entry']) expect([name, loads.filter((l) => buttons(l.lorry).includes(name)).map((l) => l.lorry)]).toEqual([name, ['UNRATED', 'PAY-NEW', 'REC-NEW']])
+    for (const name of ['Edit bill', 'Delete bill']) expect([name, loads.filter((l) => menu(l.lorry).includes(name)).map((l) => l.lorry)]).toEqual([name, ['UNRATED', 'PAY-NEW', 'REC-NEW']])
   })
 
   const Where = () => { const l = useLocation(); return createElement('span', { 'data-testid': 'where' }, l.pathname + l.search) }
   const where = () => screen.getByTestId('where').textContent
   const app = (start: string) => render(createElement(MemoryRouter, { initialEntries: [start] }, createElement(Where), createElement(Routes, null,
-    createElement(Route, { path: '/inventory', element: createElement(InventoryHub) }),
+    createElement(Route, { path: '/bills', element: createElement(ViewBills) }),
     createElement(Route, { path: '/billing/list', element: createElement(ViewBills) }),
     createElement(Route, { path: '/billing/edit/:id', element: createElement(EditBillEntry) }))))
   const editFrom = async (start: string) => {
@@ -608,7 +618,7 @@ describe('money to pay and money to receive are never netted', () => {
     app('/billing/edit/NO-SUCH-BILL')
     await waitFor(() => expect(text()).toContain('Bill Entry Not Found'))
   })
-  it.each([['/inventory?tab=bills'], ['/billing/list']])('Edit rates opened from %s goes back there on Cancel, Back and Save', async (start) => {
+  it.each([['/bills'], ['/bills?tab=all']])('Edit rates opened from %s goes back there on Cancel, Back and Save', async (start) => {
     for (const leave of ['Cancel', /^Back to/, 'Save changes']) {
       await editFrom(start)
       if (leave === 'Save changes') db.bill = (db.bill as never as Record<string, unknown>[]).find((b) => b.id === 'REC-NEW')! // read back as one row
@@ -625,29 +635,29 @@ describe('money to pay and money to receive are never netted', () => {
     await waitFor(() => expect(where()).toBe('/billing/list'))
   })
 
-  it.each([['admin', 'get_bill_settlements_admin'], ['manager', 'get_bill_settlements_billing']])('Billing tab, %s: when %s fails it says so and can try again', async (role, source) => {
+  it.each([['admin', 'get_bill_settlements_admin'], ['manager', 'get_bill_settlements_billing']])('Bills page, %s: when %s fails it says so and can try again', async (role, source) => {
     withLoads(role)
     db.refuse[source] = 'offline'
-    app('/inventory?tab=bills')
+    app('/bills')
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('The bills could not be loaded')
-    expect(text()).not.toContain('No commercial settlements found')
+    expect(text()).not.toContain('No bills')
     expect(screen.queryByTestId('billing-totals')).toBeNull()
-    expect(screen.getByRole('tab', { name: /bill/i }).textContent).not.toMatch(/\d/)
+    expect(screen.getAllByRole('tab').map((t) => t.textContent).join()).not.toMatch(/\d/)
     delete db.refuse[source]
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
     expect(screen.queryByRole('alert')).toBeNull()
   })
-  it('Billing tab: no bills at all is not an error', async () => {
+  it('Bills page: no bills at all is not an error', async () => {
     withLoads('admin')
     db.bill = [] as never
-    app('/inventory?tab=bills')
-    await waitFor(() => expect(text()).toContain('No commercial settlements found'))
+    app('/bills')
+    await waitFor(() => expect(text()).toContain('No bills'))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByTestId('billing-totals').textContent).toContain('0 bills')
   })
-  it.each(['admin', 'manager'])('Billing tab, %s: the foot shows To pay and To receive, using what is left, never netted', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s: the foot shows To pay and To receive, using what is left, never netted', async (role) => {
     await openBilling(role)
     const foot = screen.getByTestId('billing-totals').textContent!
     expect(foot).toContain('7 bills')
@@ -658,29 +668,33 @@ describe('money to pay and money to receive are never netted', () => {
     expect(foot).not.toMatch(NETTED)
     if (role !== 'admin') expect(foot).not.toMatch(RATE)
   })
-  it.each(['admin', 'manager'])('Billing tab, %s: the pending count follows the dates and the search, like the list', async (role) => {
+  it.each(['admin', 'manager'])('Bills page, %s: the Open count follows the dates and the search, like the list, and older unpaid bills are in it', async (role) => {
     withLoads(role)
     const bills = db.bill as never as Record<string, unknown>[]
     db.bill = [...bills, { ...bills.find((b) => b.id === 'PAY-NEW')!, id: 'OLD', lorry_no: 'OLD', bill_date: '2020-01-15' }] as never
-    app('/inventory?tab=bills')
+    app('/bills')
     await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
-    const tab = () => screen.getByRole('tab', { name: /bill/i }).textContent
-    expect(rowOf('OLD')).toBeUndefined() // outside this month
-    expect(tab()).toContain('(3 pending)')
+    const tab = () => screen.getByRole('tab', { name: /open/i }).textContent
+    expect(rowOf('OLD')).toBeTruthy() // no date limit until one is chosen
+    expect(tab()).toContain('(6)')
+    fireEvent.click(screen.getByRole('button', { name: /bill date/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'This month' }))
+    await waitFor(() => expect(rowOf('OLD')).toBeUndefined()) // outside this month
+    expect(rowOf('REC-NEW')).toBeTruthy()
+    expect(tab()).toContain('(5)')
     fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'PAY-NEW' } })
-    await waitFor(() => expect(tab()).toContain('(1 pending)'))
+    await waitFor(() => expect(tab()).toContain('(1)'))
   })
-  it('Billing tab: the foot follows the search', async () => {
+  it('Bills page: the foot follows the search', async () => {
     await openBilling('admin')
     fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'REC-PART' } })
     await waitFor(() => expect(screen.getByTestId('billing-totals').textContent).toContain('1 bill,'))
     expect(screen.getByTestId('billing-totals').textContent).toContain('To pay ₹0.00 · To receive ₹30,000.00')
   })
-  it('Billing tab, Manager: a dash for both totals when no amount is known', async () => {
+  it('Bills page, Manager: a dash for both totals when no amount is known', async () => {
     withLoads('manager')
     db.balances = []
-    show(createElement(InventoryHub))
-    fireEvent.click(await screen.findByRole('tab', { name: /bill/i }))
+    openAll()
     await waitFor(() => expect(rowOf('REC-NEW')).toBeTruthy())
     expect(screen.getByTestId('billing-totals').textContent).toContain('To pay — · To receive —')
   })
@@ -695,7 +709,8 @@ describe('money to pay and money to receive are never netted', () => {
   it.each(['admin', 'manager'])('Bills, %s: the total at the foot is split, using what is left', async (role) => {
     withLoads(role)
     show(createElement(BillTable, { data: await fetchBillSettlements(), onView: none, onEdit: none, onDelete: none }))
-    const foot = text().slice(text().lastIndexOf('7 bills'))
+    const foot = screen.getByTestId('billing-totals').textContent!
+    expect(foot).toContain('7 bills')
     expect(foot).toContain('To pay ₹60,000.00')
     expect(foot).toContain('To receive ₹42,000.00')
     expect(foot).not.toMatch(NETTED)
@@ -706,14 +721,14 @@ describe('money to pay and money to receive are never netted', () => {
   it.each(['admin', 'manager'])('Bills, %s: only money to receive is never shown as money to pay', async (role) => {
     withLoads(role)
     show(createElement(BillTable, { data: (await fetchBillSettlements()).filter((b) => b.lorry_number === 'REC-PART'), onView: none, onEdit: none, onDelete: none }))
-    const foot = text().slice(text().lastIndexOf('1 bills'))
+    const foot = screen.getByTestId('billing-totals').textContent!
     expect(foot).toContain('To pay ₹0.00')
     expect(foot).toContain('To receive ₹30,000.00')
   })
   it('Bills, Manager: a dash for both totals when no amount is known', async () => {
     withLoads('manager')
     show(createElement(BillTable, { data: [masked('PAY', { balance: undefined })], onView: none, onEdit: none, onDelete: none }))
-    expect(text().slice(text().lastIndexOf('1 bills'))).toMatch(/To pay —.*To receive —/)
+    expect(screen.getByTestId('billing-totals').textContent).toMatch(/To pay —.*To receive —/)
   })
 
   it.each(['admin', 'manager'])('Bills summary, %s: what is left each way, and no netted or added figure', async (role) => {
