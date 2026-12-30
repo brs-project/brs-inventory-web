@@ -316,7 +316,7 @@ export function DispatchEntryForm({
   }
 
   // Submit handler
-  const handleSubmit = async (targetStatus: 'draft' | 'dispatched') => {
+  const handleSubmit = async (targetStatus: DispatchStatus) => {
     setErrors({})
 
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -783,7 +783,7 @@ export function DispatchEntryForm({
 
               <button
                 type="button"
-                onClick={() => handleSubmit('dispatched')}
+                onClick={() => handleSubmit(isEdit ? status : 'dispatched')}
                 disabled={isSaving}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
               >
@@ -845,7 +845,7 @@ export function DispatchEntryForm({
 
           <button
             type="button"
-            onClick={() => handleSubmit('dispatched')}
+            onClick={() => handleSubmit(isEdit ? status : 'dispatched')}
             disabled={isSaving}
             className="flex-1 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold text-center shadow-xs transition cursor-pointer disabled:opacity-50"
           >

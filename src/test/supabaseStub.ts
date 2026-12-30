@@ -5,11 +5,14 @@ export const writes: WriteOp[] = []
 export const rpcCalls: { name: string; args: unknown }[] = []
 /** table name (or "rpc:<name>") -> rows */
 export const fixtures: Record<string, unknown[]> = {}
+/** Tables whose reads fail, as if the connection dropped. */
+export const failReads = new Set<string>()
 let seq = 0
 
 export const resetStub = () => {
   writes.length = 0
   rpcCalls.length = 0
+  failReads.clear()
   for (const k of Object.keys(fixtures)) delete fixtures[k]
   seq = 0
 }
@@ -24,6 +27,7 @@ function builder(table: string) {
       return { data: st.single ? out : [out], error: null }
     }
     if (st.op === 'delete') return { data: null, error: null }
+    if (failReads.has(table)) return { data: null, error: { message: 'ZZSEED read failed' } }
     const rows = fixtures[table] ?? []
     return { data: st.single ? rows[0] ?? null : rows, error: null, count: rows.length }
   }

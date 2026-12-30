@@ -2,6 +2,7 @@ import { billTypeText } from '@lib/inwardBillFields'
 import { X, Printer } from 'lucide-react'
 import type { SavedWeighbridgeRecord } from './types'
 import { formatISTDate } from '@lib/dateUtils'
+import { NOT_AVAILABLE } from '@lib/payables'
 import { SlipSheet, type SlipRow } from '@components/print/SlipSheet'
 
 export interface PrintableWeighbridgeSlipProps {
@@ -76,6 +77,7 @@ export function PrintableWeighbridgeSlip({
 /** The slip itself, shared by the preview modal and the inline "Print slip" button. */
 export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRecord }) {
   const kg = (mt: number) => `${Math.round(mt * 1000).toLocaleString('en-IN')} kg`
+  const weight = (mt: number | null) => (mt === null ? NOT_AVAILABLE : `${mt.toFixed(3)} MT (${kg(mt)})`)
   const rows: SlipRow[] = [
     { label: 'Lorry no.', value: record.lorryNumber, mono: true },
     { label: 'Supplier', value: record.partyName },
@@ -85,18 +87,19 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
     record.billTo === 'Ship to'
       ? { label: 'Ship to', value: record.shipToAddress || 'Ship to' }
       : { label: 'Godown bay', value: record.targetYardLot },
-    { label: 'Gross weight', value: `${record.grossWeightMt.toFixed(3)} MT (${kg(record.grossWeightMt)})` },
-    { label: 'Tare weight', value: `${record.tareWeightMt.toFixed(3)} MT (${kg(record.tareWeightMt)})` },
+    { label: 'Gross weight', value: weight(record.grossWeightMt) },
+    { label: 'Tare weight', value: weight(record.tareWeightMt) },
   ]
-  if (record.deductionMt > 0) {
-    rows.push({ label: 'Deduction', value: `−${record.deductionMt.toFixed(3)} MT (${kg(record.deductionMt)})` })
+  if (record.deductionMt === null || record.deductionMt > 0) {
+    rows.push({ label: 'Deduction', value: record.deductionMt === null ? NOT_AVAILABLE : `−${weight(record.deductionMt)}` })
   }
   return (
     <SlipSheet
       id="printable-weighbridge-slip"
       title="Inward slip"
-      number={record.slipNumber}
-      stamp={`${formatISTDate(record.transactionDate)} ${record.inwardTime}`}
+      number={record.slipNumber ?? 'Slip no. not available'}
+      stamp={`${formatISTDate(record.transactionDate)} ${record.inwardTime ?? '· Time not available'}`}
+      note={record.grossWeightMt === null ? 'Gross, tare, deduction and time are not kept with the entry. See the slip printed when it was saved.' : undefined}
       rows={rows}
       total={{
         label: 'Net weight',

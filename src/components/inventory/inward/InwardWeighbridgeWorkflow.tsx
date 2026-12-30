@@ -1,9 +1,9 @@
 import { INITIAL_BILL_TYPE } from '@lib/inwardBillFields'
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { Printer } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/services/supabaseClient'
-import { createInventoryTransaction } from '@/services/inventoryService'
+import { createInventoryTransaction, fetchNextSlipNumber } from '@/services/inventoryService'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
@@ -105,28 +105,7 @@ export function InwardWeighbridgeWorkflow() {
     loadKnownVehicles()
   }, [transactions])
 
-  // Sequence Slip Number Generator: WB-{YYYYMMDD}-{SERIAL}
-  const generateNextSlipNumber = useCallback(() => {
-    const cleanDate = todayIST.replace(/-/g, '')
-    const prefix = `WB-${cleanDate}-`
-
-    let maxSerial = 1000
-    if (transactions) {
-      for (const t of transactions) {
-        const bill = t.bill_number || ''
-        if (bill.startsWith(prefix)) {
-          const serialPart = bill.slice(prefix.length)
-          const num = parseInt(serialPart, 10)
-          if (!isNaN(num) && num > maxSerial) {
-            maxSerial = num
-          }
-        }
-      }
-    }
-    return `${prefix}${maxSerial + 1}`
-  }, [todayIST, transactions])
-
-  const emptyForm = (slipNumber: string): InwardFormData => ({
+  const emptyForm = (): InwardFormData => ({
     transactionDate: todayIST,
     partyId: '',
     lorryNumber: '',
@@ -146,10 +125,9 @@ export function InwardWeighbridgeWorkflow() {
     outwardPartyId: '',
     outwardChallanNo: '',
     outwardTargetWeightMt: '',
-    slipNumber,
   })
 
-  const [formData, setFormData] = useState<InwardFormData>(() => emptyForm(generateNextSlipNumber()))
+  const [formData, setFormData] = useState<InwardFormData>(emptyForm)
   const [savedRecord, setSavedRecord] = useState<SavedWeighbridgeRecord | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -212,28 +190,23 @@ export function InwardWeighbridgeWorkflow() {
     })
   }, [suggestion])
 
-  // A lorry seen before brings back its usual tare, unless already filled in.
+  // A lorry seen before brings back its usual tare. It follows the lorry number until the user types a tare.
   const matchedVehicle = useMemo(() => {
     const clean = plateKey(formData.lorryNumber)
     if (clean.length < 4) return null
     return knownVehicles.find((v) => plateKey(v.lorryNumber) === clean) || null
   }, [knownVehicles, formData.lorryNumber])
 
+  const knownTare = matchedVehicle?.registeredTareMt || ''
   const matchedLorry = matchedVehicle?.lorryNumber
   useEffect(() => {
-    if (!matchedVehicle) return
-    setFormData((prev) => {
-      const next = { ...prev }
-      let changed = false
-      if (matchedVehicle.registeredTareMt && prev.tareWeightMt === '') {
-        next.tareWeightMt = matchedVehicle.registeredTareMt
-        changed = true
-        setTareFilledFromVisit(true)
-      }
-      return changed ? next : prev
-    })
+    if (touchedRef.current.has('tareWeightMt') && formData.tareWeightMt !== '') return
+    touchedRef.current.delete('tareWeightMt')
+    setTareFilledFromVisit(knownTare !== '')
+    setFormData((prev) => (prev.tareWeightMt === knownTare ? prev : { ...prev, tareWeightMt: knownTare }))
+    // Runs when the lorry changes, not when the tare is typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedLorry])
+  }, [matchedLorry, knownTare])
 
   // Transporter: the lorry's last one, then the one on its Master Hub record, then the supplier's last one.
   // It follows the lorry and supplier until the user picks or clears it; after that it is left alone.
@@ -249,11 +222,6 @@ export function InwardWeighbridgeWorkflow() {
     setFormData((prev) => (prev.transporterName === autoTransporter ? prev : { ...prev, transporterName: autoTransporter }))
   }, [autoTransporter])
 
-  const nextSlipAfter = (slip: string) => {
-    const m = slip.match(/^(.*-)(\d+)$/)
-    return m ? `${m[1]}${parseInt(m[2], 10) + 1}` : generateNextSlipNumber()
-  }
-
   const resetAutofillState = () => {
     touchedRef.current = new Set()
     autoRef.current = {}
@@ -261,7 +229,7 @@ export function InwardWeighbridgeWorkflow() {
 
   const handleClear = () => {
     resetAutofillState()
-    setFormData(emptyForm(formData.slipNumber))
+    setFormData(emptyForm())
     setTareFilledFromVisit(false)
     setSubmitError(null)
   }
@@ -270,10 +238,11 @@ export function InwardWeighbridgeWorkflow() {
     setSubmitError(null)
     setIsSubmitting(true)
     try {
+      const slipNumber = await fetchNextSlipNumber()
       const createdTxn = await createInventoryTransaction({
         transaction_date: formData.transactionDate,
         transporter_id: transporterIdForName(formData.transporterName),
-        invoice_no: formData.slipNumber,
+        invoice_no: slipNumber,
         party_id: formData.partyId,
         quality_grade_id: formData.qualityGradeId,
         lorry_number: formData.lorryNumber.trim().toUpperCase(),
@@ -323,7 +292,7 @@ export function InwardWeighbridgeWorkflow() {
 
       setSavedRecord({
         transactionId: createdTxn.id,
-        slipNumber: formData.slipNumber,
+        slipNumber,
         transactionDate: formData.transactionDate,
         inwardTime: formatISTTime(new Date()),
         partyName: selectedParty?.name || selectedParty?.party_name || 'Supplier',
@@ -350,7 +319,7 @@ export function InwardWeighbridgeWorkflow() {
       invalidateAutofill()
       void refetchTransactions() // so this trip counts as the lorry's last one
       resetAutofillState()
-      setFormData(emptyForm(nextSlipAfter(formData.slipNumber)))
+      setFormData(emptyForm())
       setTareFilledFromVisit(false)
       setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 50)
       return true
