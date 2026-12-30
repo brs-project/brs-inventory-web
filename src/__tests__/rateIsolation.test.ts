@@ -590,3 +590,50 @@ describe('Director Overview (Batch C)', () => {
     expect(page.split('const handleExport')[1].split('const charts')[0]).not.toMatch(/agreed|payable|variance|freight|cost|stock_value/i)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Batch C: who may call a money function, and who may use a money export. The real pages are opened, as every role,
+// in moneyRoutes.test.ts.
+// ---------------------------------------------------------------------------
+describe('Money calls and exports stay in Admin-only files', () => {
+  const src = resolve(__dirname, '..')
+  // Not in git, not reachable from any route: older drafts the owner keeps.
+  const DRAFTS = ['components/dispatch/DispatchFilters.tsx', 'pages/billing/PendingRTGS.tsx', 'pages/reports/DailyReport.tsx', 'pages/reports/PartyReport.tsx', 'pages/reports/StockReport.tsx', 'pages/reports/VehicleReport.tsx']
+  const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.tsx?$/.test(f) && !/__tests__|^test\/|\.test\./.test(f) && !DRAFTS.includes(f))
+  const text = new Map(files.map((f) => [f, readFileSync(resolve(src, f), 'utf8')]))
+  const using = (word: RegExp) => files.filter((f) => word.test(text.get(f)!)).sort()
+
+  it.each([
+    ['get_director_financial_overview', ['services/directorOverviewService.ts']],
+    ['get_stock_reconciliation', ['services/stockReconciliationService.ts']],
+    ['get_supplier_aging', ['services/payablesService.ts']],
+    ['get_supplier_ledger', ['services/payablesService.ts']],
+    ['get_transport_payment_summary', ['services/payablesService.ts']],
+    ['get_transport_trip_ledger', ['services/payablesService.ts']],
+  ])('%s is called from one service only', (fn, expected) => {
+    expect(using(new RegExp(`'${fn}'`))).toEqual(expected)
+  })
+
+  it.each([
+    [/services\/payablesService'/, ['components/reports/payables/FreightDialog.tsx', 'components/reports/payables/PaymentDialogs.tsx', 'pages/reports/SupplierLedgerReport.tsx', 'pages/reports/TransportPaymentsReport.tsx']],
+    [/services\/stockReconciliationService'/, ['components/dashboard/DirectorOverview.tsx', 'pages/reports/StockReconciliationReport.tsx']],
+    [/components\/reports\/payables\/(FreightDialog|PaymentDialogs)'/, ['pages/reports/SupplierLedgerReport.tsx', 'pages/reports/TransportPaymentsReport.tsx']],
+  ])('%s is used only by the pages it was made for', (service, expected) => {
+    expect(using(service)).toEqual(expected)
+  })
+
+  it('the money exports are used by their own Admin page only', () => {
+    expect(using(/\bsupplierCsv\(|\bsupplierLedgerCsv\(/)).toEqual(['lib/payables.ts', 'pages/reports/SupplierLedgerReport.tsx'])
+    expect(using(/\btransportCsv\(|\btripCsv\(/)).toEqual(['pages/reports/TransportPaymentsReport.tsx'])
+  })
+  it('the stock export is always told whether the person is Admin', () => {
+    expect(using(/\bstockReconciliationCsv\(/)).toEqual(['lib/stockReconciliation.ts', 'pages/reports/StockReconciliationReport.tsx'])
+    expect(text.get('pages/reports/StockReconciliationReport.tsx')).toMatch(/stockReconciliationCsv\([^,()]+, isAdmin\)/)
+  })
+  it('the real menu shows the money pages to Admin only, and stock to the approved roles', async () => {
+    const { visibleNavGroups } = await import('@lib/navConfig')
+    const seen = (label: string) => ['admin', ...NON_ADMIN_ROLES].filter((r) => visibleNavGroups(r).some((g) => g.items.some((i) => i.label === label)))
+    for (const label of ['Party Rates', 'Reports', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']) expect(seen(label), label).toEqual(['admin'])
+    expect(seen('Stock Reconciliation')).toEqual(['admin', 'manager', 'auditor'])
+  })
+})
