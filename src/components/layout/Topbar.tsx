@@ -35,6 +35,7 @@ function getTrail(pathname: string, search: string): Array<{ label: string; to?:
   if (pathname.startsWith('/reports/rate-diff-qty')) return [home, { label: 'Reports' }, { label: 'Rate Variance' }]
   if (pathname.startsWith('/reports/supplier-ledger')) return [home, { label: 'Reports' }, { label: 'Supplier Ledger' }]
   if (pathname.startsWith('/reports/transport-payments')) return [home, { label: 'Reports' }, { label: 'Transport Payments' }]
+  if (pathname.startsWith('/reports/stock-reconciliation')) return [home, { label: 'Reports' }, { label: 'Stock Reconciliation' }]
   if (pathname.startsWith('/reports')) return [home, { label: 'Reports' }, { label: pathname.includes('rate-difference') ? 'Rate difference' : 'Agreed rate' }]
   if (pathname.startsWith('/master/party-rates')) return [home, { label: 'Master Hub', to: '/master' }, { label: 'Party Rates' }]
   if (pathname === '/master' || pathname.startsWith('/master/')) {

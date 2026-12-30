@@ -113,7 +113,7 @@ export function RateVarianceReport() {
   const pages = Math.max(1, Math.ceil(total / v.pageSize))
   const flagged = (summary?.no_contract_count ?? 0) + (summary?.mismatch_count ?? 0)
   const anyFilter =
-    filters.partyId !== 'all' || filters.gradeId !== 'all' || filters.billType !== 'all' || filters.settlement !== 'all' || filters.flaggedOnly
+    filters.partyId !== 'all' || filters.gradeId !== 'all' || filters.billType !== 'all' || filters.settlement !== 'all' || filters.flaggedOnly || filters.contract !== undefined
 
   const exportCsv = async () => {
     setExporting(true)
@@ -207,11 +207,11 @@ export function RateVarianceReport() {
         </label>
         <button
           type="button"
-          aria-pressed={filters.flaggedOnly}
-          onClick={() => v.setFilters({ flaggedOnly: !filters.flaggedOnly })}
-          className={cn('h-9 rounded-full border px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40', filters.flaggedOnly ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')}
+          aria-pressed={filters.flaggedOnly || filters.contract !== undefined}
+          onClick={() => v.setFilters(filters.contract ? { contract: undefined, flaggedOnly: false } : { flaggedOnly: !filters.flaggedOnly })}
+          className={cn('h-9 rounded-full border px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40', filters.flaggedOnly || filters.contract ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')}
         >
-          Show only flagged
+          {filters.contract ? `Showing only: ${CONTRACT_LABEL[filters.contract]}` : 'Show only flagged'}
         </button>
         <button type="button" onClick={v.reset} disabled={!anyFilter && v.state.tab === 'ledger'} className={btn}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset
@@ -228,7 +228,7 @@ export function RateVarianceReport() {
         <ErrorState error={failure} onRetry={retry} title="Could not load the report" />
       ) : (
         <>
-          <KpiStrip summary={summary} loading={v.summary.isLoading} flagged={flagged} onFlagged={() => v.setFilters({ flaggedOnly: true })} />
+          <KpiStrip summary={summary} loading={v.summary.isLoading} flagged={flagged} onFlagged={() => v.setFilters({ flaggedOnly: true, contract: undefined })} />
           {v.unbilled.data && v.unbilled.data.row_count > 0 && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               Valued, not billed: {v.unbilled.data.row_count} without-bill {v.unbilled.data.row_count === 1 ? 'entry' : 'entries'},{' '}

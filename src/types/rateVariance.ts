@@ -17,6 +17,8 @@ export interface RateVarianceFilters {
   billType: BillTypeFilter
   settlement: SettlementFilter
   flaggedOnly: boolean
+  /** One kind only. Set by a link from the dashboard. */
+  contract?: 'MISMATCH' | 'NO_CONTRACT'
 }
 
 /** One bill, as the database returns it (view v_rate_variance_rows). */

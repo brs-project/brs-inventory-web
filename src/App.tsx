@@ -9,7 +9,7 @@ import { PageSkeleton } from '@components/ui/Skeleton'
 import { ErrorBoundary } from '@components/common/ErrorBoundary'
 import { useAuthStore } from '@store/authStore'
 import { lazyPage } from '@lib/lazyPage'
-import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES } from '@lib/permissions'
+import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES, STOCK_REPORT_ROLES } from '@lib/permissions'
 import { restoreSession } from '@/services/authService'
 import { supabase } from '@/services/supabaseClient'
 import { TransitionProvider } from '@components/transition/TransitionProvider'
@@ -37,6 +37,7 @@ const SaudaRateReport = lazyPage(() => import('@pages/reports/SaudaRateReport').
 const RateVarianceReport = lazyPage(() => import('@pages/reports/RateVarianceReport').then((m) => ({ default: m.RateVarianceReport })))
 const SupplierLedgerReport = lazyPage(() => import('@pages/reports/SupplierLedgerReport').then((m) => ({ default: m.SupplierLedgerReport })))
 const TransportPaymentsReport = lazyPage(() => import('@pages/reports/TransportPaymentsReport').then((m) => ({ default: m.TransportPaymentsReport })))
+const StockReconciliationReport = lazyPage(() => import('@pages/reports/StockReconciliationReport').then((m) => ({ default: m.StockReconciliationReport })))
 const RateDifferenceReport = lazyPage(() => import('@pages/reports/RateDifferenceReport').then((m) => ({ default: m.RateDifferenceReport })))
 const MyProfile = lazyPage(() => import('@pages/profile/MyProfile').then((m) => ({ default: m.MyProfile })))
 const UserManagement = lazyPage(() => import('@pages/settings/UserManagement').then((m) => ({ default: m.UserManagement })))
@@ -112,6 +113,7 @@ function AppRoutes() {
           <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={['admin']}><RateVarianceReport /></ProtectedRoute>} />
           <Route path="/reports/supplier-ledger" element={<ProtectedRoute allowedRoles={['admin']}><SupplierLedgerReport /></ProtectedRoute>} />
           <Route path="/reports/transport-payments" element={<ProtectedRoute allowedRoles={['admin']}><TransportPaymentsReport /></ProtectedRoute>} />
+          <Route path="/reports/stock-reconciliation" element={<ProtectedRoute allowedRoles={STOCK_REPORT_ROLES}><StockReconciliationReport /></ProtectedRoute>} />
           <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={['admin']}><RateDifferenceReport /></ProtectedRoute>} />
 
           {/* Account Profile Route */}

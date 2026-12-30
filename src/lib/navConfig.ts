@@ -4,10 +4,12 @@
  *   moneyOnly   -> everyone except operator and viewer (canSeeMoney)
  *   adminOnly   -> admin
  *   managerOnly -> admin and manager
+ *   roles       -> only the roles listed
  */
 import {
   BadgePercent,
   BarChart3,
+  ClipboardCheck,
   Cog,
   Database,
   Factory,
@@ -27,7 +29,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
-import { canSeeMoney } from './permissions'
+import { canSeeMoney, STOCK_REPORT_ROLES } from './permissions'
 
 export interface NavItem {
   label: string
@@ -43,6 +45,7 @@ export interface NavItem {
   moneyOnly?: boolean
   adminOnly?: boolean
   managerOnly?: boolean
+  roles?: readonly string[]
 }
 
 export type NavGroupId = 'main' | 'operations' | 'reports' | 'masters' | 'admin'
@@ -86,6 +89,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: Scale, adminOnly: true },
       { label: 'Supplier Ledger', to: '/reports/supplier-ledger', match: '/reports/supplier-ledger', icon: NotebookText, adminOnly: true },
       { label: 'Transport Payments', to: '/reports/transport-payments', match: '/reports/transport-payments', icon: HandCoins, adminOnly: true },
+      { label: 'Stock Reconciliation', to: '/reports/stock-reconciliation', match: '/reports/stock-reconciliation', icon: ClipboardCheck, roles: STOCK_REPORT_ROLES },
     ],
   },
   {
@@ -117,7 +121,8 @@ export function canSeeNavItem(item: NavItem, roleRaw: string | null | undefined)
   return (
     (!item.moneyOnly || canSeeMoney(role)) &&
     (!item.adminOnly || role === 'admin') &&
-    (!item.managerOnly || ['admin', 'manager'].includes(role))
+    (!item.managerOnly || ['admin', 'manager'].includes(role)) &&
+    (!item.roles || item.roles.includes(role))
   )
 }
 
@@ -139,7 +144,7 @@ export function isNavItemActive(item: NavItem, pathname: string, search: string)
     return pathname.startsWith('/master') && !pathname.startsWith('/master/party-rates') && (params.get('tab') || 'parties') === item.masterTab
   }
   // The general Reports item stays quiet while a report with its own item is open.
-  if (item.match === '/reports' && ['/reports/rate-diff-qty', '/reports/supplier-ledger', '/reports/transport-payments'].some((p) => pathname.startsWith(p))) return false
+  if (item.match === '/reports' && ['/reports/rate-diff-qty', '/reports/supplier-ledger', '/reports/transport-payments', '/reports/stock-reconciliation'].some((p) => pathname.startsWith(p))) return false
   return pathname === item.match || pathname.startsWith(item.match + '/')
 }
 

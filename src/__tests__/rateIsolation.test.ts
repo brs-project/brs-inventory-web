@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   prepareBillExportRows,
@@ -534,5 +534,106 @@ describe('Supplier and transporter payments (Batch B)', () => {
   it('only the two Admin pages and their windows use the service', () => {
     const users = ['pages/inventory/InventoryHub.tsx', 'pages/dashboard/Dashboard.tsx', 'pages/billing/ViewBills.tsx']
     for (const f of users) expect(readFileSync(resolve(__dirname, '..', f), 'utf8')).not.toContain('payablesService')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Batch C: stock reconciliation. Weights for Admin, Manager and Auditor; cost and value for Admin only.
+// ---------------------------------------------------------------------------
+describe('Stock Reconciliation (Batch C)', () => {
+  const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261231050000_stock_reconciliation.sql'), 'utf8')
+  const body = sql.split('function public.get_stock_reconciliation(')[1].split('\n$$;')[0]
+
+  it('the database refuses other roles before it reads anything', () => {
+    expect(body).toMatch(/security definer set search_path = public as \$\$\ndeclare who text := public\.app_role\(\);\nbegin\n  if who is null or who not in \('admin', 'manager', 'auditor'\) then\n    raise exception/)
+  })
+  it('cost is read for Admin only, so everybody else gets NULL from the database', () => {
+    expect(body).toContain("from public.get_stock_summary() c where who = 'admin'")
+    expect(body).not.toMatch(/actual_rate|bill_settlements|party_rate_contracts/)
+  })
+  it('the export leaves the cost columns out unless Admin', async () => {
+    const { stockReconciliationCsv } = await import('../lib/stockReconciliation')
+    const totals = { opening_mt: 1, inward_mt: 0, out_mt: 0, adjustments_mt: 0, computed_mt: 1, system_mt: 1, not_matching: 0, below_zero: 0, with_early_entries: 0, stock_value: 43000, not_valued: 0 }
+    const one = { grade_id: 'g', grade_name: 'ZZ', opening_mt: 1, opening_as_of: null, inward_mt: 0, out_mt: 0, adjustments_mt: 0, computed_mt: 1, system_mt: 1, difference_mt: 0, status: 'MATCH' as const, early_entries: 0, early_net_mt: 0, avg_cost: 43, stock_value: 43000 }
+    const forRole = (admin: boolean) => JSON.stringify(stockReconciliationCsv({ as_at: '', rows: [one], totals }, admin))
+    expect(forRole(false)).not.toMatch(/cost|value|43/)
+    expect(forRole(true)).toMatch(/avg_cost.*stock_value/)
+  })
+  it('it does not go through the Admin-only money service', () => {
+    expect(readFileSync(resolve(__dirname, '../pages/reports/StockReconciliationReport.tsx'), 'utf8')).not.toContain('payablesService')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Batch C: the Director Overview on the dashboard. Admin only, in the database and in the app.
+// ---------------------------------------------------------------------------
+describe('Director Overview (Batch C)', () => {
+  const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf8').replace(/\r\n/g, '\n')
+  const sql = read('supabase/migrations/20261231060000_director_overview.sql')
+
+  it('the database refuses everybody but Admin before it reads anything', () => {
+    expect(sql).toMatch(/security definer set search_path = public [\s\S]*?\nbegin\n  perform public\.require_admin\(\);/)
+    expect(sql).toContain('revoke all on function public.get_director_financial_overview(date, date) from public, anon;')
+  })
+  it('the dashboard puts it on the page for Admin only', () => {
+    expect(read('src/pages/dashboard/Dashboard.tsx')).toContain("user?.role === 'admin' ? <DirectorOverview>")
+  })
+  it('only the overview uses its service, and only the service names the function', () => {
+    const files = (readdirSync(resolve(__dirname, '..'), { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__'))
+    const naming = (text: string) => files.filter((f) => read(`src/${f}`).includes(text)).sort()
+    expect(naming("'get_director_financial_overview'")).toEqual(['services/directorOverviewService.ts'])
+    expect(naming('services/directorOverviewService')).toEqual(['components/dashboard/DirectorOverview.tsx'])
+    expect(naming('@components/dashboard/DirectorOverview')).toEqual(['pages/dashboard/Dashboard.tsx'])
+  })
+  it('the dashboard export, open to other money roles, has none of its figures', () => {
+    const page = read('src/pages/dashboard/Dashboard.tsx')
+    expect(page.split('const handleExport')[1].split('const charts')[0]).not.toMatch(/agreed|payable|variance|freight|cost|stock_value/i)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Batch C: who may call a money function, and who may use a money export. The real pages are opened, as every role,
+// in moneyRoutes.test.ts.
+// ---------------------------------------------------------------------------
+describe('Money calls and exports stay in Admin-only files', () => {
+  const src = resolve(__dirname, '..')
+  // Not in git, not reachable from any route: older drafts the owner keeps.
+  const DRAFTS = ['components/dispatch/DispatchFilters.tsx', 'pages/billing/PendingRTGS.tsx', 'pages/reports/DailyReport.tsx', 'pages/reports/PartyReport.tsx', 'pages/reports/StockReport.tsx', 'pages/reports/VehicleReport.tsx']
+  const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.tsx?$/.test(f) && !/__tests__|^test\/|\.test\./.test(f) && !DRAFTS.includes(f))
+  const text = new Map(files.map((f) => [f, readFileSync(resolve(src, f), 'utf8')]))
+  const using = (word: RegExp) => files.filter((f) => word.test(text.get(f)!)).sort()
+
+  it.each([
+    ['get_director_financial_overview', ['services/directorOverviewService.ts']],
+    ['get_stock_reconciliation', ['services/stockReconciliationService.ts']],
+    ['get_supplier_aging', ['services/payablesService.ts']],
+    ['get_supplier_ledger', ['services/payablesService.ts']],
+    ['get_transport_payment_summary', ['services/payablesService.ts']],
+    ['get_transport_trip_ledger', ['services/payablesService.ts']],
+  ])('%s is called from one service only', (fn, expected) => {
+    expect(using(new RegExp(`'${fn}'`))).toEqual(expected)
+  })
+
+  it.each([
+    [/services\/payablesService'/, ['components/reports/payables/FreightDialog.tsx', 'components/reports/payables/PaymentDialogs.tsx', 'pages/reports/SupplierLedgerReport.tsx', 'pages/reports/TransportPaymentsReport.tsx']],
+    [/services\/stockReconciliationService'/, ['components/dashboard/DirectorOverview.tsx', 'pages/reports/StockReconciliationReport.tsx']],
+    [/components\/reports\/payables\/(FreightDialog|PaymentDialogs)'/, ['pages/reports/SupplierLedgerReport.tsx', 'pages/reports/TransportPaymentsReport.tsx']],
+  ])('%s is used only by the pages it was made for', (service, expected) => {
+    expect(using(service)).toEqual(expected)
+  })
+
+  it('the money exports are used by their own Admin page only', () => {
+    expect(using(/\bsupplierCsv\(|\bsupplierLedgerCsv\(/)).toEqual(['lib/payables.ts', 'pages/reports/SupplierLedgerReport.tsx'])
+    expect(using(/\btransportCsv\(|\btripCsv\(/)).toEqual(['pages/reports/TransportPaymentsReport.tsx'])
+  })
+  it('the stock export is always told whether the person is Admin', () => {
+    expect(using(/\bstockReconciliationCsv\(/)).toEqual(['lib/stockReconciliation.ts', 'pages/reports/StockReconciliationReport.tsx'])
+    expect(text.get('pages/reports/StockReconciliationReport.tsx')).toMatch(/stockReconciliationCsv\([^,()]+, isAdmin\)/)
+  })
+  it('the real menu shows the money pages to Admin only, and stock to the approved roles', async () => {
+    const { visibleNavGroups } = await import('@lib/navConfig')
+    const seen = (label: string) => ['admin', ...NON_ADMIN_ROLES].filter((r) => visibleNavGroups(r).some((g) => g.items.some((i) => i.label === label)))
+    for (const label of ['Party Rates', 'Reports', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']) expect(seen(label), label).toEqual(['admin'])
+    expect(seen('Stock Reconciliation')).toEqual(['admin', 'manager', 'auditor'])
   })
 })

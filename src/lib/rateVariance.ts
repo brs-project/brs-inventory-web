@@ -65,7 +65,8 @@ export function toRpcFilters(f: RateVarianceFilters): Record<string, string> {
   if (f.gradeId !== 'all') out.grade_id = f.gradeId
   if (f.billType !== 'all') out.bill_type = f.billType
   if (f.settlement !== 'all') out.settlement_status = f.settlement
-  if (f.flaggedOnly) out.contract_status = 'FLAGGED'
+  if (f.contract) out.contract_status = f.contract
+  else if (f.flaggedOnly) out.contract_status = 'FLAGGED'
   return out
 }
 
@@ -83,6 +84,7 @@ const SORTS: SortColumn[] = ['txn_date', 'party_name', 'variance_amount']
 export function parseUrlState(params: URLSearchParams, defaults: { dateFrom: string; dateTo: string }): UrlState {
   const bill = BILL_TYPES.find((t) => t === params.get('type'))
   const status = params.get('status')
+  const contract = params.get('contract')
   const sort = params.get('sort') as SortColumn | null
   const page = Number.parseInt(params.get('page') ?? '1', 10)
   const ymd = /^\d{4}-\d{2}-\d{2}$/
@@ -97,6 +99,7 @@ export function parseUrlState(params: URLSearchParams, defaults: { dateFrom: str
       billType: bill ?? 'all',
       settlement: status === 'Pending' || status === 'Settled' ? status : 'all',
       flaggedOnly: params.get('flagged') === '1',
+      ...(contract === 'MISMATCH' || contract === 'NO_CONTRACT' ? { contract } : {}),
     },
     tab: params.get('tab') === 'party' ? 'party' : 'ledger',
     page: Number.isFinite(page) && page > 0 ? page : 1,
@@ -116,6 +119,7 @@ export function toUrlParams(s: UrlState, defaults: { dateFrom: string; dateTo: s
   if (f.billType !== 'all') p.set('type', f.billType)
   if (f.settlement !== 'all') p.set('status', f.settlement)
   if (f.flaggedOnly) p.set('flagged', '1')
+  if (f.contract) p.set('contract', f.contract)
   if (s.tab !== 'ledger') p.set('tab', s.tab)
   if (s.page > 1) p.set('page', String(s.page))
   if (s.sort !== 'txn_date') p.set('sort', s.sort)
@@ -134,7 +138,7 @@ export function describeFilters(
   lines.push(`Grade: ${f.gradeId === 'all' ? 'All' : names.grade}`)
   lines.push(`Bill type: ${BILL_TYPE_FILTER_LABEL[f.billType]}`)
   lines.push(`Settlement: ${f.settlement === 'all' ? 'All' : f.settlement}`)
-  lines.push(`Contract: ${f.flaggedOnly ? 'Flagged only (no contract or mismatch)' : 'All'}`)
+  lines.push(`Contract: ${f.contract ? `${CONTRACT_LABEL[f.contract]} only` : f.flaggedOnly ? 'Flagged only (no contract or mismatch)' : 'All'}`)
   return lines
 }
 
