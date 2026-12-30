@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   prepareBillExportRows,
@@ -561,5 +561,32 @@ describe('Stock Reconciliation (Batch C)', () => {
   })
   it('it does not go through the Admin-only money service', () => {
     expect(readFileSync(resolve(__dirname, '../pages/reports/StockReconciliationReport.tsx'), 'utf8')).not.toContain('payablesService')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Batch C: the Director Overview on the dashboard. Admin only, in the database and in the app.
+// ---------------------------------------------------------------------------
+describe('Director Overview (Batch C)', () => {
+  const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf8').replace(/\r\n/g, '\n')
+  const sql = read('supabase/migrations/20261231060000_director_overview.sql')
+
+  it('the database refuses everybody but Admin before it reads anything', () => {
+    expect(sql).toMatch(/security definer set search_path = public [\s\S]*?\nbegin\n  perform public\.require_admin\(\);/)
+    expect(sql).toContain('revoke all on function public.get_director_financial_overview(date, date) from public, anon;')
+  })
+  it('the dashboard puts it on the page for Admin only', () => {
+    expect(read('src/pages/dashboard/Dashboard.tsx')).toContain("user?.role === 'admin' ? <DirectorOverview>")
+  })
+  it('only the overview uses its service, and only the service names the function', () => {
+    const files = (readdirSync(resolve(__dirname, '..'), { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__'))
+    const naming = (text: string) => files.filter((f) => read(`src/${f}`).includes(text)).sort()
+    expect(naming("'get_director_financial_overview'")).toEqual(['services/directorOverviewService.ts'])
+    expect(naming('services/directorOverviewService')).toEqual(['components/dashboard/DirectorOverview.tsx'])
+    expect(naming('@components/dashboard/DirectorOverview')).toEqual(['pages/dashboard/Dashboard.tsx'])
+  })
+  it('the dashboard export, open to other money roles, has none of its figures', () => {
+    const page = read('src/pages/dashboard/Dashboard.tsx')
+    expect(page.split('const handleExport')[1].split('const charts')[0]).not.toMatch(/agreed|payable|variance|freight|cost|stock_value/i)
   })
 })

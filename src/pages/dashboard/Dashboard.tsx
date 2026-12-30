@@ -4,9 +4,10 @@ import { CircleCheck, Download, FileText, Info, Leaf, Truck, Warehouse } from 'l
 import { PageHeader } from '@components/ui/PageHeader'
 import { InwardOutwardChart } from '@components/dashboard/InwardOutwardChart'
 import { QualityPieChart } from '@components/dashboard/QualityPieChart'
+import { DirectorOverview } from '@components/dashboard/DirectorOverview'
 import { useDashboard } from '@hooks/useDashboard'
 import { useAuth } from '@hooks/useAuth'
-import { canSeeMoney } from '@lib/permissions'
+import { canSeeMoney, STOCK_REPORT_ROLES } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
 import { formatStockMt } from '@lib/stockSummary'
 
@@ -213,6 +214,7 @@ export function Dashboard() {
   const { data, stock, isLoading } = useDashboard()
   const { user } = useAuth()
   const showMoney = canSeeMoney(user?.role)
+  const canCheckStock = STOCK_REPORT_ROLES.some((r) => r === user?.role)
   const k = data.kpis
   const mt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
@@ -233,6 +235,17 @@ export function Dashboard() {
       { key: 'unit', label: 'Unit' },
     ])
   }
+
+  const charts = (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="lg:col-span-2">
+        <InwardOutwardChart data={data.dailyTrend} isLoading={isLoading} />
+      </div>
+      <div>
+        <QualityPieChart data={withStock} totalMt={stock.totalMt} isLoading={stock.isLoading} error={stock.error} onRetry={stock.retry} />
+      </div>
+    </div>
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -264,6 +277,7 @@ export function Dashboard() {
           tone="in"
           scene="in"
           note={`${plural(k.inwardTripsToday, 'vehicle')} weighed`}
+          to="/inventory?tab=inward"
           loading={isLoading}
         />
         <Kpi
@@ -274,6 +288,7 @@ export function Dashboard() {
           tone="out"
           scene="out"
           note={`${plural(k.outwardTripsToday, 'vehicle')} dispatched`}
+          to="/inventory?tab=dispatch"
           loading={isLoading}
         />
         <Kpi
@@ -284,6 +299,7 @@ export function Dashboard() {
           tone="yard"
           scene="yard"
           note={stock.totalMt === null ? 'Stock could not be read' : 'Total of all grades'}
+          to={canCheckStock ? '/reports/stock-reconciliation' : undefined}
           loading={stock.isLoading}
         />
         {showMoney ? (
@@ -312,14 +328,7 @@ export function Dashboard() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <InwardOutwardChart data={data.dailyTrend} isLoading={isLoading} />
-        </div>
-        <div>
-          <QualityPieChart data={withStock} totalMt={stock.totalMt} isLoading={stock.isLoading} error={stock.error} onRetry={stock.retry} />
-        </div>
-      </div>
+      {user?.role === 'admin' ? <DirectorOverview>{charts}</DirectorOverview> : charts}
 
       {belowZero.length > 0 && (
         <div role="note" className="flex gap-3 rounded-xl border border-[#F3D9A4] bg-[#FEF7E6] px-4 py-3 text-[13px] text-[#7A4A0B]">
