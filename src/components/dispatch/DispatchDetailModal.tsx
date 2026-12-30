@@ -13,6 +13,7 @@ import {
   User,
   Clock,
 } from 'lucide-react'
+import { transporterText } from '@lib/transporterText'
 import type { DispatchEntry } from '@types'
 
 export interface DispatchDetailModalProps {
@@ -204,7 +205,7 @@ export function DispatchDetailModal({
                   Logistics Carrier
                 </span>
                 <span className="italic font-medium text-zinc-900 block mt-1">
-                  {dispatch.transporter}
+                  {transporterText(dispatch)}
                 </span>
               </div>
             </div>

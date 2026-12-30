@@ -51,6 +51,46 @@ describe('Dispatch edit: the chosen status is the one saved', () => {
   it('a draft is sent out by choosing Dispatched', async () => expect(await editAndUpdate('draft', 'Dispatched')).toBe('dispatched'))
 })
 
+describe('Dispatch edit: an own-vehicle dispatch needs no transporter', () => {
+  async function edit(record: { transporter: string; transporter_id: string | null }, act: (user: UserEvent) => Promise<void> = async () => {}) {
+    const user = userEvent.setup()
+    const { DispatchEntryForm } = await import('../../components/dispatch/DispatchEntryForm')
+    const initialData = {
+      id: '00000000-0000-4000-8000-0000000000f1', dispatch_date: '2026-12-20', quality_id: IDS.grade, lorry_number: 'ZZSEED-L2', bill_weight: 4, party_id: IDS.party,
+      bill_number: 'ZZSEED-PB-1', dispatch_bill_number: 'ZZSEED-DB-1', status: 'dispatched', created_by: 'x', created_at: '', updated_at: '', ...record,
+    }
+    renderApp(createElement(DispatchEntryForm, { isEdit: true, initialData: initialData as never }), 'operator')
+    await waitFor(() => expect(screen.getAllByText(/Update Dispatch/).length).toBeGreaterThan(0))
+    const shown = (document.querySelector('#dispatch-transporter') as HTMLElement).textContent
+    await act(user)
+    await user.click(screen.getAllByRole('button', { name: /Update Dispatch/ })[0])
+    await waitFor(() => expect(writesTo('dispatch_records', 'update')).toHaveLength(1))
+    return { shown, row: writesTo('dispatch_records', 'update')[0].payload as Record<string, unknown> }
+  }
+  const OWN = { transporter: '', transporter_id: null }
+  const HIRED = { transporter: 'ZZSEED Roadways', transporter_id: IDS.transporter }
+  const choose = (name: RegExp) => async (user: UserEvent) => {
+    await user.click(document.querySelector('#dispatch-transporter') as HTMLElement)
+    await user.click(await screen.findByRole('option', { name }))
+  }
+  it('saves an edit and stays Own vehicle', async () => {
+    const { shown, row } = await edit(OWN)
+    expect(shown).toContain('Own vehicle')
+    expect(row).toMatchObject({ transporter_id: null, status: 'dispatched', bill_wt_mt: 4 })
+  })
+  it('can be cancelled, and stays Own vehicle', async () => {
+    const { row } = await edit(OWN, (user) => user.click(screen.getByRole('button', { name: 'Cancelled' })))
+    expect(row).toMatchObject({ transporter_id: null, status: 'cancelled' })
+  })
+  it('a hired lorry can be changed to Own vehicle', async () => expect((await edit(HIRED, choose(/^Own vehicle/))).row).toHaveProperty('transporter_id', null))
+  it('an own vehicle can be given a transporter', async () => expect((await edit(OWN, choose(/ZZSEED Roadways/))).row).toHaveProperty('transporter_id', IDS.transporter))
+  it('a saved transporter whose name cannot be read is left as it is, never turned into Own vehicle', async () => {
+    const { shown, row } = await edit({ transporter: '', transporter_id: IDS.transporter })
+    expect(shown).toContain('Not available')
+    expect(row).not.toHaveProperty('transporter_id')
+  })
+})
+
 describe('View slip: only what was saved', () => {
   async function openSlip(row: object) {
     fixtures['inventory_transactions'] = [entry(row)]
