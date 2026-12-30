@@ -14,7 +14,9 @@ import {
   FileText,
   Files,
   Gauge,
+  HandCoins,
   Layers,
+  NotebookText,
   PackageOpen,
   ReceiptText,
   Route,
@@ -82,6 +84,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: BarChart3, adminOnly: true },
       { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: Scale, adminOnly: true },
+      { label: 'Supplier Ledger', to: '/reports/supplier-ledger', match: '/reports/supplier-ledger', icon: NotebookText, adminOnly: true },
+      { label: 'Transport Payments', to: '/reports/transport-payments', match: '/reports/transport-payments', icon: HandCoins, adminOnly: true },
     ],
   },
   {
@@ -134,8 +138,8 @@ export function isNavItemActive(item: NavItem, pathname: string, search: string)
   if (item.masterTab) {
     return pathname.startsWith('/master') && !pathname.startsWith('/master/party-rates') && (params.get('tab') || 'parties') === item.masterTab
   }
-  // The general Reports item stays quiet while the Rate Variance report is open.
-  if (item.match === '/reports' && pathname.startsWith('/reports/rate-diff-qty')) return false
+  // The general Reports item stays quiet while a report with its own item is open.
+  if (item.match === '/reports' && ['/reports/rate-diff-qty', '/reports/supplier-ledger', '/reports/transport-payments'].some((p) => pathname.startsWith(p))) return false
   return pathname === item.match || pathname.startsWith(item.match + '/')
 }
 

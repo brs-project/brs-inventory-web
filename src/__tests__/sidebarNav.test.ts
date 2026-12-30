@@ -28,6 +28,8 @@ const BASELINE: Record<string, readonly string[]> = {
   'Party Rates': ['admin'],
   Reports: ['admin'],
   'Rate Variance': ['admin'],
+  'Supplier Ledger': ['admin'], // Batch B
+  'Transport Payments': ['admin'], // Batch B
   Users: ['admin'],
   Settings: ['admin', 'manager'],
 }
@@ -81,6 +83,17 @@ describe('sidebar: groups', () => {
   })
 })
 
+describe('sidebar: reports', () => {
+  it('each report marks only itself', () => {
+    const items = NAV_GROUPS.find((g) => g.id === 'reports')!.items
+    const active = (path: string) => items.filter((i) => isNavItemActive(i, path, '')).map((i) => i.label)
+    expect(active('/reports/sauda')).toEqual(['Reports'])
+    expect(active('/reports/rate-diff-qty')).toEqual(['Rate Variance'])
+    expect(active('/reports/supplier-ledger')).toEqual(['Supplier Ledger'])
+    expect(active('/reports/transport-payments')).toEqual(['Transport Payments'])
+  })
+})
+
 describe('sidebar: All bills', () => {
   const operations = NAV_GROUPS.find((g) => g.id === 'operations')!.items
   const active = (path: string, search = '') => operations.filter((i) => isNavItemActive(i, path, search)).map((i) => i.label)
@@ -96,7 +109,7 @@ describe('sidebar: All bills', () => {
 
 describe('sidebar: wording', () => {
   const RATE_WORDS = /rate|variance|contract|actual|agreed|sauda|recover|payable/i
-  const RESTRICTED = ['Party Rates', 'Rate Variance']
+  const RESTRICTED = ['Party Rates', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']
 
   for (const role of ['manager', 'accountant', 'auditor', 'operator', 'viewer']) {
     it(`${role}: no Party Rates or Rate Variance, and no rate wording in any label, group title or tooltip`, () => {

@@ -48,18 +48,20 @@ const ADMIN_ONLY_ROUTES: Record<string, string[]> = {
   '/reports/rate-difference': ['admin'],
   '/reports/sauda': ['admin'],
   '/reports/item-wise-sauda': ['admin'],
+  '/reports/supplier-ledger': ['admin'],
+  '/reports/transport-payments': ['admin'],
 }
 
 const NON_ADMIN_ROLES = ['manager', 'accountant', 'auditor', 'operator', 'viewer']
 
 describe('Route guard — admin-only paths', () => {
-  it('grants admin access to all five admin-only routes', () => {
+  it('grants admin access to all admin-only routes', () => {
     for (const [path, roles] of Object.entries(ADMIN_ONLY_ROUTES)) {
       expect(isAllowed(roles, 'admin'), path).toBe(true)
     }
   })
 
-  it('blocks every non-admin role from all five admin-only routes', () => {
+  it('blocks every non-admin role from all admin-only routes', () => {
     for (const [path, roles] of Object.entries(ADMIN_ONLY_ROUTES)) {
       for (const role of NON_ADMIN_ROLES) {
         expect(isAllowed(roles, role), `${role} @ ${path}`).toBe(false)
@@ -95,6 +97,8 @@ const CHANGED_NAV_ITEMS: NavItem[] = [
   { label: 'Party Rates', adminOnly: true },
   { label: 'Reports', adminOnly: true },
   { label: 'Rate Variance', adminOnly: true },
+  { label: 'Supplier Ledger', adminOnly: true },
+  { label: 'Transport Payments', adminOnly: true },
 ]
 
 function sidebarVisible(item: NavItem, role: string): boolean {
@@ -506,5 +510,29 @@ describe('Inward Bill rate — role gate, unit, isolation', () => {
   it('the printed slip carries no bill rate', () => {
     expect(src('components/inventory/inward/PrintableWeighbridgeSlip.tsx').toLowerCase()).not.toContain('bill rate')
     expect(src('components/inventory/inward/PrintableWeighbridgeSlip.tsx')).not.toContain('billRate')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Batch B: supplier and transporter money. The database refuses everyone but Admin in every function.
+// ---------------------------------------------------------------------------
+describe('Supplier and transporter payments (Batch B)', () => {
+  const sql = ['20261231030000_supplier_payments', '20261231040000_transport_payments'].map((f) => readFileSync(resolve(__dirname, `../../supabase/migrations/${f}.sql`), 'utf8')).join('\n')
+  const opened = [...sql.matchAll(/'((?:record|reverse|get|save|remove)_[a-z_]+)\(/g)].map((m) => m[1])
+
+  it('every function the app may call checks for Admin first', () => {
+    expect(new Set(opened).size).toBe(10)
+    for (const f of new Set(opened)) {
+      const body = sql.split(`function public.${f}(`)[1].split('\n$$;')[0]
+      expect(body, f).toMatch(/security definer set search_path = public[\s\S]*\nbegin\n  perform public\.require_admin\(\);/)
+    }
+  })
+  it('no table lets a signed-in person write, and only Admin may read', () => {
+    expect(sql).not.toMatch(/grant (insert|update|delete|all)/i)
+    for (const f of sql.split('create policy').slice(1)) expect(f.split(';')[0]).toMatch(/for select to authenticated using \(\(select public\.app_role\(\)\) = '+admin'+\)/)
+  })
+  it('only the two Admin pages and their windows use the service', () => {
+    const users = ['pages/inventory/InventoryHub.tsx', 'pages/dashboard/Dashboard.tsx', 'pages/billing/ViewBills.tsx']
+    for (const f of users) expect(readFileSync(resolve(__dirname, '..', f), 'utf8')).not.toContain('payablesService')
   })
 })

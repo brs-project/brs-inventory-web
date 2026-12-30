@@ -35,6 +35,8 @@ const ViewBills = lazyPage(() => import('@pages/billing/ViewBills').then((m) => 
 const EditBillEntry = lazyPage(() => import('@pages/billing/EditBillEntry').then((m) => ({ default: m.EditBillEntry })))
 const SaudaRateReport = lazyPage(() => import('@pages/reports/SaudaRateReport').then((m) => ({ default: m.SaudaRateReport })))
 const RateVarianceReport = lazyPage(() => import('@pages/reports/RateVarianceReport').then((m) => ({ default: m.RateVarianceReport })))
+const SupplierLedgerReport = lazyPage(() => import('@pages/reports/SupplierLedgerReport').then((m) => ({ default: m.SupplierLedgerReport })))
+const TransportPaymentsReport = lazyPage(() => import('@pages/reports/TransportPaymentsReport').then((m) => ({ default: m.TransportPaymentsReport })))
 const RateDifferenceReport = lazyPage(() => import('@pages/reports/RateDifferenceReport').then((m) => ({ default: m.RateDifferenceReport })))
 const MyProfile = lazyPage(() => import('@pages/profile/MyProfile').then((m) => ({ default: m.MyProfile })))
 const UserManagement = lazyPage(() => import('@pages/settings/UserManagement').then((m) => ({ default: m.UserManagement })))
@@ -108,6 +110,8 @@ function AppRoutes() {
           <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
           <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
           <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={['admin']}><RateVarianceReport /></ProtectedRoute>} />
+          <Route path="/reports/supplier-ledger" element={<ProtectedRoute allowedRoles={['admin']}><SupplierLedgerReport /></ProtectedRoute>} />
+          <Route path="/reports/transport-payments" element={<ProtectedRoute allowedRoles={['admin']}><TransportPaymentsReport /></ProtectedRoute>} />
           <Route path="/reports/rate-difference" element={<ProtectedRoute allowedRoles={['admin']}><RateDifferenceReport /></ProtectedRoute>} />
 
           {/* Account Profile Route */}
