@@ -6,72 +6,32 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import {
-  GROUPS_KEY_V2,
-  LEGACY_GROUPS_KEY,
-  NAV_GROUPS,
-  activeGroupId,
-  defaultOpenGroups,
-  flyoutLabel,
-  groupToggleLabel,
-  isFlyoutGroup,
-  navTexts,
-  readChoices,
-  resolveOpenGroups,
-  serializeChoices,
-  visibleNavGroups,
-  withActiveOpen,
-} from '@lib/navConfig'
+import { NAV_GROUPS, activeGroupId, firstOpenGroup, flyoutLabel, groupToggleLabel, isFlyoutGroup, navTexts, visibleNavGroups } from '@lib/navConfig'
 
 const ROLES = ['admin', 'manager', 'accountant', 'auditor', 'operator', 'viewer'] as const
 const NON_ADMIN = ROLES.filter((r) => r !== 'admin')
 const RATE_WORDS = /rate|variance|contract|actual|agreed|sauda|recover|payable|margin|pay\b/i
 
-describe('defaults', () => {
-  it('Operations and Reports start open; Masters and Admin start closed', () => {
-    expect(resolveOpenGroups({})).toEqual({ main: true, operations: true, reports: true, masters: false, admin: false })
-  })
-  it('a hand-made choice wins over the default', () => {
-    expect(resolveOpenGroups({ operations: false, masters: true })).toMatchObject({ operations: false, masters: true, reports: true, admin: false })
-  })
-})
-
-describe('active group opens', () => {
+describe('which group is open first', () => {
   const admin = visibleNavGroups('admin')
-  it('opens a closed group that holds the current page', () => {
+  it('none, until one is opened by hand or holds the page', () => {
+    expect(firstOpenGroup(admin, null, null)).toBeNull()
+  })
+  it('the one opened by hand before', () => {
+    expect(firstOpenGroup(admin, null, 'masters')).toBe('masters')
+  })
+  it('the one that holds the page, even when another was opened by hand', () => {
     const id = activeGroupId(admin, '/master', '?tab=grades')
     expect(id).toBe('masters')
-    expect(withActiveOpen(resolveOpenGroups({}), id).masters).toBe(true)
+    expect(firstOpenGroup(admin, id, 'reports')).toBe('masters')
   })
-  it('opens it even when the person had closed it before', () => {
+  it('a page in an always open group leaves the choice alone', () => {
     const id = activeGroupId(admin, '/inventory', '?tab=dispatch')
-    expect(withActiveOpen(resolveOpenGroups({ operations: false }), id).operations).toBe(true)
+    expect(id).toBe('operations')
+    expect(firstOpenGroup(admin, id, 'reports')).toBe('reports')
   })
-  it('does not change anything when no group holds the page, or the group is already open', () => {
-    const open = resolveOpenGroups({})
-    expect(withActiveOpen(open, null)).toBe(open)
-    expect(withActiveOpen(open, 'operations')).toBe(open)
-  })
-  it('an automatic open is not a saved choice', () => {
-    const choices = readChoices(null)
-    withActiveOpen(resolveOpenGroups(choices), 'masters')
-    expect(choices).toEqual({})
-  })
-})
-
-describe('saved state migration', () => {
-  it('ignores the version 1 value, which could not tell choices from defaults', () => {
-    const v1 = JSON.stringify({ main: true, operations: false, reports: true, masters: true, admin: false })
-    expect(LEGACY_GROUPS_KEY).not.toBe(GROUPS_KEY_V2)
-    expect(readChoices(v1)).toEqual({})
-    expect(resolveOpenGroups(readChoices(v1))).toEqual(defaultOpenGroups())
-  })
-  it('round-trips version 2 and drops unknown or non-boolean entries', () => {
-    expect(readChoices(serializeChoices({ operations: false, masters: true }))).toEqual({ operations: false, masters: true })
-    expect(readChoices(JSON.stringify({ v: 2, groups: { masters: true, nope: true, admin: 'yes' } }))).toEqual({ masters: true })
-  })
-  it('damaged or empty values give no choices', () => {
-    for (const raw of [null, '', 'not json', '[]', '{"v":3,"groups":{"masters":true}}', '{"v":2}']) expect(readChoices(raw)).toEqual({})
+  it('values from older versions, unknown or damaged ones open nothing', () => {
+    for (const raw of ['', 'not json', '[]', '{"v":2,"groups":{"masters":true}}', '{"masters":true}', 'nope']) expect(firstOpenGroup(admin, null, raw), raw).toBeNull()
   })
 })
 
@@ -87,10 +47,10 @@ describe('rate wording', () => {
       expect(flyoutLabel(g)).toBe(`${g.title} menu`)
     }
   })
-  it('the rail uses a flyout only for titled groups with several items', () => {
-    expect(NAV_GROUPS.filter(isFlyoutGroup).map((g) => g.id)).toEqual(['operations', 'reports', 'masters', 'admin'])
-    expect(visibleNavGroups('manager').filter(isFlyoutGroup).map((g) => g.id)).toEqual(['operations', 'masters'])
-    expect(visibleNavGroups('operator').filter(isFlyoutGroup).map((g) => g.id)).toEqual(['operations', 'masters'])
+  it('the rail uses a flyout only for folding groups with several items', () => {
+    expect(NAV_GROUPS.filter(isFlyoutGroup).map((g) => g.id)).toEqual(['rates', 'reports', 'masters', 'admin'])
+    expect(visibleNavGroups('manager').filter(isFlyoutGroup).map((g) => g.id)).toEqual(['masters'])
+    expect(visibleNavGroups('operator').filter(isFlyoutGroup).map((g) => g.id)).toEqual(['masters'])
   })
 })
 
@@ -110,11 +70,13 @@ async function render(role: string, path: string, name = 'Asha Rao') {
   return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [path] }, createElement(Sidebar)))
 }
 const states = (html: string) =>
-  Object.fromEntries([...html.matchAll(/aria-expanded="(true|false)"[^>]*>(?:<span[^>]*>)?(Operations|Reports|Masters|Admin)/g)].map((m) => [m[2], m[1]]))
+  Object.fromEntries([...html.matchAll(/aria-expanded="(true|false)"[^>]*>(?:<span[^>]*>)?(Operations|Rates|Reports|Masters|Admin)/g)].map((m) => [m[2], m[1]]))
 
 describe('rendered sidebar', () => {
-  it('Admin on the Dashboard: Operations and Reports open, Masters and Admin closed', async () => {
-    expect(states(await render('admin', '/dashboard'))).toEqual({ Operations: 'true', Reports: 'true', Masters: 'false', Admin: 'false' })
+  it('Admin on the Dashboard: every folding group closed, Operations has no button and its items show', async () => {
+    const html = await render('admin', '/dashboard')
+    expect(states(html)).toEqual({ Rates: 'false', Reports: 'false', Masters: 'false', Admin: 'false' })
+    for (const item of ['Inward', 'Dispatch', 'Bills']) expect(html).toContain(`>${item}<`)
   })
   it('the group holding the page is open on first paint', async () => {
     expect((states(await render('admin', '/master?tab=grades'))).Masters).toBe('true')
@@ -128,7 +90,7 @@ describe('rendered sidebar', () => {
     expect(html).toContain('Asha Rao')
   })
   for (const role of NON_ADMIN) {
-    it(`${role}: the rendered markup has no rate wording and no Party Rates or Rate Variance`, async () => {
+    it(`${role}: the rendered markup has no rate wording and no Rate Contracts or Rate Variance`, async () => {
       const html = await render(role, '/dashboard')
       const text = html.replace(/<[^>]+>/g, ' ')
       const attrs = [...html.matchAll(/(?:aria-label|title)="([^"]*)"/g)].map((m) => m[1])

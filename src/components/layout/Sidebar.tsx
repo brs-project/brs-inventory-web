@@ -6,23 +6,21 @@ import { useAuth } from '@hooks/useAuth'
 import { useLogout } from '@hooks/useLogout'
 import { cn } from '@lib/utils'
 import {
-  GROUPS_KEY_V2,
   GROUP_ACTIVE_NOTE,
-  LEGACY_GROUPS_KEY,
+  OLD_GROUP_KEYS,
+  OPEN_GROUP_KEY,
   RAIL_KEY,
   activeGroupId,
   displayName,
+  firstOpenGroup,
   flyoutLabel,
   groupToggleLabel,
   initialsOf,
   isFlyoutGroup,
   isNavItemActive,
-  readChoices,
-  resolveOpenGroups,
-  serializeChoices,
   visibleNavGroups,
-  withActiveOpen,
   type NavGroup,
+  type NavGroupId,
   type NavItem,
 } from '@lib/navConfig'
 import { FloatingPanel, RailTip, useDismiss } from './sidebarFloating'
@@ -317,22 +315,20 @@ export function Sidebar({ onItemClick, onClose, className }: SidebarProps) {
   const activeId = activeGroupId(groups, location.pathname, location.search)
 
   const [rail, setRail] = useState<boolean>(() => readStored(RAIL_KEY) === '1')
-  // Only groups the person opened or closed by hand are remembered. The rest follow the defaults.
-  const [choices, setChoices] = useState<Record<string, boolean>>(() => readChoices(readStored(GROUPS_KEY_V2)))
-  const [open, setOpen] = useState<Record<string, boolean>>(() => withActiveOpen(resolveOpenGroups(choices), activeId))
+  const [openId, setOpenId] = useState<NavGroupId | null>(() => firstOpenGroup(groups, activeId, readStored(OPEN_GROUP_KEY)))
   const narrow = rail && !inDrawer
 
-  useEffect(() => removeStored(LEGACY_GROUPS_KEY), []) // version 1 held no trustworthy choices
-  useEffect(() => setOpen((o) => withActiveOpen(o, activeId)), [activeId]) // an automatic open is never saved
-  useEffect(() => {
-    if (Object.keys(choices).length > 0) writeStored(GROUPS_KEY_V2, serializeChoices(choices))
-  }, [choices])
+  useEffect(() => OLD_GROUP_KEYS.forEach(removeStored), [])
+  // Going to another item opens its group. Pages outside the folding groups leave the open one alone.
+  const activeItem = groups.flatMap((g) => g.items).find((i) => isNavItemActive(i, location.pathname, location.search))?.to
+  useEffect(() => setOpenId((o) => firstOpenGroup(groups, activeId, o)), [groups, activeId, activeItem])
   useEffect(() => writeStored(RAIL_KEY, rail ? '1' : '0'), [rail])
 
-  const setGroup = useCallback((id: string, value: boolean) => {
-    setOpen((o) => ({ ...o, [id]: value }))
-    setChoices((c) => ({ ...c, [id]: value }))
-  }, [])
+  const setGroup = (id: NavGroupId, value: boolean) => {
+    setOpenId(value ? id : null)
+    if (value) writeStored(OPEN_GROUP_KEY, id)
+    else removeStored(OPEN_GROUP_KEY)
+  }
 
   // Ctrl+B collapses and expands the sidebar
   useEffect(() => {
@@ -429,7 +425,7 @@ export function Sidebar({ onItemClick, onClose, className }: SidebarProps) {
         <div ref={innerRef}>
           {groups.map((group, gi) => {
             const hasActive = activeId === group.id
-            const isOpen = Boolean(open[group.id])
+            const isOpen = openId === group.id
 
             if (narrow) {
               return (
@@ -449,11 +445,18 @@ export function Sidebar({ onItemClick, onClose, className }: SidebarProps) {
               <NavLink key={item.label} item={item} active={isNavItemActive(item, location.pathname, location.search)} narrow={false} onItemClick={onItemClick} />
             ))
 
-            if (!group.title) {
+            if (!group.folds) {
               return (
-                <ul key={group.id} className={cn('space-y-0.5', gi > 0 && 'mt-1')}>
-                  {list}
-                </ul>
+                <div key={group.id} className={cn(gi > 0 && 'mt-1')}>
+                  {group.title && (
+                    <p id={`nav-title-${group.id}`} className={cn('flex h-8 items-center px-2.5 text-[11px] font-semibold uppercase tracking-[0.12em]', MUTED)}>
+                      {group.title}
+                    </p>
+                  )}
+                  <ul aria-labelledby={group.title ? `nav-title-${group.id}` : undefined} className="space-y-0.5">
+                    {list}
+                  </ul>
+                </div>
               )
             }
 

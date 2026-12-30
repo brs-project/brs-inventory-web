@@ -4,7 +4,7 @@
  * Covers:
  * 1. Route guard access check predicate (mirrors ProtectedRoute.tsx)
  * 2. Admin-only route configs — the five protected paths must block non-admin
- * 3. Sidebar nav item access flags — Party Rates, Reports, Rate Variance are adminOnly
+ * 3. Sidebar nav item access flags — Rate Contracts, Reports, Rate Variance are adminOnly
  * 4. Export column isolation — non-admin exports must never carry rate fields
  * 5. BillEntryForm submit logic — non-admin sends no actual_rate; billingService reads and writes are rate-free
  */
@@ -94,7 +94,7 @@ interface NavItem {
 
 // These are the Phase 2-modified items. moneyOnly was replaced by adminOnly.
 const CHANGED_NAV_ITEMS: NavItem[] = [
-  { label: 'Party Rates', adminOnly: true },
+  { label: 'Rate Contracts', adminOnly: true },
   { label: 'Reports', adminOnly: true },
   { label: 'Rate Variance', adminOnly: true },
   { label: 'Supplier Ledger', adminOnly: true },
@@ -107,7 +107,7 @@ function sidebarVisible(item: NavItem, role: string): boolean {
 }
 
 describe('Sidebar nav — admin-only items', () => {
-  it('shows Party Rates, Reports, and Rate Variance only to admin', () => {
+  it('shows Rate Contracts, Reports, and Rate Variance only to admin', () => {
     for (const item of CHANGED_NAV_ITEMS) {
       expect(sidebarVisible(item, 'admin'), item.label).toBe(true)
     }
@@ -665,7 +665,7 @@ describe('Money calls and exports stay in Admin-only files', () => {
   it('the real menu shows the money pages to Admin only, and stock to the approved roles', async () => {
     const { visibleNavGroups } = await import('@lib/navConfig')
     const seen = (label: string) => ['admin', ...NON_ADMIN_ROLES].filter((r) => visibleNavGroups(r).some((g) => g.items.some((i) => i.label === label)))
-    for (const label of ['Party Rates', 'Reports', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']) expect(seen(label), label).toEqual(['admin'])
+    for (const label of ['Rate Contracts', 'Reports', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']) expect(seen(label), label).toEqual(['admin'])
     expect(seen('Stock Reconciliation')).toEqual(['admin', 'manager', 'auditor'])
   })
 })
