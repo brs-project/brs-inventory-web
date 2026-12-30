@@ -92,7 +92,7 @@ export function PartyRates() {
   return (
     <div>
       <PageHeader
-        title="Party Rates"
+        title="Rate Contracts"
         subtitle="Rate slabs for each firm, with the dates they apply. They fill in Inward and Billing."
         actions={
           canEdit && (

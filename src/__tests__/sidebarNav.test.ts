@@ -6,10 +6,9 @@ import { describe, expect, it } from 'vitest'
 import {
   NAV_GROUPS,
   activeGroupId,
-  defaultOpenGroups,
   displayName,
+  firstOpenGroup,
   isNavItemActive,
-  readOpenGroups,
   visibleNavGroups,
 } from '@lib/navConfig'
 
@@ -24,7 +23,7 @@ const BASELINE: Record<string, readonly string[]> = {
   Parties: ALL,
   Transporters: ALL,
   'Quality Grades': ALL,
-  'Party Rates': ['admin'],
+  'Rate Contracts': ['admin'], // 2026-12-30: was 'Party Rates'
   Reports: ['admin'],
   'Rate Variance': ['admin'],
   'Supplier Ledger': ['admin'], // Batch B
@@ -61,7 +60,7 @@ describe('sidebar: visible items per role match the table from before the regrou
 
 describe('sidebar: groups', () => {
   it('uses the requested order and titles', () => {
-    expect(NAV_GROUPS.map((g) => g.title ?? 'Dashboard')).toEqual(['Dashboard', 'Operations', 'Reports', 'Masters', 'Admin'])
+    expect(NAV_GROUPS.map((g) => g.title ?? 'Dashboard')).toEqual(['Dashboard', 'Operations', 'Rates', 'Reports', 'Masters', 'Admin'])
   })
   it('a group with no visible item is not rendered', () => {
     expect(visibleNavGroups('operator').map((g) => g.title ?? 'Dashboard')).toEqual(['Dashboard', 'Operations', 'Masters'])
@@ -70,15 +69,16 @@ describe('sidebar: groups', () => {
     expect(visibleNavGroups('manager').map((g) => g.id)).toEqual(['main', 'operations', 'reports', 'masters', 'admin'])   // Batch C: Reports holds Stock Reconciliation
     expect(visibleNavGroups('auditor').find((g) => g.id === 'reports')!.items.map((i) => i.label)).toEqual(['Stock Reconciliation'])
   })
-  it('Masters and Admin are closed by default; the rest are open', () => {
-    expect(defaultOpenGroups()).toEqual({ main: true, operations: true, reports: true, masters: false, admin: false })
+  it('Rates, Reports, Masters and Admin fold; Dashboard and Operations do not', () => {
+    expect(NAV_GROUPS.filter((g) => g.folds).map((g) => g.id)).toEqual(['rates', 'reports', 'masters', 'admin'])
   })
   it('the group holding the current page is the one that opens', () => {
     const groups = visibleNavGroups('admin')
     expect(activeGroupId(groups, '/master', '?tab=grades')).toBe('masters')
-    expect(activeGroupId(groups, '/master/party-rates', '')).toBe('masters')
+    expect(activeGroupId(groups, '/master/party-rates', '')).toBe('rates')
     expect(activeGroupId(groups, '/settings/users', '')).toBe('admin')
-    expect(activeGroupId(groups, '/reports/rate-diff-qty', '')).toBe('reports')
+    expect(activeGroupId(groups, '/reports/rate-diff-qty', '')).toBe('rates')
+    expect(activeGroupId(groups, '/reports/sauda', '')).toBe('reports')
     expect(activeGroupId(groups, '/bills', '')).toBe('operations')
     expect(activeGroupId(groups, '/nowhere', '')).toBeNull()
   })
@@ -86,7 +86,7 @@ describe('sidebar: groups', () => {
 
 describe('sidebar: reports', () => {
   it('each report marks only itself', () => {
-    const items = NAV_GROUPS.find((g) => g.id === 'reports')!.items
+    const items = NAV_GROUPS.flatMap((g) => g.items)
     const active = (path: string) => items.filter((i) => isNavItemActive(i, path, '')).map((i) => i.label)
     expect(active('/reports/sauda')).toEqual(['Reports'])
     expect(active('/reports/rate-diff-qty')).toEqual(['Rate Variance'])
@@ -112,10 +112,10 @@ describe('sidebar: Bills', () => {
 
 describe('sidebar: wording', () => {
   const RATE_WORDS = /rate|variance|contract|actual|agreed|sauda|recover|payable/i
-  const RESTRICTED = ['Party Rates', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']
+  const RESTRICTED = ['Party Rates', 'Rate Contracts', 'Rate Variance', 'Supplier Ledger', 'Transport Payments']
 
   for (const role of ['manager', 'accountant', 'auditor', 'operator', 'viewer']) {
-    it(`${role}: no Party Rates or Rate Variance, and no rate wording in any label, group title or tooltip`, () => {
+    it(`${role}: no Rate Contracts or Rate Variance, and no rate wording in any label, group title or tooltip`, () => {
       const groups = visibleNavGroups(role)
       const text = groups.flatMap((g) => [g.title ?? '', ...g.items.map((i) => i.label)])
       for (const r of RESTRICTED) expect(text).not.toContain(r)
@@ -124,7 +124,7 @@ describe('sidebar: wording', () => {
   }
 
   it('Admin does see both', () => {
-    expect(labelsFor('admin')).toEqual(expect.arrayContaining(['Party Rates', 'Rate Variance']))
+    expect(labelsFor('admin')).toEqual(expect.arrayContaining(['Rate Contracts', 'Rate Variance']))
   })
 })
 
@@ -139,11 +139,9 @@ describe('sidebar: footer name', () => {
 })
 
 describe('sidebar: remembered state', () => {
-  it('reads saved groups, ignores unknown or damaged values', () => {
-    expect(readOpenGroups('{"masters":true,"admin":false,"junk":true,"reports":"yes"}')).toEqual({
-      main: true, operations: true, reports: true, masters: true, admin: false,
-    })
-    expect(readOpenGroups('not json')).toEqual(defaultOpenGroups())
-    expect(readOpenGroups(null)).toEqual(defaultOpenGroups())
+  it('reads the saved group, ignores unknown, damaged or always open ones', () => {
+    const groups = visibleNavGroups('admin')
+    expect(firstOpenGroup(groups, null, 'masters')).toBe('masters')
+    for (const raw of [null, '', 'junk', 'operations', '{"masters":true}']) expect(firstOpenGroup(groups, null, raw), String(raw)).toBeNull()
   })
 })

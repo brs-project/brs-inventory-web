@@ -16,6 +16,7 @@ import {
   FileText,
   Gauge,
   HandCoins,
+  IndianRupee,
   Layers,
   NotebookText,
   PackageOpen,
@@ -47,14 +48,14 @@ export interface NavItem {
   roles?: readonly string[]
 }
 
-export type NavGroupId = 'main' | 'operations' | 'reports' | 'masters' | 'admin'
+export type NavGroupId = 'main' | 'operations' | 'rates' | 'reports' | 'masters' | 'admin'
 
 export interface NavGroup {
   id: NavGroupId
   /** No title: the group is a single item shown without a header. */
   title?: string
-  /** Closed until opened, unless it holds the page being viewed. */
-  defaultOpen: boolean
+  /** Folds under its heading, one such group open at a time. The other groups are always open. */
+  folds?: boolean
   /** Shown for the group on the narrow rail. */
   icon?: LucideIcon
   items: NavItem[]
@@ -63,14 +64,12 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: 'main',
-    defaultOpen: true,
     items: [{ label: 'Dashboard', to: '/dashboard', match: '/dashboard', icon: Gauge }],
   },
   {
     id: 'operations',
     icon: Workflow,
     title: 'Operations',
-    defaultOpen: true,
     items: [
       { label: 'Inward', to: '/inventory?tab=inward', match: '/inventory', tab: 'inward', icon: PackageOpen },
       { label: 'Dispatch', to: '/inventory?tab=dispatch', match: '/inventory', tab: 'dispatch', icon: Truck },
@@ -78,13 +77,22 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'rates',
+    icon: IndianRupee,
+    title: 'Rates',
+    folds: true,
+    items: [
+      { label: 'Rate Contracts', to: '/master/party-rates', match: '/master/party-rates', icon: BadgePercent, adminOnly: true },
+      { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: Scale, adminOnly: true },
+    ],
+  },
+  {
     id: 'reports',
     icon: FileText,
     title: 'Reports',
-    defaultOpen: true,
+    folds: true,
     items: [
       { label: 'Reports', to: '/reports/sauda', match: '/reports', icon: BarChart3, adminOnly: true },
-      { label: 'Rate Variance', to: '/reports/rate-diff-qty', match: '/reports/rate-diff-qty', icon: Scale, adminOnly: true },
       { label: 'Supplier Ledger', to: '/reports/supplier-ledger', match: '/reports/supplier-ledger', icon: NotebookText, adminOnly: true },
       { label: 'Transport Payments', to: '/reports/transport-payments', match: '/reports/transport-payments', icon: HandCoins, adminOnly: true },
       { label: 'Stock Reconciliation', to: '/reports/stock-reconciliation', match: '/reports/stock-reconciliation', icon: ClipboardCheck, roles: STOCK_REPORT_ROLES },
@@ -94,19 +102,18 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'masters',
     icon: Database,
     title: 'Masters',
-    defaultOpen: false,
+    folds: true,
     items: [
       { label: 'Parties', to: '/master?tab=parties', match: '/master', masterTab: 'parties', icon: Factory },
       { label: 'Transporters', to: '/master?tab=transporters', match: '/master', masterTab: 'transporters', icon: Route },
       { label: 'Quality Grades', to: '/master?tab=grades', match: '/master', masterTab: 'grades', icon: Layers },
-      { label: 'Party Rates', to: '/master/party-rates', match: '/master/party-rates', icon: BadgePercent, adminOnly: true },
     ],
   },
   {
     id: 'admin',
     icon: Cog,
     title: 'Admin',
-    defaultOpen: false,
+    folds: true,
     items: [
       { label: 'Users', to: '/settings/users', match: '/settings/users', icon: ShieldCheck, adminOnly: true },
       { label: 'Settings', to: '/settings/app', match: '/settings/app', icon: SlidersHorizontal, managerOnly: true },
@@ -170,9 +177,9 @@ export function initialsOf(name: string): string {
     .join('')
 }
 
-/** Rail: a titled group with several items opens a flyout. A single item, or an untitled group, is a plain link. */
+/** Rail: a folding group with several items opens a flyout. A single item, or an always open group, is plain links. */
 export function isFlyoutGroup(group: NavGroup): boolean {
-  return Boolean(group.title) && group.items.length > 1
+  return Boolean(group.folds) && group.items.length > 1
 }
 
 /** Every string the sidebar draws from this config: titles, labels, tooltips, flyout titles and aria-labels. */
@@ -186,7 +193,8 @@ export const FIXED_UI_TEXT = [
 export function navTexts(roleRaw: string | null | undefined): string[] {
   const out: string[] = [...FIXED_UI_TEXT, GROUP_ACTIVE_NOTE]
   for (const g of visibleNavGroups(roleRaw)) {
-    if (g.title) out.push(g.title, groupToggleLabel(g), flyoutLabel(g))
+    if (g.title) out.push(g.title)
+    if (g.folds) out.push(groupToggleLabel(g), flyoutLabel(g))
     for (const i of g.items) out.push(i.label)
   }
   return out
@@ -194,63 +202,13 @@ export function navTexts(roleRaw: string | null | undefined): string[] {
 
 // ---- remembered sidebar state -------------------------------------------------------------------------------
 export const RAIL_KEY = 'brs.sidebar.rail'
-export const GROUPS_KEY = 'brs.sidebar.groups'
+/** The group last opened by hand. An automatic open is never saved. */
+export const OPEN_GROUP_KEY = 'brs.sidebar.open'
+/** Older versions saved several open groups at once. Those values are ignored, and removed once. */
+export const OLD_GROUP_KEYS = ['brs.sidebar.groups', 'brs.sidebar.groups.v2'] as const
 
-export function defaultOpenGroups(): Record<string, boolean> {
-  return Object.fromEntries(NAV_GROUPS.map((g) => [g.id, g.defaultOpen]))
-}
-
-/** Reads the saved open/closed state. Anything missing or damaged falls back to the defaults. */
-export function readOpenGroups(raw: string | null): Record<string, boolean> {
-  const base = defaultOpenGroups()
-  if (!raw) return base
-  try {
-    const saved = JSON.parse(raw) as unknown
-    if (saved && typeof saved === 'object') {
-      for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
-        if (k in base && typeof v === 'boolean') base[k] = v
-      }
-    }
-  } catch {
-    /* damaged value: keep the defaults */
-  }
-  return base
-}
-
-// ---- version 2 of the remembered open/closed state -----------------------------------------------------------
-// Version 1 saved the whole map, including values that were only defaults or automatic opens, so a saved value
-// could not be told from a real choice. Version 2 saves only groups the person opened or closed by hand.
-// A version 1 value is therefore ignored (and removed once): it holds no choice we can trust.
-export const GROUPS_KEY_V2 = 'brs.sidebar.groups.v2'
-export const LEGACY_GROUPS_KEY = GROUPS_KEY
-
-/** Reads the hand-made choices. Anything that is not the version 2 format, or is damaged, gives no choices. */
-export function readChoices(raw: string | null): Record<string, boolean> {
-  if (!raw) return {}
-  try {
-    const saved = JSON.parse(raw) as { v?: unknown; groups?: unknown }
-    if (!saved || saved.v !== 2 || !saved.groups || typeof saved.groups !== 'object') return {}
-    const known = defaultOpenGroups()
-    const out: Record<string, boolean> = {}
-    for (const [k, v] of Object.entries(saved.groups as Record<string, unknown>)) {
-      if (k in known && typeof v === 'boolean') out[k] = v
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-export function serializeChoices(choices: Record<string, boolean>): string {
-  return JSON.stringify({ v: 2, groups: choices })
-}
-
-/** What is open on first paint: the defaults, with the person's own choices on top. */
-export function resolveOpenGroups(choices: Record<string, boolean>): Record<string, boolean> {
-  return { ...defaultOpenGroups(), ...choices }
-}
-
-/** Opening because the page being viewed is inside the group. This is not a choice and is never saved. */
-export function withActiveOpen(open: Record<string, boolean>, activeId: string | null): Record<string, boolean> {
-  return activeId && !open[activeId] ? { ...open, [activeId]: true } : open
+/** The one folding group open on first paint: the one holding the page, else the one last opened by hand, else none. */
+export function firstOpenGroup(groups: NavGroup[], activeId: NavGroupId | null, saved: string | null): NavGroupId | null {
+  const folding = groups.filter((g) => g.folds)
+  return (folding.find((g) => g.id === activeId) ?? folding.find((g) => g.id === saved))?.id ?? null
 }
