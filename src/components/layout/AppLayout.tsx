@@ -32,7 +32,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   })
 
   return (
-    <div className="flex h-screen w-full bg-background font-sans antialiased text-slate-900 overflow-hidden">
+    <div className="print-frame flex h-screen w-full bg-background font-sans antialiased text-slate-900 overflow-hidden">
       {/* 1. Desktop sidebar */}
       <div className="hidden lg:flex lg:shrink-0">
         <Sidebar />
@@ -45,7 +45,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       />
 
       {/* 3. Main Content Wrapper (Topbar + Breadcrumbs + Scrollable View) */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="print-frame flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <Topbar
           onMenuClick={() => setMobileMenuOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}

@@ -74,7 +74,7 @@ function Kpi({ label, value, sub, accent, onClick }: { label: string; value: str
   )
   const cls = 'rounded-xl border border-slate-200 bg-white px-4 py-3 text-left'
   return onClick ? (
-    <button type="button" onClick={onClick} className={cn(cls, 'hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40')}>
+    <button type="button" onClick={onClick} className={cn(cls, 'print-keep hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40')}>
       {body}
     </button>
   ) : (
@@ -358,7 +358,7 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim, morePages, onOpen
               <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatISTDate(r.txn_date)}</td>
               <td className="whitespace-nowrap px-3 py-2">
                 {/* The row opens with a click; this button does the same for the keyboard. */}
-                <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(r.id) }} aria-label={`Open bill ${r.lorry_no || formatISTDate(r.txn_date)}`} className="text-left font-medium text-emerald-800 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+                <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(r.id) }} aria-label={`Open bill ${r.lorry_no || formatISTDate(r.txn_date)}`} className="print-keep text-left font-medium text-emerald-800 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
                   {r.lorry_no || 'Open'}
                 </button>
               </td>
@@ -427,7 +427,7 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
           {rows.map((g) => (
             <tr key={g.party_id} className="hover:bg-slate-50/60">
               <td className="px-3 py-2">
-                <button type="button" onClick={() => onOpen(g.party_id)} title="Show this firm's bills" className="text-left font-medium text-emerald-800 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+                <button type="button" onClick={() => onOpen(g.party_id)} title="Show this firm's bills" className="print-keep text-left font-medium text-emerald-800 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
                   {firmLabel(g.party_code, g.party_name, g.party_city)}
                 </button>
               </td>

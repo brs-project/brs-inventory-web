@@ -357,7 +357,7 @@ export function DispatchTable({
   return (
     <div className="space-y-3 select-none">
       {/* 1. DESKTOP & TABLET VIEW (>= 768px) */}
-      <div className="hidden md:block bg-white rounded-xl border border-[#E5E7EB] shadow-xs overflow-hidden">
+      <div className="hidden md:block print:block bg-white rounded-xl border border-[#E5E7EB] shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             {/* Header */}
@@ -410,7 +410,7 @@ export function DispatchTable({
       </div>
 
       {/* 2. MOBILE CARD VIEW (< 768px) */}
-      <div className="grid grid-cols-1 gap-3 md:hidden">
+      <div className="grid grid-cols-1 gap-3 md:hidden print:hidden">
         {currentPageRows.map((row) => {
           const item = row.original
                     const dateStr = formatISTDate(item.dispatch_date)

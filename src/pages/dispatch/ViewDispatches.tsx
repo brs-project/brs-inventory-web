@@ -118,7 +118,7 @@ export function ViewDispatches() {
   }
 
   return (
-    <div className="pb-12 select-none">
+    <div className="pb-12 select-none print:pb-0">
       <div className="space-y-4">
         {/* Print-only header */}
         <div className="hidden print:block mb-4 text-center">
