@@ -47,7 +47,7 @@ export function DispatchDetailModal({
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E5E7EB] z-50 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150 print:max-w-full print:shadow-none print:border-none print:max-h-full">
+      <div className="print-alone relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E5E7EB] z-50 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150 print:max-w-full print:shadow-none print:border-none print:max-h-full">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E5E7EB] bg-[#F8F9FA] flex items-center justify-between shrink-0">
           <div className="space-y-1">

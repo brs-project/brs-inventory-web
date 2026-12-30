@@ -556,7 +556,7 @@ export function TransactionTable({
         {/* ─────────────────────────────────────────────────────────────
             DESKTOP & TABLET TABLE VIEW (hidden on small mobile)
             ───────────────────────────────────────────────────────────── */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden md:block print:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             {/* Table Header */}
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium text-sm sticky top-0 z-10 select-none">
@@ -789,7 +789,7 @@ export function TransactionTable({
         {/* ─────────────────────────────────────────────────────────────
             MOBILE CARD LIST VIEW (< 768px)
             ───────────────────────────────────────────────────────────── */}
-        <div className="block md:hidden divide-y divide-slate-100">
+        <div className="block md:hidden print:hidden divide-y divide-slate-100">
           {isLoading ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="p-4 space-y-3 animate-pulse">

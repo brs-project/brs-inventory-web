@@ -199,7 +199,7 @@ export function SaudaRateReport() {
                 <Fragment key={row.scrapGradeName}>
                 <tr onClick={toggle} className="cursor-pointer hover:bg-slate-50">
                   <td className="px-3 py-2 text-slate-900">
-                    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle() }} className="inline-flex items-center gap-1 text-left font-medium text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+                    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle() }} className="print-keep inline-flex items-center gap-1 text-left font-medium text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
                       <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
                       {row.scrapGradeName}
                     </button>

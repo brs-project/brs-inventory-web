@@ -77,7 +77,7 @@ export function TransactionDetailModal({
       />
 
       {/* Slide-In Drawer Panel from Right */}
-      <div className="fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
+      <div className="print-alone fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
         {/* Panel Header */}
         <div className="px-5 py-4 border-b border-zinc-200 flex items-start justify-between bg-white shrink-0">
           <div className="space-y-1 min-w-0 pr-2">
