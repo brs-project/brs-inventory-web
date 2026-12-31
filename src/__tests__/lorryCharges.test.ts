@@ -1,12 +1,22 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TransportFormModal } from '@components/master/TransportFormModal'
+import { Transports } from '@/pages/master/Transports'
 import { fleetExport } from '@lib/fleetExport'
 import { canSeeMoney } from '@lib/permissions'
 
 const who = { role: 'admin' }
 vi.mock('@hooks/useAuth', () => ({ useAuth: () => ({ user: who }) }))
+
+// The real table, but it also hands its columns to the test, because rows only load in a browser.
+type Column = { id?: string; cell?: (c: { row: { original: unknown } }) => ReactNode }
+const table: { columns: Column[] } = { columns: [] }
+vi.mock('@components/master/MasterDataTable', async (original) => {
+  const real = await original<typeof import('@components/master/MasterDataTable')>()
+  return { ...real, MasterDataTable: (props: Parameters<typeof real.MasterDataTable>[0]) => ((table.columns = props.columns as Column[]), createElement(real.MasterDataTable, props)) }
+})
 
 const sent: { table: string; op: string; row: Record<string, unknown> }[] = []
 const stored: Record<string, Record<string, unknown>[]> = {}
@@ -52,7 +62,6 @@ describe('lorry trip charge', () => {
   })
 
   it.each([[true, 'shows'], [false, 'hides']] as const)('the lorry form with showCharges=%s %s both charges, on add and on view', async (showCharges, _) => {
-    const { TransportFormModal } = await import('@components/master/TransportFormModal')
     const saved = { ...lorry, transporter_id: null, transporter_name: null, driver_name: null, driver_phone: null, default_freight_rate_per_mt: 410, fixed_trip_charge: 2600, default_route: null, material_type: null }
     const html = (transport: typeof saved | null, readOnly: boolean) =>
       renderToStaticMarkup(createElement(TransportFormModal, { open: true, onClose: () => {}, onSave: async () => {}, transport, readOnly, showCharges }))
@@ -89,10 +98,20 @@ describe('lorry list export', () => {
 
 describe('Add Transport button', () => {
   it.each([['admin', true], ['manager', true], ['accountant', false], ['auditor', false], ['operator', false], ['viewer', false]] as const)('%s: %s', async (role, shown) => {
-    const { Transports } = await import('@/pages/master/Transports')
     who.role = role
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Transports)))
     expect(html).toContain('Export CSV')
     expect(html.includes('Add Transport')).toBe(shown)
+  })
+})
+
+describe('switching a lorry on or off', () => {
+  it.each([['admin', true], ['manager', true], ['accountant', false], ['auditor', false], ['operator', false], ['viewer', false]] as const)('%s: %s', async (role, shown) => {
+    who.role = role
+    renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Transports)))
+    const actions = (is_active: boolean) => renderToStaticMarkup(createElement('div', null, table.columns.find((c) => c.id === 'actions')?.cell?.({ row: { original: { ...lorry, is_active } } })))
+    expect(actions(true)).toContain('<button')   // the lorry can still be opened
+    expect(actions(true).includes('Deactivate Vehicle')).toBe(shown)
+    expect(actions(false).includes('Activate Vehicle')).toBe(shown)
   })
 })

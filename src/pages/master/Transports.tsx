@@ -382,20 +382,22 @@ export function Transports() {
                 <Pencil className="h-3.5 w-3.5" />
               </button>
 
-              {/* Toggle Status Button */}
-              <button
-                type="button"
-                onClick={() => handleToggleStatus(item)}
-                title={item.is_active ? 'Deactivate Vehicle' : 'Activate Vehicle'}
-                className={cn(
-                  'p-1.5 rounded-lg transition cursor-pointer',
-                  item.is_active
-                    ? 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
-                    : 'text-emerald-600 hover:bg-emerald-50'
-                )}
-              >
-                {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              </button>
+              {/* Toggle Status Button (Admin and Manager) */}
+              {canEditTransports && (
+                <button
+                  type="button"
+                  onClick={() => handleToggleStatus(item)}
+                  title={item.is_active ? 'Deactivate Vehicle' : 'Activate Vehicle'}
+                  className={cn(
+                    'p-1.5 rounded-lg transition cursor-pointer',
+                    item.is_active
+                      ? 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
+                      : 'text-emerald-600 hover:bg-emerald-50'
+                  )}
+                >
+                  {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                </button>
+              )}
 
               {/* Delete Button (Admin only) */}
               {isAdmin && (
@@ -413,7 +415,7 @@ export function Transports() {
         },
       },
     ] as ColumnDef<TransportWithParty>[]).filter((c) => showCharges || c.id !== 'freight_rate'),
-    [isAdmin, showCharges, handleOpenEdit, handleToggleStatus, handleOpenDelete]
+    [isAdmin, canEditTransports, showCharges, handleOpenEdit, handleToggleStatus, handleOpenDelete]
   )
 
   return (
