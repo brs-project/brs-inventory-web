@@ -35,7 +35,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsData = {
 }
 
 /**
- * Fetch default app settings row from Supabase
+ * Fetch default app settings row from Supabase. Throws if it cannot be read.
  */
 export async function fetchAppSettings(): Promise<AppSettingsData> {
   const { data, error } = await supabase
@@ -45,8 +45,9 @@ export async function fetchAppSettings(): Promise<AppSettingsData> {
     .single()
 
   if (error) {
+    // Never the defaults: they would look like the stored values.
     console.error('Error fetching app settings from Supabase:', error)
-    return DEFAULT_APP_SETTINGS
+    throw error
   }
 
   return {
