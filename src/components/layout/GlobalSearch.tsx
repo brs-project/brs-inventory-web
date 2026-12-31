@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, X, Package, ArrowRight, Users, Sparkles } from 'lucide-react'
+import { Search, X, Package, Truck, ArrowRight, Users, Sparkles } from 'lucide-react'
 import { useParties, useQualities } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
+import { useDispatch } from '@hooks/useDispatch'
+import { NOT_AVAILABLE } from '@lib/payables'
 
 export interface GlobalSearchProps {
   open: boolean
@@ -13,6 +15,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
   const { parties } = useParties()
   const { qualities } = useQualities()
   const { transactions } = useInventory()
+  const { dispatches } = useDispatch()
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
@@ -44,8 +47,12 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
           (t.bill_number && t.bill_number.toLowerCase().includes(q)) ||
           (t.parties && t.parties.party_name.toLowerCase().includes(q)) ||
           (t.qualities && t.qualities.quality_name.toLowerCase().includes(q)) ||
-          (t.vehicles_in && t.vehicles_in.lorry_number.toLowerCase().includes(q))
+          (t.lorry_number && t.lorry_number.toLowerCase().includes(q))
       )
+      .slice(0, 4)
+
+    const matchedDispatches = dispatches
+      .filter((d) => [d.dispatch_bill_number, d.bill_number, d.lorry_number, d.parties?.party_name, d.qualities?.quality_name].some((v) => v?.toLowerCase().includes(q)))
       .slice(0, 4)
 
     const matchedQualities = qualities
@@ -59,15 +66,17 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
     const totalCount =
       matchedParties.length +
       matchedTransactions.length +
+      matchedDispatches.length +
       matchedQualities.length
 
     return {
       parties: matchedParties,
       transactions: matchedTransactions,
+      dispatches: matchedDispatches,
       qualities: matchedQualities,
       totalCount,
     }
-  }, [query])
+  }, [query, parties, transactions, dispatches, qualities])
 
   if (!open) return null
 
@@ -131,26 +140,61 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
                     <Package className="h-3.5 w-3.5" />
-                    <span>Transactions ({results.transactions.length})</span>
+                    <span>Inward ({results.transactions.length})</span>
                   </div>
                   <div className="space-y-1">
                     {results.transactions.map((t) => (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => handleSelect(`/inventory/list?search=${t.bill_number || t.parties?.party_name || ''}`)}
+                        onClick={() => handleSelect(`/inventory/list?open=${t.id}`)}
                         className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
                       >
                         <div className="flex items-center gap-2.5">
                           <span className="font-mono font-bold text-blue-600 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">
-                            #{t.bill_number || 'BILL'}
+                            {t.bill_number || NOT_AVAILABLE}
                           </span>
                           <div>
                             <span className="font-bold text-slate-900 block">
-                              {t.parties?.party_name || 'Party'} &bull; {t.qualities?.quality_name || 'Quality'}
+                              {t.parties?.party_name || NOT_AVAILABLE} &bull; {t.qualities?.quality_name || NOT_AVAILABLE}
                             </span>
                             <span className="text-[11px] text-slate-500">
-                              Lorry: {t.vehicles_in?.lorry_number || 'N/A'} | Inward: {t.inward_weight.toFixed(3)} MT
+                              Lorry: {t.lorry_number || NOT_AVAILABLE} | Inward: {t.inward_weight.toFixed(3)} MT
+                            </span>
+                          </div>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Dispatches Section */}
+              {results.dispatches.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
+                    <Truck className="h-3.5 w-3.5" />
+                    <span>Dispatch ({results.dispatches.length})</span>
+                  </div>
+                  <div className="space-y-1">
+                    {results.dispatches.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => handleSelect(`/dispatch/list?open=${d.id}`)}
+                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono font-bold text-blue-600 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">
+                            {d.dispatch_bill_number || NOT_AVAILABLE}
+                          </span>
+                          <div>
+                            <span className="font-bold text-slate-900 block">
+                              {d.parties?.party_name || NOT_AVAILABLE} &bull; {d.qualities?.quality_name || NOT_AVAILABLE}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Lorry: {d.lorry_number || NOT_AVAILABLE} | Dispatch: {d.bill_weight.toFixed(3)} MT
                             </span>
                           </div>
                         </div>
@@ -173,7 +217,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => handleSelect(`/master/parties`)}
+                        onClick={() => handleSelect(`/master?${new URLSearchParams({ tab: 'parties', search: p.party_name })}`)}
                         className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
                       >
                         <div className="flex items-center gap-2.5">
@@ -182,7 +226,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
                           </span>
                           <div>
                             <span className="font-bold text-slate-900 block">{p.party_name}</span>
-                            <span className="text-[11px] text-slate-500">{p.city || 'HQ'}, {p.state || 'India'}</span>
+                            <span className="text-[11px] text-slate-500">{[p.city, p.state].filter(Boolean).join(', ')}</span>
                           </div>
                         </div>
                         <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
@@ -204,7 +248,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
                       <button
                         key={ql.id}
                         type="button"
-                        onClick={() => handleSelect(`/master/qualities`)}
+                        onClick={() => handleSelect(`/master?${new URLSearchParams({ tab: 'grades', search: ql.quality_name || '' })}`)}
                         className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
                       >
                         <div className="flex items-center gap-2.5">

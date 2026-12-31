@@ -54,8 +54,8 @@ export function ViewTransactions() {
     change({ search: f.search, dateFrom: f.dateFrom && indiaDay(f.dateFrom), dateTo: f.dateTo && indiaDay(f.dateTo), transporterId: f.transporterId })
   const transporterName = transporters.find((t) => t.id === filters.transporterId)?.name
   const clearTransporterFilter = () => change({ transporterId: undefined })
-  const [selectedTxn, setSelectedTxn] = useState<InventoryTransaction | null>(null)
-  const [detailModalOpen, setDetailModalOpen] = useState(false)
+  // The open entry is in the address too, so the search box can open one and Back finds it again.
+  const selectedTxn = transactions.find((t) => t.id === address.openId) ?? null
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingTxn, setDeletingTxn] = useState<InventoryTransaction | null>(null)
@@ -67,8 +67,7 @@ export function ViewTransactions() {
   }, [getFilteredTransactions, filters, transactions])
 
   const handleOpenDetail = (txn: InventoryTransaction) => {
-    setSelectedTxn(txn)
-    setDetailModalOpen(true)
+    change({ openId: txn.id })
   }
 
   const handleOpenDelete = (txn: InventoryTransaction) => {
@@ -186,8 +185,8 @@ export function ViewTransactions() {
           SECTION 8: SLIDE-IN TRANSACTION DETAIL DRAWER
           ───────────────────────────────────────────────────────────── */}
       <TransactionDetailModal
-        open={detailModalOpen}
-        onClose={() => setDetailModalOpen(false)}
+        open={!!selectedTxn}
+        onClose={() => change({ openId: undefined })}
         transaction={selectedTxn}
         onDelete={handleOpenDelete}
       />

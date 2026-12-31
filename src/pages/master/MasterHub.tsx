@@ -125,14 +125,15 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   const [isDeleting, setIsDeleting] = useState(false)
 
   // Status Filter & Search Query per Tab
-  const [searchQuery, setSearchQuery] = useState('')
+  const searchFromUrl = searchParams.get('search') ?? ''
+  const [searchQuery, setSearchQuery] = useState(searchFromUrl)
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
 
-  // Clear search on tab switch
+  // A tab starts with the search given in the address (from the search box), else empty
   useEffect(() => {
-    setSearchQuery('')
+    setSearchQuery(searchFromUrl)
     setStatusFilter('all')
-  }, [activeTab])
+  }, [activeTab, searchFromUrl])
 
   // =========================================================================
   // 3. TAB 1: PARTIES LOGIC & COLUMNS

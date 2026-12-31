@@ -19,6 +19,7 @@ import type { DispatchEntry, DispatchFilters as FilterType } from '@types'
 export function ViewDispatches() {
   const { user } = useAuth()
   const {
+    dispatches,
     isLoading,
     loadError,
     refetch,
@@ -34,8 +35,8 @@ export function ViewDispatches() {
   const setSearchQuery = (search: string) => change({ search })
   const transporterName = transporters.find((t) => t.id === filters.transporterId)?.name
   const clearTransporterFilter = () => change({ transporterId: undefined })
-  const [selectedDispatch, setSelectedDispatch] = useState<DispatchEntry | null>(null)
-  const [detailModalOpen, setDetailModalOpen] = useState(false)
+  // The open entry is in the address too, so the search box can open one and Back finds it again.
+  const selectedDispatch = dispatches.find((d) => d.id === address.openId) ?? null
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingDispatch, setDeletingDispatch] = useState<DispatchEntry | null>(null)
@@ -88,8 +89,7 @@ export function ViewDispatches() {
   }, [baseFilteredData, searchQuery])
 
   const handleOpenDetail = (item: DispatchEntry) => {
-    setSelectedDispatch(item)
-    setDetailModalOpen(true)
+    change({ openId: item.id })
   }
 
   const handleOpenDelete = (item: DispatchEntry) => {
@@ -215,8 +215,8 @@ export function ViewDispatches() {
 
         {/* SECTION 5: DISPATCH DETAIL MODAL */}
         <DispatchDetailModal
-          open={detailModalOpen}
-          onClose={() => setDetailModalOpen(false)}
+          open={!!selectedDispatch}
+          onClose={() => change({ openId: undefined })}
           dispatch={selectedDispatch}
         />
 
