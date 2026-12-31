@@ -210,7 +210,7 @@ export function MasterDataTable<TData>({
         <>
           {renderMobileCard && <div className="space-y-3 p-3 md:hidden">{rows.map((row) => renderMobileCard(row.original))}</div>}
           <div className={cn(look.scroll, renderMobileCard && 'hidden md:block')}>
-            <table className={cn(look.root, look.cards)}>
+            <table className={cn(look.root, look.cards, 'md:[&_td]:px-2 md:[&_th]:whitespace-normal md:[&_th]:px-2')}>
               <thead className={look.head}>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>

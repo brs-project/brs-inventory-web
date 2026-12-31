@@ -198,7 +198,7 @@ export function Transports() {
           const name = row.original.transporter_name || row.original.parties?.name || 'Self / Own Fleet'
           const code = row.original.parties?.code
           return (
-            <span className="block max-w-[220px] truncate" title={name}>
+            <span className="block max-w-[190px] truncate" title={name}>
               {name}
               {code && <span className="ml-1.5 font-id text-[13px] text-slate-600">{code}</span>}
             </span>

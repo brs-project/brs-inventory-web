@@ -10,7 +10,7 @@ interface TabsProps<T extends string> {
 /** Underlined tabs across the page. On a phone the row scrolls by itself. */
 export function Tabs<T extends string>({ label, tabs, active, onChange }: TabsProps<T>) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-5 overflow-x-auto border-b border-slate-200 print:hidden">
+    <div role="tablist" aria-label={label} className="flex gap-5 overflow-x-auto [scrollbar-width:none] border-b border-slate-200 print:hidden">
       {tabs.map((t) => (
         <button
           key={t.id}
