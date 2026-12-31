@@ -7,6 +7,8 @@ export const rpcCalls: { name: string; args: unknown }[] = []
 export const fixtures: Record<string, unknown[]> = {}
 /** Tables whose reads fail, as if the connection dropped. */
 export const failReads = new Map<string, { code?: string; message: string }>()
+/** Tables whose reads wait for this promise first, so a test can act while a list is still loading. */
+export const heldReads = new Map<string, Promise<void>>()
 /** The database refuses the next inserts, updates or deletes of a table, one error for each: table -> functions that return the error. */
 export const refuseWrites: Record<string, (() => { code: string; message: string; details?: string })[]> = {}
 let seq = 0
@@ -15,6 +17,7 @@ export const resetStub = () => {
   writes.length = 0
   rpcCalls.length = 0
   failReads.clear()
+  heldReads.clear()
   for (const k of Object.keys(refuseWrites)) delete refuseWrites[k]
   for (const k of Object.keys(fixtures)) delete fixtures[k]
   seq = 0
@@ -38,7 +41,7 @@ function builder(table: string) {
   }
   const proxy: unknown = new Proxy({}, {
     get(_t, prop: string) {
-      if (prop === 'then') return (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(result()).then(res, rej)
+      if (prop === 'then') return (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => (st.op === 'select' && heldReads.has(table) ? heldReads.get(table)!.then(result) : Promise.resolve(result())).then(res, rej)
       if (prop === 'insert' || prop === 'update' || prop === 'upsert' || prop === 'delete') {
         return (payload?: unknown) => { st.op = prop; st.payload = payload; writes.push({ table, op: prop, payload }); return proxy }
       }

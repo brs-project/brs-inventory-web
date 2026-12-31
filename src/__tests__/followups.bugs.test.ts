@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { getISTTodayDateString } from '@lib/dateUtils'
 import { IDS, renderApp, seedMasterData } from '../test/harness'
-import { failReads, fixtures, resetStub, writes } from '../test/supabaseStub'
+import { failReads, fixtures, heldReads, resetStub, writes } from '../test/supabaseStub'
 
 vi.mock('@/services/supabaseClient', async () => (await import('../test/supabaseStub')).moduleMock)
 vi.mock('sonner', () => ({ toast: { error: () => {}, success: () => {}, info: () => {}, warning: () => {} } }))
@@ -71,12 +71,15 @@ describe('Edit forms: a list that could not load is an error, and nothing can be
     ['dispatch', 'parties'], ['dispatch', 'quality_grades'], ['dispatch', 'view_transporters_with_trips'],
   ] as const)('Edit %s, %s: error with Retry; typed values stay', async (form, table) => {
     failReads.set(table, lost)
+    let fail = () => {}
+    heldReads.set(table, new Promise<void>((r) => { fail = r }))
     if (form === 'inward') at(EditTransaction, `/inventory/edit/${ID}`)
     else at(EditDispatch, `/dispatch/edit/${ID}`)
     // Typed before the list has failed
     const weight = () => document.querySelector<HTMLInputElement>('input[type=number]:not([readonly])')
     await waitFor(() => expect(weight()).not.toBeNull())
     fireEvent.change(weight() as HTMLInputElement, { target: { value: '3.21' } })
+    fail()
     expect((await screen.findByRole('alert')).textContent).toMatch(/Could not load the lists for this form/)
     expect(screen.queryAllByRole('button', { name: /Update|Save/ })).toHaveLength(0)
     expect(writes).toEqual([])

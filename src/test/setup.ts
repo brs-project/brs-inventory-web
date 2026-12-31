@@ -29,3 +29,9 @@ g.XMLHttpRequest = BlockedXHR
 if (typeof Element !== 'undefined') {
   Element.prototype.scrollIntoView ??= function scrollIntoView() {}
 }
+
+// Many screens are drawn at once in a full run, so a wait may take longer than the usual 1 second. It ends as soon as it is met.
+if (typeof document !== 'undefined') {
+  const { configure } = await import('@testing-library/react')
+  configure({ asyncUtilTimeout: 4000 })
+}
