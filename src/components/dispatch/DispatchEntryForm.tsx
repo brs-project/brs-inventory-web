@@ -27,6 +27,8 @@ import { useParties, useQualities, useVehicles, useTransporters } from '@hooks/u
 import { FIELD_LABELS } from '@lib/fieldLabels'
 import { cn } from '@lib/utils'
 import type { DispatchEntry } from '@types'
+import { NOT_AVAILABLE } from '@lib/payables'
+import { OWN_VEHICLE } from '@lib/transporterText'
 
 const LOCAL_STORAGE_DRAFT_KEY = 'dispatch_entry_form_draft_v2'
 
@@ -42,7 +44,7 @@ const dispatchSchema = z.object({
   bill_weight: z.number().positive('Weight must be greater than 0'),
   party_id: z.string().min(1, 'Party is required'),
   bill_number: z.string().optional(),
-  transporter: z.string().min(1, 'Transporter is required'),
+  transporter: z.string(), // empty = own vehicle
   dispatch_bill_number: z.string().min(1, 'Dispatch bill number is required'),
   remarks: z.string().max(300, 'Remarks cannot exceed 300 characters').optional(),
   status: z.enum(['draft', 'dispatched', 'cancelled']),
@@ -108,7 +110,9 @@ export function DispatchEntryForm({
   )
   const [partyId, setPartyId] = useState<string>(initialData?.party_id || '')
   const [billNumber, setBillNumber] = useState<string>(initialData?.bill_number || '')
-  const [transporter, setTransporter] = useState<string>(initialData?.transporter || '')
+  // A saved transporter whose name cannot be read shows as Not available and is left as it is when saving.
+  const unnamedTransporter = !!initialData?.transporter_id && !initialData.transporter
+  const [transporter, setTransporter] = useState<string>(initialData?.transporter || (unnamedTransporter ? NOT_AVAILABLE : ''))
   const [dispatchBillNumber, setDispatchBillNumber] = useState<string>(
     initialData?.dispatch_bill_number || (isEdit ? '' : nextSuggestedDB)
   )
@@ -207,11 +211,9 @@ export function DispatchEntryForm({
 
   const transporterList = liveTransporters || []
   const transporterOptions = useMemo<SearchableSelectOption[]>(() => {
-    return (transporterList || []).map((t: string) => ({
-      value: t,
-      label: t,
-    }))
-  }, [transporterList])
+    const names = (transporterList || []).map((t: string) => ({ value: t, label: t }))
+    return [{ value: '', label: OWN_VEHICLE }, ...(unnamedTransporter ? [{ value: NOT_AVAILABLE, label: NOT_AVAILABLE }] : []), ...names]
+  }, [transporterList, unnamedTransporter])
 
   // Check if current lorryNumber is in master vehicles
   const isCustomLorry = useMemo(() => {
@@ -316,7 +318,7 @@ export function DispatchEntryForm({
   }
 
   // Submit handler
-  const handleSubmit = async (targetStatus: 'draft' | 'dispatched') => {
+  const handleSubmit = async (targetStatus: DispatchStatus) => {
     setErrors({})
 
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -340,10 +342,12 @@ export function DispatchEntryForm({
 
     // Master Hub transporter for the picked name. A name that is not there cannot be linked, so stop
     // here instead of saving and leaving the old transporter in place.
-    const transporterId = masterTransporters.find(
-      (t) => t.name.trim().toLowerCase() === payload.transporter.toLowerCase()
-    )?.id
-    if (payload.transporter && !transporterId) {
+    // null = own vehicle; undefined = leave the saved one alone.
+    const keepSaved = unnamedTransporter && payload.transporter === NOT_AVAILABLE
+    const transporterId = !payload.transporter
+      ? null
+      : masterTransporters.find((t) => t.name.trim().toLowerCase() === payload.transporter.toLowerCase())?.id
+    if (transporterId === undefined && !keepSaved) {
       setErrors({ transporter: 'Not in Master Hub. Add it under Master Hub › Transporters, or pick one from the list.' })
       toast.error(`"${payload.transporter}" is not a Master Hub transporter.`)
       return
@@ -395,7 +399,7 @@ export function DispatchEntryForm({
     bill_weight: billWeight,
     party_id: partyId,
     bill_number: billNumber,
-    transporter,
+    transporter: transporter || OWN_VEHICLE,
     remarks,
   }
 
@@ -627,7 +631,6 @@ export function DispatchEntryForm({
                 <Field
                   label={FIELD_LABELS.transporter}
                   htmlFor="dispatch-transporter"
-                  required
                   labelRight={<span className="text-xs text-slate-500">Select or custom</span>}
                 >
                   <SearchableSelect
@@ -783,7 +786,7 @@ export function DispatchEntryForm({
 
               <button
                 type="button"
-                onClick={() => handleSubmit('dispatched')}
+                onClick={() => handleSubmit(isEdit ? status : 'dispatched')}
                 disabled={isSaving}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
               >
@@ -845,7 +848,7 @@ export function DispatchEntryForm({
 
           <button
             type="button"
-            onClick={() => handleSubmit('dispatched')}
+            onClick={() => handleSubmit(isEdit ? status : 'dispatched')}
             disabled={isSaving}
             className="flex-1 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold text-center shadow-xs transition cursor-pointer disabled:opacity-50"
           >

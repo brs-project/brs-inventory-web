@@ -46,22 +46,22 @@ export interface InwardFormData {
   outwardChallanNo: string
   outwardTargetWeightMt?: number | ''
 
-  // Slip & meta
-  slipNumber: string
   remarks?: string
 }
 
 export interface SavedWeighbridgeRecord {
   transactionId: string
-  slipNumber: string
+  /** null on a slip reprinted from an entry that has none. */
+  slipNumber: string | null
   transactionDate: string
-  inwardTime: string
+  /** null = not kept with the entry, as are gross, tare and deduction below. */
+  inwardTime: string | null
   partyName: string
   partyCode?: string
   partyCity?: string
   qualityName: string
   qualityCode?: string
-  targetYardLot: YardLot
+  targetYardLot: string
   lorryNumber: string
   transporterName?: string
   saudaRatePerMt?: number
@@ -69,9 +69,9 @@ export interface SavedWeighbridgeRecord {
   billType?: BillType | null
   billTo?: BillTo
   shipToAddress?: string
-  grossWeightMt: number
-  tareWeightMt: number
-  deductionMt: number
+  grossWeightMt: number | null
+  tareWeightMt: number | null
+  deductionMt: number | null
   netWeightMt: number
   netWeightKg: number
   isCrossDock?: boolean

@@ -1,6 +1,8 @@
 import { databaseError } from '@lib/databaseError';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { toInvoiceRateOrNull } from '@lib/agreedRate';
+import { getISTTodayDateString } from '@lib/dateUtils';
+import { nextSlipNumber, slipPrefix } from '@lib/inwardSlip';
 import { createBillFromTicket } from './billTicketService';
 import supabase from './supabaseClient';
 
@@ -34,6 +36,7 @@ export interface InventoryTransactionRow {
     name: string;
     hsn_code?: string | null;
   } | null;
+  transporters?: { name: string } | null;
 }
 
 export interface TransactionFilters {
@@ -138,6 +141,10 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
     updated_at: row.updated_at || new Date().toISOString(),
     lorry_number: row.lorry_number || undefined,
     transporter_id: row.transporter_id ?? null,
+    transporter_name: row.transporters?.name,
+    bill_type: row.bill_type === 'NC' || row.bill_type === 'C' ? row.bill_type : null,
+    bill_to: row.bill_to === 'Ship to' || row.bill_to === 'Godown' ? row.bill_to : null,
+    bill_to_target: row.bill_to_target ?? null,
     godown_id: row.bill_to === 'Godown' && row.bill_to_target ? row.bill_to_target : undefined,
     vehicle_in_id: row.lorry_number || undefined,
     vehicle_out_id: row.transaction_type?.toUpperCase() === 'OUTWARD' ? row.lorry_number || undefined : undefined,
@@ -146,13 +153,26 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
   };
 }
 
+/** Today's next slip number, read from the database so another page, person or reload is counted. */
+export async function fetchNextSlipNumber(): Promise<string> {
+  const today = getISTTodayDateString();
+  const { data, error } = await supabase
+    .from('inventory_transactions')
+    .select('invoice_no')
+    .like('invoice_no', `${slipPrefix(today)}%`)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  if (error) throw new Error('The next slip number could not be read. Check the connection and try again.');
+  return nextSlipNumber(today, ((data as { invoice_no: string | null }[] | null) || []).map((r) => r.invoice_no));
+}
+
 /** Fetch live transactions directly from Supabase */
 export async function fetchInventoryTransactions(
   filters?: TransactionFilters
 ): Promise<InventoryTransaction[]> {
   const { data, error } = await supabase
     .from('inventory_transactions')
-    .select('*, parties(id, name, code, city), quality_grades(id, name, hsn_code)')
+    .select('*, parties(id, name, code, city), quality_grades(id, name, hsn_code), transporters(name)')
     .order('created_at', { ascending: false });
 
   if (error) {

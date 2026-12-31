@@ -113,6 +113,10 @@ export interface InventoryTransaction {
   vehicle_in_id?: string
   lorry_number?: string
   transporter_id?: string | null
+  transporter_name?: string
+  bill_type?: 'NC' | 'C' | null
+  bill_to?: 'Ship to' | 'Godown' | null
+  bill_to_target?: string | null
   bill_number?: string
   inward_weight: number
   godown_weight: number

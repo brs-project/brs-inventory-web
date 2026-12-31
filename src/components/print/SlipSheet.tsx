@@ -16,11 +16,13 @@ interface SlipSheetProps {
   /** The line that matters most, ruled off at the bottom */
   total: { label: string; value: string; note?: string }
   signatures: string[]
+  /** Small print under the total, e.g. why a figure is missing */
+  note?: string
   id?: string
 }
 
 /** A5, black and white, no money. Used for inward and dispatch slips. */
-export function SlipSheet({ title, number, stamp, rows, total, signatures, id }: SlipSheetProps) {
+export function SlipSheet({ title, number, stamp, rows, total, signatures, note, id }: SlipSheetProps) {
   return (
     <div id={id} className="slip-sheet mx-auto w-full max-w-[148mm] bg-white p-[8mm] text-[11pt] leading-snug text-black">
       <div className="mb-2 text-center">
@@ -49,6 +51,7 @@ export function SlipSheet({ title, number, stamp, rows, total, signatures, id }:
           {total.note && <span className="block text-[10pt] tabular-nums">{total.note}</span>}
         </span>
       </div>
+      {note && <p className="mt-2 text-[9pt]">{note}</p>}
 
       <div className="mt-14 grid gap-6 text-center text-[10pt]" style={{ gridTemplateColumns: `repeat(${signatures.length}, 1fr)` }}>
         {signatures.map((s) => (

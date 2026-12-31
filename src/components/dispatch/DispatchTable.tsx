@@ -25,6 +25,7 @@ import {
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { SkeletonTable } from '@components/ui/Skeleton'
+import { transporterText } from '@lib/transporterText'
 import type { DispatchEntry } from '@types'
 
 export interface DispatchTableProps {
@@ -220,9 +221,9 @@ export function DispatchTable({
         cell: ({ row }) => (
           <span
             className="italic text-xs text-zinc-600 block truncate max-w-[150px]"
-            title={row.original.transporter}
+            title={transporterText(row.original)}
           >
-            {row.original.transporter}
+            {transporterText(row.original)}
           </span>
         ),
         size: 150,
@@ -493,7 +494,7 @@ export function DispatchTable({
                     Transporter
                   </span>
                   <span className="italic text-zinc-700 truncate block">
-                    {item.transporter}
+                    {transporterText(item)}
                   </span>
                 </div>
               </div>

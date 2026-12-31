@@ -14,9 +14,10 @@ import { exportToCSV } from '@lib/exportCSV'
 import { cn } from '@lib/utils'
 import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/inventory/hub/DispatchGatePassModal'
 import { PrintableWeighbridgeSlip } from '@components/inventory/inward/PrintableWeighbridgeSlip'
-import type { SavedWeighbridgeRecord, YardLot } from '@components/inventory/inward/types'
+import type { SavedWeighbridgeRecord } from '@components/inventory/inward/types'
+import { savedPlace, slipFromEntry } from '@lib/inwardSlip'
+import type { InventoryTransaction } from '@types'
 
-const PREDEFINED_BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Open Lot']
 
 type InwardSortKey = 'date' | 'lorry' | 'supplier' | 'grade' | 'inWeight' | 'godown' | 'billNo'
 type DispatchSortKey = 'date' | 'grade' | 'lorry' | 'weight' | 'customer' | 'billNo' | 'transporter'
@@ -221,13 +222,13 @@ export function InventoryHub() {
     })
 
     const withRunningStock = sortedAsc.reduce<
-      Array<(typeof sortedAsc)[number] & { runningStock: number; assignedBay: YardLot | string }>
-    >((acc, r, idx) => {
+      Array<(typeof sortedAsc)[number] & { runningStock: number; assignedBay: string }>
+    >((acc, r) => {
       const prevTotal = acc.length > 0 ? acc[acc.length - 1].runningStock : 0
       const inWt = Number(r.inward_weight || 0)
       const outWt = Number(r.outward_weight || 0)
       const currentTotal = Math.round((prevTotal + inWt - outWt) * 1000) / 1000
-      const bay = r.godown_id || PREDEFINED_BAYS[idx % PREDEFINED_BAYS.length]
+      const bay = savedPlace(r)
       acc.push({
         ...r,
         runningStock: currentTotal,
@@ -379,27 +380,8 @@ export function InventoryHub() {
   }
 
   // Open Inward Slip Modal
-  const handleOpenSlip = (txn: any) => {
-    const wt = Number(txn.inward_weight || txn.weight_mt || 0)
-    const rec: SavedWeighbridgeRecord = {
-      transactionId: txn.id,
-      slipNumber: txn.bill_number || `WB-${txn.id.substring(0, 8)}`,
-      transactionDate: txn.transaction_date,
-      inwardTime: '12:00 PM',
-      partyName: txn.parties?.party_name || txn.parties?.name || 'Vendor',
-      partyCode: txn.parties?.party_code || txn.parties?.code,
-      partyCity: txn.parties?.city,
-      qualityName: txn.qualities?.quality_name || txn.qualities?.name || 'Scrap',
-      qualityCode: txn.qualities?.quality_code || txn.qualities?.hsn_code,
-      targetYardLot: txn.assignedBay || 'Main Yard',
-      lorryNumber: txn.lorry_number || txn.vehicle_in_id || '—',
-      grossWeightMt: wt + 10.5,
-      tareWeightMt: 10.5,
-      deductionMt: 0,
-      netWeightMt: wt,
-      netWeightKg: Math.round(wt * 1000),
-    }
-    setSelectedSlipRecord(rec)
+  const handleOpenSlip = (txn: InventoryTransaction) => {
+    setSelectedSlipRecord(slipFromEntry(txn))
     setSlipModalOpen(true)
   }
 

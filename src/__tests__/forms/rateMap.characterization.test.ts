@@ -69,7 +69,7 @@ describe('Bill-number map, keyed by COLUMN', () => {
     expect(svc).toContain('formData.outwardBillNo || formData.outward_bill_no || formData.dispatch_bill_number')
   })
   it('Inward add: has no Challan No.; slip number -> inventory_transactions.invoice_no', () => {
-    expect(FLOW).toContain('invoice_no: formData.slipNumber')
+    expect(FLOW).toContain('invoice_no: slipNumber')
     expect(QUICK).not.toMatch(/challan/i)
     expect(FLOW).not.toContain('supplierChallanNo')
     expect(SERVICE).not.toMatch(/challan/i)
