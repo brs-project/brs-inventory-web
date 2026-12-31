@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, X } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
+import { Dialog } from '@components/ui/Dialog'
+import { button, input } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 import { daysInclusive, formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { calcRateDiff, findOverlap, getEditPolicy, validateRateForm } from '@lib/partyRates'
@@ -35,8 +36,7 @@ interface PartyOption {
   is_active: boolean
 }
 
-const inputCls =
-  'h-[38px] w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 disabled:bg-slate-50 disabled:text-slate-500'
+const OFF = 'disabled:bg-slate-50 disabled:text-slate-600'
 
 function toNum(s: string): number | null {
   if (s.trim() === '') return null
@@ -54,6 +54,8 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
   const [remarks, setRemarks] = useState('')
   const [underConfirmed, setUnderConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** Something was typed or picked since it opened. */
+  const [touched, setTouched] = useState(false)
   const [serverError, setServerError] = useState('')
 
   const { data: parties = [] } = useQuery({
@@ -81,6 +83,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
     if (!open) return
     setServerError('')
     setUnderConfirmed(false)
+    setTouched(false)
     if (contract && mode === 'edit') {
       setPartyId(contract.party_id)
       setStart(contract.start_date)
@@ -154,32 +157,33 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
   const title = mode === 'edit' ? (readOnly ? 'Rate slab' : 'Edit rate slab') : mode === 'clone' ? 'Renew rate slab' : 'Add firm rate'
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && !busy && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-xl focus:outline-none"
-        >
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-            <Dialog.Title className="text-base font-semibold text-slate-900">{title}</Dialog.Title>
-            <Dialog.Close
-              aria-label="Close"
-              disabled={busy}
-              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
-            >
-              <X className="h-4 w-4" />
-            </Dialog.Close>
-          </div>
-
-          <form
-            className="flex min-h-0 flex-1 flex-col"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save()
-            }}
-          >
-            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+    <Dialog
+      open={open}
+      title={title}
+      dirty={touched && !readOnly}
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={busy} className={button()}>{readOnly ? 'Close' : 'Cancel'}</button>
+          {!readOnly && (
+            <button type="submit" form="rate-form" disabled={!valid || busy} className={button('main')}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {busy ? 'Saving' : 'Save'}
+            </button>
+          )}
+        </>
+      }
+    >
+      <form
+        id="rate-form"
+        className="space-y-4"
+        onChange={() => setTouched(true)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
               {readOnly && (
                 <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
                   This slab has expired or been switched off, so it cannot be changed. Use Renew to start a new one.
@@ -194,28 +198,28 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
               )}
 
               <div>
-                <label htmlFor="pr-firm" className="mb-1 block text-sm font-medium text-slate-700">
+                <label htmlFor="pr-firm" className="mb-1.5 block text-sm font-medium text-slate-800">
                   Firm name <span className="text-red-600">*</span>
                 </label>
                 <SearchableSelect
                   id="pr-firm"
                   options={partyOptions}
                   value={partyId}
-                  onChange={setPartyId}
+                  onChange={(id) => { setPartyId(id); setTouched(true) }}
                   placeholder="Choose a firm"
                   searchPlaceholder="Search by name or code"
                   disabled={readOnly || lockFirmStart}
                 />
                 {party && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-[13px] text-slate-600">
                     GSTIN {party.gstin || 'not on file'} · {party.city}
                   </p>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="pr-start" className="mb-1 block text-sm font-medium text-slate-700">
+                  <label htmlFor="pr-start" className="mb-1.5 block text-sm font-medium text-slate-800">
                     Start date <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -224,11 +228,11 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     value={start}
                     onChange={(e) => setStart(e.target.value)}
                     disabled={readOnly || lockFirmStart}
-                    className={inputCls}
+                    className={input(false, OFF)}
                   />
                 </div>
                 <div>
-                  <label htmlFor="pr-end" className="mb-1 block text-sm font-medium text-slate-700">
+                  <label htmlFor="pr-end" className="mb-1.5 block text-sm font-medium text-slate-800">
                     End date <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -238,18 +242,18 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     min={policy?.minEndDate && policy.minEndDate > start ? policy.minEndDate : start}
                     onChange={(e) => setEnd(e.target.value)}
                     disabled={readOnly}
-                    className={inputCls}
+                    className={input(false, OFF)}
                   />
                 </div>
               </div>
-              {errors.end_date && end !== '' && <p className="-mt-2 text-xs text-red-600">{errors.end_date}</p>}
+              {errors.end_date && end !== '' && <p className="-mt-2 text-[13px] text-red-700">{errors.end_date}</p>}
               {endTooEarly && policy?.minEndDate && (
-                <p className="-mt-2 text-xs text-red-600">
+                <p className="-mt-2 text-[13px] text-red-700">
                   The end date cannot be before {formatISTDate(policy.minEndDate)} (today or the latest bill).
                 </p>
               )}
               {days > 0 && (
-                <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[13px] font-medium text-emerald-800">
                   {days} day{days === 1 ? '' : 's'} validity
                 </span>
               )}
@@ -261,9 +265,9 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="pr-actual" className="mb-1 block text-sm font-medium text-slate-700">
+                  <label htmlFor="pr-actual" className="mb-1.5 block text-sm font-medium text-slate-800">
                     Actual rate ({rateUnit}) <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -275,11 +279,11 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     value={actual}
                     onChange={(e) => setActual(e.target.value)}
                     disabled={readOnly}
-                    className={cn(inputCls, 'tabular-nums')}
+                    className={input(false, cn(OFF, 'text-right tabular-nums'))}
                   />
                 </div>
                 <div>
-                  <label htmlFor="pr-over" className="mb-1 block text-sm font-medium text-slate-700">
+                  <label htmlFor="pr-over" className="mb-1.5 block text-sm font-medium text-slate-800">
                     Over billing rate ({rateUnit}) <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -291,12 +295,12 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     value={over}
                     onChange={(e) => setOver(e.target.value)}
                     disabled={readOnly}
-                    className={cn(inputCls, 'tabular-nums')}
+                    className={input(false, cn(OFF, 'text-right tabular-nums'))}
                   />
                 </div>
               </div>
               {(errors.actual_rate && actual !== '') || (errors.over_billing_rate && over !== '') ? (
-                <p className="-mt-2 text-xs text-red-600">Both rates must be above 0.</p>
+                <p className="-mt-2 text-[13px] text-red-700">Both rates must be above 0.</p>
               ) : null}
 
               {diff !== null && (
@@ -308,7 +312,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                   )}
                 >
                   Rate diff (Actual − Bill): <strong>{diff.toFixed(2)}</strong> {rateUnit}
-                  <span className="ml-1 text-xs">
+                  <span className="ml-1">
                     {diff < 0 ? '· over-billing' : diff > 0 ? '· under-billing' : '· no difference'}
                   </span>
                 </div>
@@ -320,14 +324,14 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                     type="checkbox"
                     checked={underConfirmed}
                     onChange={(e) => setUnderConfirmed(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-emerald-700"
+                    className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>Over Billing Rate is lower than Actual Rate. Confirm under-billing slab?</span>
                 </label>
               )}
 
               <div>
-                <label htmlFor="pr-remarks" className="mb-1 block text-sm font-medium text-slate-700">
+                <label htmlFor="pr-remarks" className="mb-1.5 block text-sm font-medium text-slate-800">
                   Remarks
                 </label>
                 <textarea
@@ -336,7 +340,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   disabled={readOnly}
-                  className={cn(inputCls, 'h-auto py-2')}
+                  className={input(false, cn(OFF, 'h-auto py-2 md:h-auto'))}
                 />
               </div>
 
@@ -345,31 +349,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                   {serverError}
                 </div>
               )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-              >
-                {readOnly ? 'Close' : 'Cancel'}
-              </button>
-              {!readOnly && (
-                <button
-                  type="submit"
-                  disabled={!valid || busy}
-                  className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {busy ? 'Saving' : 'Save'}
-                </button>
-              )}
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      </form>
+    </Dialog>
   )
 }

@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, Save, Award, FileText, IndianRupee } from 'lucide-react'
-import { cn } from '@lib/utils'
+import { Loader2 } from 'lucide-react'
+import { ActiveSwitch } from '@components/ui/ActiveSwitch'
+import { Dialog } from '@components/ui/Dialog'
+import { Facts } from '@components/ui/Facts'
+import { Field } from '@components/ui/Field'
+import { StatusDot } from '@components/ui/StatusDot'
+import { button, input } from '@components/ui/styles'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney } from '@lib/permissions'
 import type { Quality } from '@types'
@@ -56,7 +61,7 @@ export function GradeModal({
     handleSubmit,
     reset,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<GradeFormData>({
     resolver: zodResolver(gradeSchema),
     defaultValues: {
@@ -123,249 +128,79 @@ export function GradeModal({
   if (readOnly && quality) {
     const showRate = canSeeMoney(user?.role)
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200" onClick={onClose} aria-hidden="true" />
-        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
-          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60"><Award className="h-5 w-5" /></div>
-              <div>
-                <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
-                  {quality.quality_name}
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200/70">{quality.quality_code}</span>
-                </h2>
-                <p className="text-xs text-zinc-500">{quality.category || 'Grade'}</p>
-              </div>
-            </div>
-            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"><X className="h-4 w-4" /></button>
-          </div>
-          <div className="px-6 py-5 space-y-4 overflow-y-auto">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><FileText className="h-3 w-3" /> HSN Code</p>
-                <p className="text-sm text-zinc-800 font-mono">{quality.hsn_code || '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">Unit</p>
-                <p className="text-sm text-zinc-800">{quality.unit_of_measure}</p>
-              </div>
-            </div>
-            {showRate && (
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><IndianRupee className="h-3 w-3" /> Default Rate</p>
-                <p className="text-sm text-zinc-800 font-mono font-semibold">
-                  {quality.default_rate_per_kg != null ? `₹${quality.default_rate_per_kg.toFixed(2)} / kg` : '—'}
-                </p>
-              </div>
-            )}
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
-              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border', quality.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-zinc-100 text-zinc-600 border-zinc-200/80')}>
-                <span className={cn('w-1.5 h-1.5 rounded-full', quality.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
-                {quality.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-          </div>
-          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
-            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">Close</button>
-          </div>
-        </div>
-      </div>
+      <Dialog open title={quality.quality_name} description={`${quality.quality_code} · ${quality.category || 'Grade'}`} onClose={onClose} footer={<button type="button" onClick={onClose} className={button()}>Close</button>}>
+        <Facts items={[
+          ['HSN Code', quality.hsn_code || '—'],
+          ['Unit', quality.unit_of_measure],
+          ...(showRate ? [['Default Rate', quality.default_rate_per_kg ? `₹${quality.default_rate_per_kg.toFixed(2)} / kg` : '—'] as [string, string]] : []),
+          ['Status', <StatusDot key="status" active={quality.is_active} />],
+        ]} />
+      </Dialog>
     )
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/40 transition-opacity animate-in fade-in duration-200"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Modal Dialog */}
-      <div className="relative w-full max-w-[480px] bg-white rounded-md shadow-lg border border-zinc-200/90 z-50 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-900">
-                <span>{isEditing ? 'Edit grade' : 'Add grade'}</span>
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
+    <Dialog
+      open
+      wide
+      title={isEditing ? 'Edit grade' : 'Add grade'}
+      dirty={isDirty}
+      busy={isSubmitting}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={isSubmitting} className={button()}>Cancel</button>
+          <button type="submit" form="grade-form" disabled={isSubmitting} className={button('main')}>
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {isSubmitting ? 'Saving...' : isEditing ? 'Save changes' : 'Add grade'}
           </button>
+        </>
+      }
+    >
+      <form id="grade-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Code" htmlFor="grade-code" required error={errors.quality_code?.message}>
+            <input id="grade-code" type="text" {...register('quality_code')} onChange={(e) => setValue('quality_code', e.target.value.toUpperCase(), { shouldDirty: true })} className={input(!!errors.quality_code, 'font-id uppercase')} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Grade name" htmlFor="grade-name" required error={errors.quality_name?.message}>
+              <input id="grade-name" type="text" {...register('quality_name')} className={input(!!errors.quality_name)} />
+            </Field>
+          </div>
         </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
-          {/* Row 1: Code & Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">
-                Code <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                {...register('quality_code')}
-                onChange={(e) => setValue('quality_code', e.target.value.toUpperCase())}
-                placeholder="e.g. Q001"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono font-bold uppercase rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
-                  errors.quality_code ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.quality_code && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.quality_code.message}</p>
-              )}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-zinc-700 mb-1">
-                Grade name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                {...register('quality_name')}
-                placeholder="e.g. HMS 1&2 (80:20)"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
-                  errors.quality_name ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.quality_name && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.quality_name.message}</p>
-              )}
-            </div>
-          </div>
-
-          {/* Row 2: HSN Code & Default Rate per KG */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
-                HSN <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                {...register('hsn_code')}
-                placeholder="7204"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
-                  errors.hsn_code ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.hsn_code && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.hsn_code.message}</p>
-              )}
-            </div>
-
-            {canSeeMoney(user?.role) && (
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
-                Default rate (₹/kg)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  {...register('default_rate_per_kg', { valueAsNumber: true })}
-                  placeholder="0.00"
-                  className={cn(
-                    'w-full px-3 py-2 text-xs sm:text-sm font-mono font-semibold rounded-md border bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition',
-                    errors.default_rate_per_kg ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                  )}
-                />
-                <span className="absolute right-3 top-2.5 text-[11px] font-mono text-zinc-400 pointer-events-none">
-                  ₹/kg
-                </span>
-              </div>
-            </div>
-            )}
-          </div>
-
-          {/* Row 3: Unit & Category */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">Unit</label>
-              <select
-                {...register('unit_of_measure')}
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition cursor-pointer"
-              >
-                {UOMS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">Category</label>
-              <select
-                {...register('category')}
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition cursor-pointer"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Status Toggle */}
-          <div className="flex items-center justify-between p-3 rounded-md border border-zinc-200/80 bg-zinc-50/50">
-            <div>
-              <span className="text-xs font-semibold text-zinc-800 block">Active</span>
-              <span className="text-[11px] text-zinc-500 block">
-                Can be picked on inward, dispatch and bills
-              </span>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" {...register('is_active')} className="sr-only peer" />
-              <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
-          </div>
-
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-zinc-200/80 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="py-2 px-4 rounded-md border border-zinc-300 bg-white text-zinc-700 text-xs sm:text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="py-2 px-5 rounded-md bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold  transition flex items-center gap-2 disabled:opacity-70 cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-white" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4" />
-                  <span>{isEditing ? 'Save changes' : 'Add grade'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="HSN" htmlFor="grade-hsn" required error={errors.hsn_code?.message}>
+            <input id="grade-hsn" type="text" {...register('hsn_code')} className={input(!!errors.hsn_code, 'tabular-nums')} />
+          </Field>
+          {canSeeMoney(user?.role) && (
+          <Field label="Default rate (₹/kg)" htmlFor="grade-rate" error={errors.default_rate_per_kg?.message}>
+            <input
+              id="grade-rate"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={Number(quality?.default_rate_per_kg) || ''}
+              onChange={(e) => setValue('default_rate_per_kg', Number(e.target.value) || 0, { shouldDirty: true })}
+              className={input(!!errors.default_rate_per_kg, 'text-right tabular-nums')}
+            />
+          </Field>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Unit" htmlFor="grade-unit">
+            <select id="grade-unit" {...register('unit_of_measure')} className={input(false, 'cursor-pointer')}>
+              {UOMS.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
+          <Field label="Category" htmlFor="grade-category">
+            <select id="grade-category" {...register('category')} className={input(false, 'cursor-pointer')}>
+              {CATEGORIES.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </Field>
+        </div>
+        <ActiveSwitch label="Active" hint="Can be picked on inward, dispatch and bills" {...register('is_active')} />
+      </form>
+    </Dialog>
   )
 }
 

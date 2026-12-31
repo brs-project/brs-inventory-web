@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Field } from '@components/ui/Field'
+import { button, card, input } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 
 interface AddGradeRowProps {
@@ -15,9 +17,6 @@ interface AddGradeRowProps {
     is_active: boolean
   }) => Promise<unknown>
 }
-
-const field =
-  'h-[38px] rounded-lg border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
 
 /** One-line "Add grade" form that sits above the grades table. */
 export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
@@ -56,42 +55,30 @@ export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-md border border-zinc-200 bg-white p-3" aria-label="Add grade">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-sm text-zinc-600">
-          Grade name
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Heavy melting"
-            aria-invalid={!!error}
-            className={cn(field, error && 'border-red-600')}
-          />
-        </label>
-        <label className="flex w-28 flex-col gap-1 text-sm text-zinc-600">
-          HSN
-          <input value={hsn} onChange={(e) => setHsn(e.target.value)} inputMode="numeric" className={cn(field, 'tabular-nums')} />
-        </label>
+    <form onSubmit={submit} noValidate className={cn(card, 'p-3')} aria-label="Add grade">
+      <div className="grid grid-cols-2 items-end gap-3 md:flex">
+        <div className="col-span-2 md:flex-1">
+          <Field label="Grade name" htmlFor="new-grade-name">
+            <input id="new-grade-name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!error} aria-describedby={error ? 'new-grade-error' : undefined} className={input(!!error)} />
+          </Field>
+        </div>
+        <div className="md:w-28">
+          <Field label="HSN" htmlFor="new-grade-hsn">
+            <input id="new-grade-hsn" value={hsn} onChange={(e) => setHsn(e.target.value)} inputMode="numeric" className={input(false, 'tabular-nums')} />
+          </Field>
+        </div>
         {showRate && (
-          <label className="flex w-36 flex-col gap-1 text-sm text-zinc-600">
-            Default rate (₹/kg)
-            <input
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
-              inputMode="decimal"
-              className={cn(field, 'text-right tabular-nums')}
-            />
-          </label>
+          <div className="md:w-40">
+            <Field label="Default rate (₹/kg)" htmlFor="new-grade-rate">
+              <input id="new-grade-rate" value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" className={input(false, 'text-right tabular-nums')} />
+            </Field>
+          </div>
         )}
-        <button
-          type="submit"
-          disabled={busy}
-          className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className={button('main', 'col-span-2 md:h-10')}>
           Add grade
         </button>
       </div>
-      {error && <p className="mt-1.5 text-sm text-red-600">{error}</p>}
+      {error && <p id="new-grade-error" className="mt-1.5 text-sm text-red-700">{error}</p>}
     </form>
   )
 }

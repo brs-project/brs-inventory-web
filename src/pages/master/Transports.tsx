@@ -1,23 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import {
-  Truck,
-  CheckCircle2,
-  XCircle,
-  Pencil,
-  Eye,
-  EyeOff,
-  Trash2,
-  Phone,
-  User,
-  Scale,
-  Building2,
-  IndianRupee,
-  MapPin,
-  Package,
-} from 'lucide-react'
+import { Download, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@components/ui/PageHeader'
+import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
+import { StatusDot } from '@components/ui/StatusDot'
+import { button, card } from '@components/ui/styles'
 import { MasterDataTable } from '@components/master/MasterDataTable'
 import { TransportFormModal } from '@components/master/TransportFormModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
@@ -36,7 +24,9 @@ import { exportToCSV } from '@lib/exportCSV'
 import { fleetExport } from '@lib/fleetExport'
 import { NOT_AVAILABLE } from '@lib/payables'
 import { canSeeMoney, canWriteMasterData } from '@lib/permissions'
-import { cn } from '@lib/utils'
+import { formatCurrency } from '@lib/billCalculations'
+
+const NONE = <span className="text-slate-600">—</span>
 
 export function Transports() {
   const { user } = useAuth()
@@ -198,41 +188,20 @@ export function Transports() {
       {
         accessorKey: 'vehicle_number',
         header: 'Vehicle No',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/60 shrink-0">
-              <Truck className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="font-mono font-bold text-xs sm:text-sm text-zinc-900 tracking-wider">
-                {row.original.vehicle_number}
-              </span>
-              <div className="text-[11px] text-zinc-400 font-mono">
-                {row.original.material_type || 'General Fleet'}
-              </div>
-            </div>
-          </div>
-        ),
+        meta: { title: true },
+        cell: ({ row }) => <span className="whitespace-nowrap font-id font-medium">{row.original.vehicle_number}</span>,
       },
       {
         accessorKey: 'transporter_name',
         header: 'Transporter Name',
         cell: ({ row }) => {
-          const item = row.original
-          const name = item.transporter_name || item.parties?.name
-          const code = item.parties?.code
+          const name = row.original.transporter_name || row.original.parties?.name || 'Self / Own Fleet'
+          const code = row.original.parties?.code
           return (
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                <Building2 className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                <span className="truncate max-w-[200px]">{name || 'Self / Own Fleet'}</span>
-              </div>
-              {code && (
-                <span className="inline-block font-mono text-[10px] font-semibold px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200/80">
-                  {code}
-                </span>
-              )}
-            </div>
+            <span className="block max-w-[220px] truncate" title={name}>
+              {name}
+              {code && <span className="ml-1.5 font-id text-[13px] text-slate-600">{code}</span>}
+            </span>
           )
         },
       },
@@ -240,72 +209,39 @@ export function Transports() {
         id: 'driver_contact',
         header: 'Driver & Contact',
         cell: ({ row }) => {
-          const item = row.original
-          const name = item.driver_name
-          const phone = item.driver_phone
-          if (!name && !phone) return <span className="text-xs text-zinc-400">—</span>
-
+          const { driver_name: name, driver_phone: phone } = row.original
+          if (!name && !phone) return NONE
           return (
-            <div className="space-y-0.5">
-              {name && (
-                <div className="flex items-center gap-1.5 text-xs text-zinc-700 font-medium">
-                  <User className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                  <span className="truncate max-w-[140px]">{name}</span>
-                </div>
-              )}
-              {phone && (
-                <a
-                  href={'tel:' + phone}
-                  className="inline-flex items-center gap-1 font-mono text-xs text-zinc-600 hover:text-blue-600 hover:underline transition"
-                >
-                  <Phone className="h-3 w-3 text-zinc-400 shrink-0" />
-                  <span>{phone}</span>
-                </a>
-              )}
-            </div>
+            <span className="block">
+              {name && <span className="block max-w-[180px] truncate" title={name}>{name}</span>}
+              {phone && <a href={'tel:' + phone} className="block whitespace-nowrap text-[13px] tabular-nums text-slate-600 underline-offset-2 hover:underline">{phone}</a>}
+            </span>
           )
         },
       },
       {
         id: 'freight_rate',
         header: 'Freight Rate (₹/MT or Fixed ₹)',
+        meta: { align: 'right' },
         cell: ({ row }) => {
           const ratePerMt = Number(row.original.default_freight_rate_per_mt ?? 0)
           const fixedCharge = Number(row.original.fixed_trip_charge ?? 0)
-
-          if (ratePerMt === 0 && fixedCharge === 0) {
-            return <span className="text-xs text-zinc-400">—</span>
-          }
-
+          if (ratePerMt === 0 && fixedCharge === 0) return NONE
           return (
-            <div className="space-y-0.5 font-mono text-xs">
-              {ratePerMt > 0 && (
-                <div className="flex items-center gap-1 text-emerald-700 font-semibold">
-                  <IndianRupee className="h-3 w-3 text-emerald-500" />
-                  <span>{ratePerMt.toFixed(2)}/MT</span>
-                </div>
-              )}
-              {fixedCharge > 0 && (
-                <div className="flex items-center gap-1 text-blue-700 font-medium text-[11px]">
-                  <IndianRupee className="h-3 w-3 text-blue-500" />
-                  <span>{fixedCharge.toFixed(2)} Fix</span>
-                </div>
-              )}
-            </div>
+            <span className="block">
+              {ratePerMt > 0 && <span className="block">{formatCurrency(ratePerMt)}/MT</span>}
+              {fixedCharge > 0 && <span className="block">{formatCurrency(fixedCharge)} Fix</span>}
+            </span>
           )
         },
       },
       {
         accessorKey: 'default_tare_weight_mt',
         header: 'Tare Wt (MT)',
+        meta: { align: 'right' },
         cell: ({ row }) => {
           const tare = Number(row.original.default_tare_weight_mt ?? 0)
-          return (
-            <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-zinc-800">
-              <Scale className="h-3.5 w-3.5 text-zinc-400" />
-              <span>{tare > 0 ? tare.toFixed(3) + ' MT' : NOT_AVAILABLE}</span>
-            </div>
-          )
+          return tare > 0 ? tare.toFixed(3) : <span className="text-slate-600">{NOT_AVAILABLE}</span>
         },
       },
       {
@@ -313,13 +249,7 @@ export function Transports() {
         header: 'Route',
         cell: ({ row }) => {
           const route = row.original.default_route
-          if (!route) return <span className="text-xs text-zinc-400">—</span>
-          return (
-            <div className="flex items-center gap-1 text-xs text-zinc-700 font-medium">
-              <MapPin className="h-3.5 w-3.5 text-rose-500 shrink-0" />
-              <span className="truncate max-w-[150px]">{route}</span>
-            </div>
-          )
+          return route ? <span className="block max-w-[180px] truncate" title={route}>{route}</span> : NONE
         },
       },
       {
@@ -327,86 +257,26 @@ export function Transports() {
         header: 'Material',
         cell: ({ row }) => {
           const material = row.original.material_type
-          if (!material) return <span className="text-xs text-zinc-400">—</span>
-          return (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-200/80">
-              <Package className="h-3 w-3 text-zinc-400" />
-              {material}
-            </span>
-          )
+          return material ? <span className="block max-w-[140px] truncate" title={material}>{material}</span> : NONE
         },
       },
       {
         accessorKey: 'is_active',
         header: 'Status',
-        cell: ({ row }) => {
-          const isActive = row.original.is_active
-          return (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border select-none',
-                isActive
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                  : 'bg-zinc-100 text-zinc-600 border-zinc-200/80'
-              )}
-            >
-              <span
-                className={cn(
-                  'w-1.5 h-1.5 rounded-full shrink-0',
-                  isActive ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'
-                )}
-              />
-              <span>{isActive ? 'Active' : 'Inactive'}</span>
-            </span>
-          )
-        },
+        cell: ({ row }) => <StatusDot active={row.original.is_active} />,
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: () => <span className="sr-only">Actions</span>,
         enableSorting: false,
         cell: ({ row }) => {
           const item = row.original
+          const items: RowMenuItem[] = [{ label: canEditTransports ? 'Edit' : 'View', onClick: () => handleOpenEdit(item) }]
+          if (canEditTransports) items.push({ label: item.is_active ? 'Mark inactive' : 'Mark active', onClick: () => void handleToggleStatus(item) })
+          if (isAdmin) items.push({ label: 'Delete', danger: true, onClick: () => handleOpenDelete(item) })
           return (
-            <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
-              {/* Edit Button */}
-              <button
-                type="button"
-                onClick={() => handleOpenEdit(item)}
-                title="Edit Transport"
-                className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-
-              {/* Toggle Status Button (Admin and Manager) */}
-              {canEditTransports && (
-                <button
-                  type="button"
-                  onClick={() => handleToggleStatus(item)}
-                  title={item.is_active ? 'Deactivate Vehicle' : 'Activate Vehicle'}
-                  className={cn(
-                    'p-1.5 rounded-lg transition cursor-pointer',
-                    item.is_active
-                      ? 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
-                      : 'text-emerald-600 hover:bg-emerald-50'
-                  )}
-                >
-                  {item.is_active ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                </button>
-              )}
-
-              {/* Delete Button (Admin only) */}
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenDelete(item)}
-                  title="Delete Transport"
-                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
+            <div className="flex justify-end">
+              <RowMenu items={items} label={`Actions for ${item.vehicle_number}`} />
             </div>
           )
         },
@@ -419,88 +289,36 @@ export function Transports() {
   const noCount = loadFailed || (isLoading && transports.length === 0)
 
   return (
-    <div className="space-y-4 select-none pb-12">
-      {/* Top Header */}
+    <div className="space-y-4">
       <PageHeader
         title="Transports &amp; Logistics Master"
-        subtitle={`Manage fleet lorries, transporter contracts, tare weights, ${showCharges ? 'freight charges, ' : ''}and driver records.`}
+        subtitle={`Lorries, transporters, drivers, tare weights${showCharges ? ' and freight charges' : ''}.`}
+        actions={!loadFailed && (
+          <>
+            <button type="button" onClick={handleExportCSV} className={button()}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </button>
+            {canEditTransports && (
+              <button type="button" onClick={handleOpenCreate} className={button('main')}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Transport
+              </button>
+            )}
+          </>
+        )}
       />
 
-      {/* KPI Cards */}
-      {!noCount && <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-              <Truck className="h-5 w-5" />
+      {!noCount && (
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {([['Total Fleet', stats.total], ['Active in Trips', stats.active], ['Suspended / Inactive', stats.inactive], ['Transporters', stats.uniqueTransporters]] as const).map(([label, count]) => (
+            <div key={label} className={`${card} px-4 py-3`}>
+              <dt className="text-sm text-slate-600">{label}</dt>
+              <dd className="text-xl font-semibold tabular-nums text-slate-900">{count}</dd>
             </div>
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Total Fleet
-              </p>
-              <p className="text-xl sm:text-2xl font-extrabold text-zinc-900 font-sans">
-                {stats.total}
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-semibold text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-lg">
-            Registered
-          </span>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Active in Trips
-              </p>
-              <p className="text-xl sm:text-2xl font-extrabold text-emerald-600 font-sans">
-                {stats.active}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200">
-              <XCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Suspended / Inactive
-              </p>
-              <p className="text-xl sm:text-2xl font-extrabold text-zinc-700 font-sans">
-                {stats.inactive}
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-semibold text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded-lg">
-            Off-duty
-          </span>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                Transporters
-              </p>
-              <p className="text-xl sm:text-2xl font-extrabold text-purple-700 font-sans">
-                {stats.uniqueTransporters}
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg">
-            Agencies
-          </span>
-        </div>
-      </div>}
+          ))}
+        </dl>
+      )}
 
       {/* Modern Data Table */}
       <MasterDataTable
@@ -509,7 +327,7 @@ export function Transports() {
         isLoading={isLoading}
         loadError={loadFailed ? 'The transports could not be loaded. Check the connection.' : undefined}
         onRetry={() => void loadTransports()}
-        searchPlaceholder="Search vehicle plate, transporter, driver, phone, route, material..."
+        searchPlaceholder="Search lorry, transporter, driver, phone, route"
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
@@ -519,10 +337,6 @@ export function Transports() {
           active: stats.active,
           inactive: stats.inactive,
         }}
-        onAdd={canEditTransports && !loadFailed ? handleOpenCreate : undefined}
-        addButtonLabel="Add Transport"
-        onExport={loadFailed ? undefined : handleExportCSV}
-        exportButtonLabel="Export CSV"
         emptyTitle="No transport vehicles found"
         emptyDescription="There are no registered transport vehicles matching your criteria. Add a vehicle to begin tracking logistics movements."
       />
