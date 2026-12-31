@@ -2,7 +2,7 @@
 /** The shared look on its first two screens, the Inward list and Add inward: what a person can do, not how it is painted. */
 import { createElement } from 'react'
 import { Route, Routes } from 'react-router-dom'
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getISTTodayDateString } from '@lib/dateUtils'
@@ -12,6 +12,9 @@ import { fixtures, resetStub, writes } from '../test/supabaseStub'
 vi.mock('@/services/supabaseClient', async () => (await import('../test/supabaseStub')).moduleMock)
 vi.mock('sonner', () => ({ toast: { error: () => {}, success: () => {}, info: () => {}, warning: () => {} } }))
 
+import type { InventoryTransaction } from '@types'
+import { getTransactionCSVData, getTransactionsExcelConfig, getTransactionsPDFConfig } from '@lib/reportConfigs'
+import { CardTable } from '../components/ui/CardTable'
 import { AddTransaction } from '../pages/inventory/AddTransaction'
 import { ViewTransactions } from '../pages/inventory/ViewTransactions'
 
@@ -47,6 +50,27 @@ describe('Inward list', () => {
     expect(screen.getAllByText('Received')).toHaveLength(2)
     expect(screen.getAllByText('Cancelled')).toHaveLength(2)
     expect(container.textContent).not.toMatch(/Void|✓ Done|Godown|Variance/i)
+  })
+
+  it('has no Stock column: it only repeated the weight', async () => {
+    const { container } = await list()
+    expect(container.textContent).not.toMatch(/Stock/)
+    const row = inward(1, 'Completed')
+    const txn = { id: row.id, transaction_date: row.transaction_date, status: 'completed', inward_weight: 5, net_stock: 5 } as unknown as InventoryTransaction
+    const files = [getTransactionCSVData([txn]).headers.map((h) => h.label), getTransactionsExcelConfig([txn]).headers.map((h) => h.label), getTransactionsPDFConfig([txn]).columns.map((c) => c.header)]
+    for (const names of files) expect(names.join()).not.toMatch(/Stock/)
+  })
+
+  it('the details panel uses the same status words as the list', async () => {
+    await list()
+    const user = userEvent.setup()
+    for (const word of ['Received', 'Draft', 'Cancelled']) {
+      const row = within(screen.getByRole('table')).getByText(word).closest('tr') as HTMLElement
+      await user.click(within(row).getByTitle('View details'))
+      expect(within(await screen.findByRole('dialog')).getByText(word)).toBeTruthy()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
   })
 
   it('columns are sorted from the keyboard, and say how', async () => {
@@ -103,5 +127,18 @@ describe('Add inward', () => {
       expect(screen.getByLabelText(name).matches('input,button'), name).toBe(true)
     expect(container.querySelectorAll('input[placeholder^="0"]')).toHaveLength(0)
     expect(container.textContent).not.toContain('0.000')
+  })
+})
+
+describe('a report table on a phone', () => {
+  it('names each cell after its heading, also in a total row that joins columns', () => {
+    const cell = (text: string, colSpan = 1) => createElement('td', { key: text, colSpan }, text)
+    render(createElement(CardTable, null,
+      createElement('thead', null, createElement('tr', null, ['Grade', 'Deals', 'Weight (MT)'].map((h) => createElement('th', { key: h }, h)))),
+      createElement('tbody', null, createElement('tr', null, cell('HMS'), cell('4'), cell('12.350'))),
+      createElement('tfoot', null, createElement('tr', null, cell('Total', 2), cell('99.000')))))
+    expect(screen.getByText('HMS').dataset.card).toBe('title')
+    expect(screen.getByText('12.350').dataset.label).toBe('Weight (MT)')
+    expect(screen.getByText('99.000').dataset.label).toBe('Weight (MT)')
   })
 })

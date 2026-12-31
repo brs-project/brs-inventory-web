@@ -4,7 +4,6 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
-import { Sparkles, Trash2, RotateCcw } from 'lucide-react'
 import { PartyFormModal } from '@components/master/PartyFormModal'
 import { QualityFormModal } from '@components/master/QualityFormModal'
 import { useParties, useQualities, useVehicles } from '@hooks/useMasterData'
@@ -15,6 +14,7 @@ import type { Party, Quality } from '@types'
 import { TransactionFormLayout } from './transaction-form/TransactionFormLayout'
 import { BasicInfoSection } from './transaction-form/sections/BasicInfoSection'
 import { TransactionPreview } from './transaction-form/preview/TransactionPreview'
+import { DraftNotice } from '@components/ui/DraftNotice'
 import { FormActions } from './transaction-form/FormActions'
 
 /** Only what the database stores. Remarks, godown and outward details have no column, so they are not asked for. */
@@ -53,6 +53,8 @@ const DRAFT_STORAGE_KEY = 'inventory_transaction_form_draft_v1'
 
 export interface TransactionFormProps {
   onSuccess?: (billNumber: string) => void
+  /** Leaves without saving. */
+  onCancel?: () => void
   initialValues?: Partial<TransactionFormData>
   transactionId?: string
   isEditing?: boolean
@@ -60,6 +62,7 @@ export interface TransactionFormProps {
 
 export function TransactionForm({
   onSuccess,
+  onCancel,
   initialValues,
   transactionId,
   isEditing = false,
@@ -354,40 +357,14 @@ export function TransactionForm({
     <div className="space-y-4">
       {/* Draft Recovery Banner */}
       {hasDraftAvailable && (
-        <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50/90 border border-amber-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-150 select-none">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-amber-100 text-amber-700 shrink-0">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-amber-950">
-                You have an unsaved draft from {draftSavedAt}
-              </p>
-              <p className="text-[11px] text-amber-700">
-                Resume from previous state or discard to start clean.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-            <button
-              type="button"
-              onClick={handleDiscardDraft}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Discard</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResumeDraft}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-semibold transition shadow-2xs cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Resume Draft</span>
-            </button>
-          </div>
-        </div>
+        <DraftNotice
+          title={`You have an unsaved draft from ${draftSavedAt}`}
+          text="Resume from previous state or discard to start clean."
+          restoreLabel="Resume Draft"
+          discardLabel="Discard"
+          onRestore={handleResumeDraft}
+          onDiscard={handleDiscardDraft}
+        />
       )}
 
       {/* Main Two-Column Layout */}
@@ -416,6 +393,7 @@ export function TransactionForm({
                 isSaving={isSaving}
                 isEditing={isEditing}
                 onClear={isEditing ? undefined : handleClearForm}
+                onCancel={onCancel}
                 onSaveDraft={handleSaveAsDraft}
                 onSaveCompleted={handleSaveAsCompleted}
               />

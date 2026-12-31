@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
+import { INWARD_STATUS } from '@lib/entryStatus'
+import { Badge } from '@components/ui/Badge'
 import { button, iconButton } from '@components/ui/styles'
 import { savedPlace } from '@lib/inwardSlip'
 import type { InventoryTransaction } from '@types'
@@ -76,7 +78,7 @@ export function TransactionDetailModal({
       />
 
       {/* Slide-In Drawer Panel from Right */}
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="inward-details-title" tabIndex={-1} className="print-alone outline-none fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="inward-details-title" tabIndex={-1} className="print-alone outline-none fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in fade-in sm:slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
         {/* Panel Header */}
         <div className="px-5 py-4 border-b border-zinc-200 flex items-start justify-between bg-white shrink-0">
           <div className="space-y-1 min-w-0 pr-2">
@@ -93,21 +95,7 @@ export function TransactionDetailModal({
               </span>
               <span className="text-zinc-300">&bull;</span>
               {/* Status Badge */}
-              {transaction.status === 'completed' && (
-                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.2 rounded-full">
-                  ✓ Done
-                </span>
-              )}
-              {transaction.status === 'draft' && (
-                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-0.2 rounded-full">
-                  ◌ Draft
-                </span>
-              )}
-              {transaction.status === 'cancelled' && (
-                <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.2 rounded-full">
-                  ✕ Void
-                </span>
-              )}
+              <Badge tone={INWARD_STATUS[transaction.status].tone}>{INWARD_STATUS[transaction.status].word}</Badge>
             </div>
           </div>
 

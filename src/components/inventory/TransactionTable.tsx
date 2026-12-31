@@ -9,14 +9,17 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import { ChevronDown, ChevronUp, ChevronsUpDown, Eye, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Eye, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { ActionMenu } from '@components/ui/ActionMenu'
-import { Badge, type BadgeTone } from '@components/ui/Badge'
+import { Badge } from '@components/ui/Badge'
 import { LoadingState } from '@components/ui/LoadingState'
 import { Pagination } from '@components/ui/Pagination'
+import { SortButton } from '@components/ui/SortButton'
+import { ariaSort } from '@lib/sort'
 import { card, iconButton, input, table as look } from '@components/ui/styles'
 import { useAuth } from '@hooks/useAuth'
 import { formatISTDate } from '@lib/dateUtils'
+import { INWARD_STATUS } from '@lib/entryStatus'
 import { canEnterWeights } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import type { InventoryTransaction } from '@types'
@@ -34,14 +37,7 @@ export interface TransactionTableProps {
   onResetFilters?: () => void
 }
 
-const STATUS: Record<InventoryTransaction['status'], { word: string; tone: BadgeTone }> = {
-  completed: { word: 'Received', tone: 'done' },
-  draft: { word: 'Draft', tone: 'off' },
-  cancelled: { word: 'Cancelled', tone: 'off' },
-}
-
 const mt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-const signed = (n: number) => (n > 0 ? `+${mt(n)}` : mt(n))
 const round = (n: number) => Math.round(n * 1000) / 1000
 const supplierOf = (t: InventoryTransaction) => t.parties?.party_name || t.party_id
 const gradeOf = (t: InventoryTransaction) => t.qualities?.quality_name || t.quality_id
@@ -54,7 +50,6 @@ const COLUMNS: ColumnDef<InventoryTransaction>[] = [
   { accessorKey: 'bill_number' },
   { id: 'quality_name', accessorFn: gradeOf },
   { accessorKey: 'inward_weight' },
-  { accessorKey: 'net_stock' },
 ]
 
 export function TransactionTable({
@@ -83,7 +78,6 @@ export function TransactionTable({
     return {
       received: received.length,
       inward: round(received.reduce((sum, r) => sum + (r.inward_weight || 0), 0)),
-      netStock: round(received.reduce((sum, r) => sum + (r.net_stock || 0), 0)),
     }
   }, [data])
 
@@ -113,20 +107,13 @@ export function TransactionTable({
   const rows = table.getRowModel().rows.map((r) => r.original)
 
   const sorted = (id: string) => table.getColumn(id)?.getIsSorted() || false
-  const ariaSort = (id: string) => ({ asc: 'ascending', desc: 'descending', none: 'none' } as const)[sorted(id) || 'none']
-  const sortButton = (id: string, label: string) => {
-    const Icon = { asc: ChevronUp, desc: ChevronDown, none: ChevronsUpDown }[sorted(id) || 'none']
-    return (
-      <button type="button" onClick={() => table.getColumn(id)?.toggleSorting()} className="inline-flex cursor-pointer items-center gap-1 rounded hover:text-slate-950">
-        {label}
-        <Icon className={cn('h-3.5 w-3.5 print:hidden', sorted(id) ? 'text-primary' : 'text-slate-400')} aria-hidden="true" />
-      </button>
-    )
-  }
+  const sortButton = (id: string, label: string) => (
+    <SortButton dir={sorted(id)} onClick={() => table.getColumn(id)?.toggleSorting()}>{label}</SortButton>
+  )
 
   const status = (txn: InventoryTransaction) => (
     <span className="inline-flex flex-col items-start gap-1">
-      <Badge tone={STATUS[txn.status].tone}>{STATUS[txn.status].word}</Badge>
+      <Badge tone={INWARD_STATUS[txn.status].tone}>{INWARD_STATUS[txn.status].word}</Badge>
       {dupIds.has(txn.id) && (
         <span className="text-xs font-medium text-amber-800" title="Same date, supplier, grade, lorry and weight as another row">
           Possible duplicate
@@ -142,9 +129,6 @@ export function TransactionTable({
   )
 
   const weightIn = (txn: InventoryTransaction) => (txn.inward_weight ? mt(txn.inward_weight) : '—')
-  const stock = (txn: InventoryTransaction) => (
-    <span className={cn('font-medium', txn.net_stock >= 0 ? 'text-green-700' : 'text-red-700')}>{signed(txn.net_stock)}</span>
-  )
 
   /** Clicks here must not also open the row. */
   const actions = (txn: InventoryTransaction) => (
@@ -218,21 +202,20 @@ export function TransactionTable({
             <table className={look.root}>
               <thead className={look.head}>
                 <tr>
-                  <th aria-sort={ariaSort('transaction_date')} className={look.th}>{sortButton('transaction_date', 'Date')}</th>
-                  <th aria-sort={sorted('bill_number') ? ariaSort('bill_number') : ariaSort('party_name')} className={look.th}>
+                  <th aria-sort={ariaSort(sorted('transaction_date'))} className={look.th}>{sortButton('transaction_date', 'Date')}</th>
+                  <th aria-sort={sorted('bill_number') ? ariaSort(sorted('bill_number')) : ariaSort(sorted('party_name'))} className={look.th}>
                     <span className="inline-flex items-center gap-3">
                       {sortButton('party_name', 'Supplier')}
                       {sortButton('bill_number', 'Bill no.')}
                     </span>
                   </th>
-                  <th aria-sort={ariaSort('quality_name')} className={look.th}>
+                  <th aria-sort={ariaSort(sorted('quality_name'))} className={look.th}>
                     <span className="inline-flex items-center gap-3">
                       Lorry no.
                       {sortButton('quality_name', 'Grade')}
                     </span>
                   </th>
-                  <th aria-sort={ariaSort('inward_weight')} className={cn(look.th, 'text-right')}>{sortButton('inward_weight', 'Weight in (MT)')}</th>
-                  <th aria-sort={ariaSort('net_stock')} className={cn(look.th, 'text-right')}>{sortButton('net_stock', 'Stock (MT)')}</th>
+                  <th aria-sort={ariaSort(sorted('inward_weight'))} className={cn(look.th, 'text-right')}>{sortButton('inward_weight', 'Weight in (MT)')}</th>
                   <th className={look.th}>Status</th>
                   <th className={cn(look.th, look.pinned, 'bg-slate-50')}><span className="sr-only">Actions</span></th>
                 </tr>
@@ -250,7 +233,6 @@ export function TransactionTable({
                       <span className="block text-[13px] text-slate-600">{gradeOf(txn)}</span>
                     </td>
                     <td className={cn(look.td, look.number, 'font-medium')}>{weightIn(txn)}</td>
-                    <td className={cn(look.td, look.number)}>{stock(txn)}</td>
                     <td className={look.td}>{status(txn)}</td>
                     <td className={cn(look.td, look.pinned, 'bg-white pr-2 group-hover:bg-slate-50')}>{actions(txn)}</td>
                   </tr>
@@ -262,7 +244,6 @@ export function TransactionTable({
                     Total, completed only ({totals.received} of {data.length} {data.length === 1 ? 'entry' : 'entries'})
                   </td>
                   <td className={cn(look.td, look.number)}>{mt(totals.inward)}</td>
-                  <td className={cn(look.td, look.number, totals.netStock < 0 && 'text-red-700')}>{signed(totals.netStock)}</td>
                   <td />
                   <td className={cn(look.pinned, 'bg-slate-50')} />
                 </tr>
@@ -288,7 +269,6 @@ export function TransactionTable({
                   </span>
                   <span className="shrink-0 text-right tabular-nums">
                     <span className="block text-base font-semibold text-slate-900">{weightIn(txn)}{txn.inward_weight ? ' MT' : ''}</span>
-                    <span className="text-[13px] text-slate-600">Stock {stock(txn)} MT</span>
                   </span>
                 </div>
                 <div className="-mr-3 mt-1">{actions(txn)}</div>

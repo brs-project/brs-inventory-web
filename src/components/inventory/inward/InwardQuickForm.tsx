@@ -12,9 +12,6 @@ import { FIELD_LABELS } from '@lib/fieldLabels'
 import { BILL_TO_HELP, BILL_TYPE_HELP, NOT_SET } from '@lib/inwardBillFields'
 import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 
-/** The picker's hint text, dark enough to read. */
-const PICKER = '[&>button_.text-slate-400]:text-slate-500'
-
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
 
 export interface InwardQuickFormProps {
@@ -248,7 +245,6 @@ export function InwardQuickForm({
           <Field label={FIELD_LABELS.supplier} htmlFor="inward-party">
             <div data-seq={seq('party')}>
               <SearchableSelect
-                className={PICKER}
                 id="inward-party"
                 options={partyOptions}
                 value={values.partyId}
@@ -288,7 +284,6 @@ export function InwardQuickForm({
           <Field label={FIELD_LABELS.grade} htmlFor="inward-grade">
             <div data-seq={seq('grade')}>
               <SearchableSelect
-                className={PICKER}
                 id="inward-grade"
                 options={gradeOptions}
                 value={values.qualityGradeId}
@@ -456,7 +451,6 @@ export function InwardQuickForm({
             <Field label={FIELD_LABELS.godownBay} htmlFor="inward-bay" help="Where this load is unloaded.">
               <div data-seq={seq('shipTo')}>
                 <SearchableSelect
-                  className={PICKER}
                   id="inward-bay"
                   options={BAYS.map((b) => ({ value: b, label: b }))}
                   value={values.targetYardLot}
@@ -486,7 +480,6 @@ export function InwardQuickForm({
           <Field label={FIELD_LABELS.transporter} htmlFor="inward-transporter" help="Leave empty for your own lorry.">
             <div data-seq={seq('transporter')}>
               <SearchableSelect
-                className={PICKER}
                 id="inward-transporter"
                 enterSkips
                 options={transporterOptions}

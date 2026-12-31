@@ -28,9 +28,6 @@ export function InwardSection({
     <FormSection
       title="Step 2: Additional Yard Loading (Our Godown Stock)"
       subtitle="Material added from internal warehouse inventory onto the lorry alongside inward goods"
-      dotColor="bg-emerald-500"
-      badgeText="STOCK DEPLETION"
-      badgeColor="bg-emerald-50 text-emerald-700 border border-emerald-200/60"
     >
       {/* Row 1: Source Godown & Material Loaded from Godown */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

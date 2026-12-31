@@ -132,6 +132,10 @@ describe('Detail boxes', () => {
     expect(page()).not.toMatch(/Main Yard|Loaded from Godown|RECONCILIATION|Pending Dispatch/i)
     expect(page()).toContain('12.000 MT')
   })
+  it('Inward details never start off the side of a phone, which made the whole page twice as wide', () => {
+    renderApp(createElement(TransactionDetailModal, { open: true, onClose: () => {}, transaction: mapRowToTransaction(txnRow() as never) }), 'admin')
+    expect(screen.getByRole('dialog').classList.contains('slide-in-from-right')).toBe(false)
+  })
   it('B25: Dispatch shows nothing that is not stored', () => {
     renderApp(createElement(DispatchDetailModal, { open: true, onClose: () => {}, dispatch: mapRowToDispatchEntry(dispRow() as never) }), 'admin')
     expect(page()).not.toMatch(/Created by|System|Scrap|Gate Notes|remarks/i)
