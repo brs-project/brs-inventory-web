@@ -31,7 +31,10 @@ import {
   type CreateTransportInput,
 } from '@/services/transportService'
 import { useAuth } from '@hooks/useAuth'
+import { getISTTodayDateString } from '@lib/dateUtils'
+import { exportToCSV } from '@lib/exportCSV'
 import { fleetExport } from '@lib/fleetExport'
+import { NOT_AVAILABLE } from '@lib/payables'
 import { canSeeMoney, canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 
@@ -181,18 +184,9 @@ export function Transports() {
       return
     }
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      fleetExport(filteredData, showCharges).map((e, i) => e.map((val) => (i === 0 ? String(val) : '"' + String(val).replace(/"/g, '""') + '"')).join(',')).join('\n')
-
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', 'transports_fleet_' + new Date().toISOString().slice(0, 10) + '.csv')
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    toast.success('Exported ' + filteredData.length + ' transport records to CSV')
+    const [head, ...lines] = fleetExport(filteredData, showCharges)
+    const headers = head.map((label, i) => ({ key: String(i), label: String(label) }))
+    exportToCSV(lines.map((cells) => Object.fromEntries(cells.map((c, i) => [String(i), c]))), `transports_fleet_${getISTTodayDateString()}`, headers)
   }
 
   // TanStack Columns Configuration
@@ -306,7 +300,7 @@ export function Transports() {
           return (
             <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-zinc-800">
               <Scale className="h-3.5 w-3.5 text-zinc-400" />
-              <span>{tare > 0 ? tare.toFixed(3) + ' MT' : '0.000 MT'}</span>
+              <span>{tare > 0 ? tare.toFixed(3) + ' MT' : NOT_AVAILABLE}</span>
             </div>
           )
         },
@@ -461,9 +455,6 @@ export function Transports() {
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg">
-            Gate OK
-          </span>
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">

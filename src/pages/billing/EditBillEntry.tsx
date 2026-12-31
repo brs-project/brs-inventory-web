@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router-dom'
@@ -84,7 +85,7 @@ export function EditBillEntry() {
       {/* PAGE HEADER */}
       <PageHeader
         title={`Edit Bill — ${entry.party_code} | ${formattedDate}`}
-        subtitle={`Editing invoice ${entry.bill_number || 'reference'} (${entry.parties?.party_name || 'Party'})`}
+        subtitle={`Editing invoice ${entry.bill_number || 'reference'} (${entry.parties?.party_name || NOT_AVAILABLE})`}
         actions={
           <button
             type="button"

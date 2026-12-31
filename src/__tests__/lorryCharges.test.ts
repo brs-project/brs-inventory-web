@@ -83,15 +83,14 @@ describe('lorry list export', () => {
   it.each(['operator', 'viewer'])('has no freight or trip charge for %s', (role) => {
     const [headers, ...rows] = fleetExport([row], canSeeMoney(role))
     expect(headers.join()).not.toMatch(/freight|charge|rate/i)
-    expect(rows[0]).not.toContain(2600)
-    expect(rows[0]).not.toContain(410)
+    expect(rows[0].join('|')).not.toMatch(/2600|410/)
     expect(rows[0]).toHaveLength(headers.length)
   })
 
   it.each(['admin', 'manager', 'accountant', 'auditor'])('keeps both for %s', (role) => {
     const [headers, ...rows] = fleetExport([row], canSeeMoney(role))
-    expect(rows[0][headers.indexOf('Freight Rate (INR/MT)')]).toBe(410)
-    expect(rows[0][headers.indexOf('Fixed Trip Charge (INR)')]).toBe(2600)
+    expect(rows[0][headers.indexOf('Freight Rate (INR/MT)')]).toBe('410.00')
+    expect(rows[0][headers.indexOf('Fixed Trip Charge (INR)')]).toBe('2600.00')
     expect(rows[0]).toHaveLength(headers.length)
   })
 })

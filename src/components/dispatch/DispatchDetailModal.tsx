@@ -1,5 +1,5 @@
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import {
@@ -10,9 +10,9 @@ import {
   Tag,
   Truck,
   Scale,
-  User,
   Clock,
 } from 'lucide-react'
+import { NOT_AVAILABLE } from '@lib/payables'
 import { transporterText } from '@lib/transporterText'
 import type { DispatchEntry } from '@types'
 
@@ -28,6 +28,7 @@ export function DispatchDetailModal({
   dispatch,
 }: DispatchDetailModalProps) {
   const { user: authUser } = useAuth()
+  const { pathname, search } = useLocation()
   if (!open || !dispatch) return null
 
   const handlePrint = () => {
@@ -107,14 +108,7 @@ export function DispatchDetailModal({
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">
                     Material Grade
                   </span>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-sm font-bold text-zinc-900">
-                      {dispatch.qualities?.quality_name || dispatch.quality_id}
-                    </span>
-                    <span className="px-1.5 py-0.2 rounded text-[9.5px] font-semibold uppercase bg-slate-200/80 text-zinc-700 border border-slate-300/80">
-                      {dispatch.qualities?.category || 'Scrap'}
-                    </span>
-                  </div>
+                  <p className="text-sm font-bold text-zinc-900 mt-0.5">{dispatch.qualities?.quality_name || NOT_AVAILABLE}</p>
                 </div>
 
                 <div>
@@ -122,7 +116,7 @@ export function DispatchDetailModal({
                     Party / Customer Name
                   </span>
                   <p className="text-sm font-bold text-zinc-900 mt-0.5">
-                    {dispatch.parties?.party_name || dispatch.party_id}
+                    {dispatch.parties?.party_name || NOT_AVAILABLE}
                   </p>
                   {(dispatch.parties?.party_code || dispatch.parties?.city) && (
                     <p className="text-xs text-zinc-500 font-mono mt-0.5">
@@ -211,21 +205,11 @@ export function DispatchDetailModal({
             </div>
           </div>
 
-          {/* 4. REMARKS */}
-          <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase block">
-              Gate Notes &amp; Remarks
-            </span>
-            <p className="text-xs text-zinc-700 leading-relaxed">
-              {dispatch.remarks ? dispatch.remarks : <span className="italic text-slate-400">(no remarks recorded)</span>}
-            </p>
-          </div>
-
-          {/* 5. AUDIT TIMESTAMPS */}
+          {/* 4. AUDIT TIMESTAMPS */}
           <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-400">
             <div className="flex items-center gap-1.5">
-              <User className="h-3.5 w-3.5" />
-              <span>Created by: <strong className="text-zinc-700">{dispatch.created_by}</strong> ({formattedCreated})</span>
+              <Clock className="h-3.5 w-3.5" />
+              <span>Added: {formattedCreated}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5" />
@@ -248,6 +232,7 @@ export function DispatchDetailModal({
             {canEnterWeights(authUser?.role) && (
             <Link
               to={`/dispatch/edit/${dispatch.id}`}
+              state={{ from: pathname + search }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition cursor-pointer shadow-2xs"
             >
               <Pencil className="h-3.5 w-3.5 text-amber-700" />

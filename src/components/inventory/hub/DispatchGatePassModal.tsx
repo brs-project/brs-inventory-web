@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { X, Printer } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet } from '@components/print/SlipSheet'
@@ -69,7 +70,7 @@ export function DispatchGatePassModal({ open, onClose, item }: DispatchGatePassM
               { label: 'Lorry no.', value: item.lorry_no, mono: true },
               { label: 'Buyer', value: item.party_name },
               { label: 'Grade', value: item.quality_name },
-              { label: 'Transporter', value: item.transporter_name || 'Own vehicle' },
+              { label: 'Transporter', value: item.transporter_name || NOT_AVAILABLE },
             ]}
             total={{
               label: 'Weight on bill',

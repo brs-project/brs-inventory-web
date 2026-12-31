@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { databaseError } from '@lib/databaseError';
 import supabase from './supabaseClient';
 import { useAuthStore } from '../store/authStore';
@@ -236,10 +237,10 @@ export function mapRowToBillEntry(row: BillSettlementRow, rateVisible: boolean =
     billing_type: billingType,
     payment_status: paymentStatus,
     rtgs_reference: row.bank_utr || undefined,
-    created_by: 'System',
+    created_by: NOT_AVAILABLE,
     remarks: row.notes || undefined,
-    created_at: row.created_at || new Date().toISOString(),
-    updated_at: row.settled_at || row.created_at || new Date().toISOString(),
+    created_at: row.created_at || '',
+    updated_at: row.settled_at || row.created_at || '',
     parties: party,
     qualities: row.quality_grades
       ? { quality_name: row.quality_grades.name } as any

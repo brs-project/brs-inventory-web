@@ -74,7 +74,7 @@ export function mapGradeRowToModel(item: any, rates?: Map<string, number>): Qual
     quality_code: item.quality_code || name,
     quality_name: name,
     unit_of_measure: item.unit_of_measure || 'MT',
-    category: item.category || 'Scrap',
+    category: item.category || undefined,
     description:
       item.description || (rate > 0 ? `HSN: ${hsn} | Rate: ₹${rate.toFixed(2)}/kg` : `HSN: ${hsn}`),
     hsnCode: hsn,

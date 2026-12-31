@@ -39,7 +39,7 @@ export function prepareTransactionExportRows(transactions: InventoryTransaction[
     party_name: t.parties?.party_name || '—',
     party_code: t.parties?.party_code || '—',
     quality_name: t.qualities?.quality_name || '—',
-    quality_category: t.qualities?.category || 'Scrap',
+    quality_category: t.qualities?.category || NOT_AVAILABLE,
     bill_number: t.bill_number || '—',
     lorry_in: t.vehicles_in?.lorry_number || t.vehicle_in_id || '—',
     inward_weight: t.inward_weight || 0,
@@ -247,7 +247,7 @@ export function prepareStockExportRows(rows: QualityStockRow[]) {
     exportData.push({
       quality_name: r.quality.quality_name,
       quality_code: r.quality.quality_code,
-      category: r.quality.category || 'Scrap',
+      category: r.quality.category || NOT_AVAILABLE,
       godown_name: 'All Assigned Bays',
       totalInward: r.totalInward,
       totalOutward: r.totalOutward,
@@ -260,7 +260,7 @@ export function prepareStockExportRows(rows: QualityStockRow[]) {
       exportData.push({
         quality_name: `  ↳ ${r.quality.quality_name} (${gb.godown.godown_code})`,
         quality_code: gb.godown.godown_code,
-        category: r.quality.category || 'Scrap',
+        category: r.quality.category || NOT_AVAILABLE,
         godown_name: gb.godown.godown_name,
         totalInward: gb.totalInward,
         totalOutward: gb.totalOutward,
@@ -320,7 +320,7 @@ export function getStockReportPDFConfig(
   const data = rows.map((r) => ({
     quality_name: r.quality.quality_name,
     quality_code: r.quality.quality_code,
-    category: r.quality.category || 'Scrap',
+    category: r.quality.category || NOT_AVAILABLE,
     totalInward: r.totalInward,
     totalOutward: r.totalOutward,
     currentStock: r.currentStock,
@@ -795,7 +795,7 @@ export function getBillExcelConfig(
 
   const rateHeaders = isAdmin ? [
     { key: 'actual_rate', label: 'Agreed rate (₹/kg)', width: 14, type: 'number' as const },
-    { key: 'rate_difference', label: 'BILL AMT (₹/kg)', width: 15, type: 'number' as const },
+    { key: 'rate_difference', label: 'Difference (₹/kg)', width: 15, type: 'number' as const },
     { key: 'rtgs_amount', label: 'RTGS/AMT (₹)', width: 16, type: 'number' as const },
     { key: 'to_pay', label: 'To pay (₹)', width: 16, type: 'number' as const },
     { key: 'to_receive', label: 'To receive (₹)', width: 16, type: 'number' as const },
@@ -862,7 +862,7 @@ export function getBillPDFConfig(
 
   const rateColumns = isAdmin ? [
     { header: 'Agreed rate', dataKey: 'actual_rate', width: 16, align: 'right' as const },
-    { header: 'BILL AMT', dataKey: 'rate_difference', width: 16, align: 'right' as const },
+    { header: 'Difference (₹/kg)', dataKey: 'rate_difference', width: 16, align: 'right' as const },
     { header: 'RTGS/AMT (₹)', dataKey: 'rtgs_amount', width: 22, align: 'right' as const },
     { header: 'To pay (₹)', dataKey: 'to_pay', width: 22, align: 'right' as const },
     { header: 'To receive (₹)', dataKey: 'to_receive', width: 22, align: 'right' as const },
@@ -904,7 +904,7 @@ export function getBillCSVData(bills: BillEntry[], isAdmin = false) {
   const rows = prepareBillExportRows(bills, isAdmin)
   const rateHeaders = isAdmin ? [
     { key: 'actual_rate', label: 'Agreed rate' },
-    { key: 'rate_difference', label: 'BILL AMT' },
+    { key: 'rate_difference', label: 'Difference (₹/kg)' },
     { key: 'rtgs_amount', label: 'RTGS/AMT' },
   ] : [{ key: 'invoice_amount', label: 'Invoice amount' }]
   const headers = [
@@ -931,7 +931,7 @@ export function getPendingRTGSExcelConfig(allPending: BillEntry[], isAdmin = fal
 
   const rateHeaders = isAdmin ? [
     { key: 'actual_rate', label: 'Agreed rate', width: 12 },
-    { key: 'rate_difference', label: 'BILL AMT', width: 14 },
+    { key: 'rate_difference', label: 'Difference (₹/kg)', width: 14 },
     { key: 'rtgs_amount', label: 'RTGS Payable (₹)', width: 18, type: 'number' as const },
   ] : [{ key: 'amount_left', label: 'Left to pay (₹)', width: 18, type: 'number' as const }]
 
@@ -975,7 +975,7 @@ export function getPendingRTGSPDFConfig(allPending: BillEntry[], isAdmin = false
   const { pendingBills, data, leftOut, leftOutLabel, amountKey, totalOutstanding, totalWeight } = bankRows(allPending, isAdmin)
 
   const rateColumns = isAdmin ? [
-    { header: 'BILL AMT', dataKey: 'rate_difference', width: 22, align: 'right' as const },
+    { header: 'Difference (₹/kg)', dataKey: 'rate_difference', width: 22, align: 'right' as const },
     { header: 'RTGS Payable (₹)', dataKey: 'rtgs_amount', width: 30, align: 'right' as const },
   ] : [{ header: 'Left to pay (₹)', dataKey: 'amount_left', width: 30, align: 'right' as const }]
 

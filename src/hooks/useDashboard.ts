@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import supabase from '@/services/supabaseClient'
@@ -124,8 +125,8 @@ export function useDashboard() {
         ...(invTxns || []).map((t) => ({
           id: t.id,
           date: t.transaction_date,
-          party: t.parties?.name || 'Party',
-          quality: t.quality_grades?.name || 'Grade',
+          party: t.parties?.name || NOT_AVAILABLE,
+          quality: t.quality_grades?.name || NOT_AVAILABLE,
           lorryNumber: t.lorry_number || '—',
           weight: Number(t.weight_mt) || 0,
           type: 'Inward' as const,
@@ -134,8 +135,8 @@ export function useDashboard() {
         ...(dispatches || []).map((d) => ({
           id: d.id,
           date: d.dispatch_date,
-          party: d.parties?.name || 'Buyer',
-          quality: d.quality_grades?.name || 'Grade',
+          party: d.parties?.name || NOT_AVAILABLE,
+          quality: d.quality_grades?.name || NOT_AVAILABLE,
           lorryNumber: d.lorry_no || '—',
           weight: Number(d.bill_wt_mt) || 0,
           type: 'Outward' as const,

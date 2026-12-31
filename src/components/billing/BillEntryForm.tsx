@@ -86,7 +86,7 @@ export function BillEntryForm({
     { id: string; code: string; name: string; types: string[]; gstin: string | null }[]
   >([])
   const [qualities, setQualities] = useState<
-    { id: string; name: string; default_rate_per_kg: number }[]
+    { id: string; name: string; default_rate_per_kg: number | null }[]
   >([])
   const [isLoadingMasterData, setIsLoadingMasterData] = useState<boolean>(true)
   const { vehicles: masterVehicles } = useVehicles()
@@ -112,7 +112,7 @@ export function BillEntryForm({
             ((qualitiesRes.data as any[]) || []).map((q) => ({
               id: q.id,
               name: q.name,
-              default_rate_per_kg: rateMap.get(q.id) ?? 0,
+              default_rate_per_kg: rateMap.get(q.id) || null,
             }))
           )
         }
@@ -329,8 +329,8 @@ export function BillEntryForm({
       qualities.map((q) => ({
         value: q.id,
         label: q.name,
-        sublabel: `Default Rate: ₹${Number(q.default_rate_per_kg || 0).toFixed(2)}/kg`,
-        badge: `₹${Number(q.default_rate_per_kg || 0).toFixed(0)}/kg`,
+        sublabel: q.default_rate_per_kg ? `Default Rate: ₹${q.default_rate_per_kg.toFixed(2)}/kg` : 'No default rate',
+        badge: q.default_rate_per_kg ? `₹${q.default_rate_per_kg.toFixed(2)}/kg` : undefined,
       })),
     [qualities]
   )
@@ -356,7 +356,7 @@ export function BillEntryForm({
           sublabel: v.owner_name
             ? `Owner: ${v.owner_name}${v.capacity_mt ? ` (${v.capacity_mt} MT)` : ''}`
             : undefined,
-          badge: v.vehicle_type || 'Heavy',
+          badge: v.vehicle_type,
         })),
     []
   )
@@ -419,7 +419,6 @@ export function BillEntryForm({
         // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
         actual_rate: agreedRateToSend(isAdmin, data.actual_rate),
         remarks: data.remarks?.trim() || undefined,
-        created_by: initialData?.created_by || 'Admin User',
       } as any)
 
       if (!initialData) {
