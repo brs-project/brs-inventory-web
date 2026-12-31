@@ -58,9 +58,11 @@ describe('Bill-number map, keyed by COLUMN', () => {
   const add = read('src/pages/dispatch/AddDispatch.tsx')
   const edit = read('src/components/dispatch/DispatchEntryForm.tsx')
   const svc = read('src/services/dispatchService.ts')
-  it('Dispatch add: visible "Dispatch bill no." (outwardBillNo) writes dispatch_records.outward_bill_no; purchase_bill_no is a generated PB-xxxx', () => {
-    expect(add).toContain('outward_bill_no: form.outwardBillNo.trim() || newBillNo()')
-    expect(add).toContain('purchase_bill_no: `PB-${Date.now().toString().slice(-4)}`')
+  it('Dispatch add: visible "Dispatch bill no." (outwardBillNo) writes dispatch_records.outward_bill_no; purchase_bill_no is only what was typed', () => {
+    expect(add).toContain('const billNo = form.outwardBillNo.trim() || newBillNo()')
+    expect(add).toContain('outward_bill_no: billNo,')
+    expect(add).toContain('purchase_bill_no: form.purchaseRef.trim()')
+    expect(add).not.toContain('PB-')
   })
   it('Dispatch edit: Purchase ref. (billNumber) -> purchase_bill_no; Dispatch bill no. (dispatchBillNumber) -> outward_bill_no', () => {
     expect(edit).toContain('bill_number: billNumber.trim()')
@@ -74,7 +76,7 @@ describe('Bill-number map, keyed by COLUMN', () => {
     expect(FLOW).not.toContain('supplierChallanNo')
     expect(SERVICE).not.toMatch(/challan/i)
   })
-  it('generated types require purchase_bill_no on insert (the likely reason for the PB-xxxx placeholder)', () => {
+  it('generated types require purchase_bill_no on insert, so a blank one is stored as empty text', () => {
     const types = read('src/services/supabaseClient.ts')
     expect(types).toMatch(/purchase_bill_no: string\s/)
   })
