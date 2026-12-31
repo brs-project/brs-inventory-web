@@ -1,8 +1,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fleetExport } from '@lib/fleetExport'
 import { canSeeMoney } from '@lib/permissions'
+
+const who = { role: 'admin' }
+vi.mock('@hooks/useAuth', () => ({ useAuth: () => ({ user: who }) }))
 
 const sent: { table: string; op: string; row: Record<string, unknown> }[] = []
 const stored: Record<string, Record<string, unknown>[]> = {}
@@ -80,5 +84,15 @@ describe('lorry list export', () => {
     expect(rows[0][headers.indexOf('Freight Rate (INR/MT)')]).toBe(410)
     expect(rows[0][headers.indexOf('Fixed Trip Charge (INR)')]).toBe(2600)
     expect(rows[0]).toHaveLength(headers.length)
+  })
+})
+
+describe('Add Transport button', () => {
+  it.each([['admin', true], ['manager', true], ['accountant', false], ['auditor', false], ['operator', false], ['viewer', false]] as const)('%s: %s', async (role, shown) => {
+    const { Transports } = await import('@/pages/master/Transports')
+    who.role = role
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Transports)))
+    expect(html).toContain('Export CSV')
+    expect(html.includes('Add Transport')).toBe(shown)
   })
 })

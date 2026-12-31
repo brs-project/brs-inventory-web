@@ -518,7 +518,7 @@ export function Transports() {
           active: stats.active,
           inactive: stats.inactive,
         }}
-        onAdd={handleOpenCreate}
+        onAdd={canEditTransports ? handleOpenCreate : undefined}
         addButtonLabel="Add Transport"
         onExport={handleExportCSV}
         exportButtonLabel="Export CSV"
