@@ -694,7 +694,6 @@ export type Database = {
           default_tare_weight_mt: number | null
           driver_name: string | null
           driver_phone: string | null
-          fixed_trip_charge: number | null
           id: string
           is_active: boolean
           material_type: string | null
@@ -709,7 +708,6 @@ export type Database = {
           default_tare_weight_mt?: number | null
           driver_name?: string | null
           driver_phone?: string | null
-          fixed_trip_charge?: number | null
           id?: string
           is_active?: boolean
           material_type?: string | null
@@ -724,7 +722,6 @@ export type Database = {
           default_tare_weight_mt?: number | null
           driver_name?: string | null
           driver_phone?: string | null
-          fixed_trip_charge?: number | null
           id?: string
           is_active?: boolean
           material_type?: string | null
@@ -794,7 +791,6 @@ export type Database = {
           default_route: string | null
           driver_name: string | null
           driver_phone: string | null
-          fixed_trip_charge: number | null
           id: string
           is_active: boolean
           last_known_tare_weight: number | null
@@ -810,7 +806,6 @@ export type Database = {
           default_route?: string | null
           driver_name?: string | null
           driver_phone?: string | null
-          fixed_trip_charge?: number | null
           id?: string
           is_active?: boolean
           last_known_tare_weight?: number | null
@@ -826,7 +821,6 @@ export type Database = {
           default_route?: string | null
           driver_name?: string | null
           driver_phone?: string | null
-          fixed_trip_charge?: number | null
           id?: string
           is_active?: boolean
           last_known_tare_weight?: number | null
