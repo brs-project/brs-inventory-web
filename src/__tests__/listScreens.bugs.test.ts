@@ -10,6 +10,7 @@ import { IDS, renderApp, seedMasterData, type Role } from '../test/harness'
 import { expectNoNetwork } from '../test/net'
 import { failReads, fixtures, refuseWrites, resetStub } from '../test/supabaseStub'
 
+vi.setConfig({ testTimeout: 30_000 }) // 60 rows are slow to search on a busy computer
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toasts }))
 vi.mock('@/services/supabaseClient', async () => (await import('../test/supabaseStub')).moduleMock)

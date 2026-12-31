@@ -13,6 +13,9 @@ import {
   type RateDifferenceDetailRow,
 } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
+import { formatISTDate } from '@lib/dateUtils'
+import { errorText } from '@lib/errorText'
+import { ErrorState } from '@components/ui/ErrorState'
 import { NOT_RATED, SETTLE_NEEDS_INVOICE_RATE, SETTLE_NEEDS_RATE, excludedNote } from '@lib/agreedRate'
 import {
   buildPartyItemMatrix,
@@ -37,7 +40,7 @@ type ReportTab = 'party' | 'item' | 'matrix' | 'sheet'
 
 /** Rupees, or "Not rated" when there is no agreed rate behind the figure. */
 const rupees = (n: number | null) =>
-  n === null ? NOT_RATED : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+  n === null ? NOT_RATED : `₹${money(n)}`
 const invoiceRate = (n: number | null) => (n === null ? '—' : `₹${n.toFixed(2)}`)
 /** Why this load cannot be paid yet. */
 const whyNot = (row: RateDifferenceDetailRow) => (row.bill_rate === null ? SETTLE_NEEDS_INVOICE_RATE : SETTLE_NEEDS_RATE)
@@ -59,6 +62,7 @@ export function RateDifferenceReport() {
   const startOfMonthIST = format(startOfMonth(new Date()), 'yyyy-MM-dd')
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [items, setItems] = useState<RateDifferenceDetailRow[]>([])
   const [partiesList, setPartiesList] = useState<{ id: string; name: string; code?: string }[]>([])
   const [itemsList, setItemsList] = useState<string[]>([])
@@ -85,23 +89,24 @@ export function RateDifferenceReport() {
   // Fetch report data
   const loadData = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [rows, pRes] = await Promise.all([
         fetchRateDifferenceDetails(),
         supabase.from('parties').select('id, name, code').order('name'),
       ])
 
+      if (pRes.error) throw pRes.error
+
       setItems(rows)
-      if (pRes.data) setPartiesList(pRes.data)
+      setPartiesList(pRes.data ?? [])
 
       // Extract unique item names
       const uniqueItems = Array.from(new Set(rows.map((r) => r.item_name).filter(Boolean)))
       setItemsList(uniqueItems)
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error fetching sauda report:', err)
-      toast.error('Failed to load report data from Supabase', {
-        description: err.message,
-      })
+      setLoadError(errorText(err, 'Check your connection and try again.'))
     } finally {
       setLoading(false)
     }
@@ -227,7 +232,7 @@ export function RateDifferenceReport() {
         <p className="text-[13pt] font-semibold">BRS Metals Enterprise</p>
         <p className="text-[16pt] font-semibold">Rate difference report</p>
         <p className="text-[10pt] tabular-nums">
-          {dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
+          {dateFrom && dateTo ? `${formatISTDate(dateFrom)} to ${formatISTDate(dateTo)}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
         </p>
       </div>
 
@@ -240,10 +245,10 @@ export function RateDifferenceReport() {
               <button type="button" onClick={loadData} disabled={loading} className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60">
                 Refresh
               </button>
-              <button type="button" onClick={handlePrint} className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <button type="button" onClick={handlePrint} disabled={!!loadError} className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 Print
               </button>
-              <button type="button" onClick={handleExportCSV} className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">
+              <button type="button" onClick={handleExportCSV} disabled={!!loadError} className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">
                 Export CSV
               </button>
             </>
@@ -251,11 +256,11 @@ export function RateDifferenceReport() {
         />
       </div>
 
-      <p className="text-sm tabular-nums text-slate-700">
+      {!loadError && <p className="text-sm tabular-nums text-slate-700">
         {kpis.totalQty.toFixed(3)} MT across {filteredItems.length} deals · <strong>To pay ₹{money(kpis.toPay)}</strong> · <strong>To receive ₹{money(kpis.toReceive)}</strong> · paid ₹{money(kpis.paid)} · received ₹{money(kpis.received)}
         {kpis.highDiffCount > 0 && <> · <span className="text-red-700">{kpis.highDiffCount} with a difference of ₹1,000 or more</span></>}
         {kpis.unratedCount > 0 && <> · <strong>{excludedNote(kpis.unratedCount)} of the amounts</strong></>}
-      </p>
+      </p>}
 
       <div className="no-print flex flex-wrap items-end gap-4">
         <DateRangePicker value={{ from: dateFrom, to: dateTo }} onChange={(r) => { setDateFrom(r.from); setDateTo(r.to) }} />
@@ -323,6 +328,8 @@ export function RateDifferenceReport() {
           <Loader2 className="h-5 w-5 animate-spin text-slate-600 mb-2" aria-hidden="true" />
           <p className="text-[13px] font-semibold">Loading…</p>
         </div>
+      ) : loadError ? (
+        <ErrorState title="Could not load the report" error={loadError} onRetry={loadData} />
       ) : filteredItems.length === 0 ? (
         <div className="py-16 text-center rounded-md bg-white border border-slate-200">
           <h3 className="text-base font-semibold text-slate-900">No deals in this range</h3>
@@ -450,7 +457,7 @@ export function RateDifferenceReport() {
                                           className="hover:bg-slate-50/50 transition-colors"
                                         >
                                           <td className="py-2 px-3 font-mono text-slate-600">
-                                            {row.bill_date}
+                                            {formatISTDate(row.bill_date)}
                                           </td>
                                           <td className="py-2 px-3 font-semibold text-slate-900">
                                             {row.item_name}
@@ -527,16 +534,16 @@ export function RateDifferenceReport() {
                       <td className="py-3 px-3 text-right font-mono">{filteredItems.length}</td>
                       <td className="py-3 px-3 text-right font-mono">{kpis.totalQty.toFixed(3)}</td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.paid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.paid)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.received.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.received)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.toPay.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.toPay)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.toReceive.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.toReceive)}
                       </td>
                       <td className="no-print"></td>
                     </tr>
@@ -626,10 +633,10 @@ export function RateDifferenceReport() {
                         {rate(kpis.weightedAvgDiff)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.toPay.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.toPay)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-slate-900">
-                        ₹{kpis.toReceive.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        ₹{money(kpis.toReceive)}
                       </td>
                     </tr>
                   </tfoot>
@@ -841,7 +848,7 @@ export function RateDifferenceReport() {
                         className="hover:bg-slate-50/70 transition-colors"
                       >
                         <td className="py-2.5 px-2 font-mono text-slate-500 whitespace-nowrap">
-                          {row.bill_date}
+                          {formatISTDate(row.bill_date)}
                         </td>
                         <td className="py-2.5 px-2 font-semibold text-slate-900 whitespace-nowrap">
                           {row.party_name}
@@ -868,7 +875,7 @@ export function RateDifferenceReport() {
                           {rupees(row.total_amount)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-slate-900 font-semibold">
-                          ₹{row.paid_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          ₹{money(row.paid_amount)}
                         </td>
                         <td className={cn('py-2.5 px-2 text-right font-mono font-semibold', row.balance_amount !== null && row.balance_amount > 0 ? 'text-red-700' : 'text-slate-900')}>
                           {rupees(row.balance_amount)}

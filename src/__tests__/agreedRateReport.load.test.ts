@@ -85,8 +85,8 @@ it('Admin: the figures come from the loaded bills, and a bill with no agreed rat
 it('the function fails: the user is told, and nothing falls back to the view', async () => {
   h.fnError = { code: '57014', message: 'canceling statement due to statement timeout' }
   await open()
-  await waitFor(() => expect(h.toasts).toHaveLength(1))
-  expect(h.toasts[0]).toEqual(['Could not load the report', { description: 'canceling statement due to statement timeout' }])
+  // On the page, with Retry, and not only a message that goes away.
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not load the reportcanceling statement due to statement timeoutRetry')
   expect(h.tables).not.toContain('view_rate_difference_details')
   expect(screen.queryByText(/permission denied/)).toBeNull()
 })
