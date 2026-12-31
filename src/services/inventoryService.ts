@@ -1,4 +1,4 @@
-import { databaseError } from '@lib/databaseError';
+import { databaseError, isSlipNumberTaken, plainReason } from '@lib/databaseError';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { toInvoiceRateOrNull } from '@lib/agreedRate';
 import { getISTTodayDateString } from '@lib/dateUtils';
@@ -156,14 +156,29 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
 /** Today's next slip number, read from the database so another page, person or reload is counted. */
 export async function fetchNextSlipNumber(): Promise<string> {
   const today = getISTTodayDateString();
-  const { data, error } = await supabase
-    .from('inventory_transactions')
-    .select('invoice_no')
-    .like('invoice_no', `${slipPrefix(today)}%`)
-    .order('created_at', { ascending: false })
-    .limit(1000);
-  if (error) throw new Error('The next slip number could not be read. Check the connection and try again.');
-  return nextSlipNumber(today, ((data as { invoice_no: string | null }[] | null) || []).map((r) => r.invoice_no));
+  const like = `${slipPrefix(today)}%`;
+  const [entries, used] = await Promise.all([
+    supabase.from('inventory_transactions').select('invoice_no').ilike('invoice_no', like).order('created_at', { ascending: false }).limit(1000),
+    // Also has the numbers of deleted entries, which are never given out again.
+    supabase.from('inward_slip_numbers').select('slip_no').like('slip_no', like).order('first_used_at', { ascending: false }).limit(1000),
+  ]);
+  const noListYet = used.error?.code === 'PGRST205' || used.error?.code === '42P01'; // 20261231070000 has not been run
+  if (entries.error || (used.error && !noListYet)) throw new Error('The next slip number could not be read. Check the connection and try again.');
+  return nextSlipNumber(today, [...(entries.data ?? []).map((r) => r.invoice_no), ...(used.data ?? []).map((r) => r.slip_no)]);
+}
+
+/** Saves with the next slip number. If another entry got that number first, nothing was saved, so it takes the next one and tries again. */
+export async function saveWithNextSlipNumber<T>(save: (slipNumber: string) => Promise<T>): Promise<{ saved: T; slipNumber: string }> {
+  for (let tries = 0; tries < 5; tries++) {
+    if (tries) await new Promise((r) => setTimeout(r, 50 + Math.random() * 150)); // so the same people do not meet again
+    const slipNumber = await fetchNextSlipNumber();
+    try {
+      return { saved: await save(slipNumber), slipNumber };
+    } catch (err) {
+      if (!isSlipNumberTaken(err)) throw err;
+    }
+  }
+  throw new Error('Other entries are being saved at the same moment. Press Save again.');
 }
 
 /** Fetch live transactions directly from Supabase */
@@ -333,6 +348,7 @@ export async function createInventoryTransaction(
 
   if (error) {
     console.error('Error creating inventory transaction:', error);
+    if (plainReason(error.message) || error.code === '23505') throw databaseError(error);
     const detail = error.details ? ` (${error.details})` : '';
     const hint = error.hint ? ` [Hint: ${error.hint}]` : '';
     throw new Error(`${error.message}${detail}${hint}`);

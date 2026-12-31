@@ -65,7 +65,10 @@ begin
       values (current_date, p, gb, 20, 'INWARD', 'Completed', 'ZZC', 'NC') returning id into e;
     insert into public.dispatch_records (dispatch_date, party_id, quality_grade_id, bill_wt_mt, lorry_no, outward_bill_no, purchase_bill_no, status)
       values (current_date, p, gb, 15, 'ZZT', 'ZZT-4', '', 'dispatched') returning id into d;
+    -- 20261231070000 now refuses this change. Such stock can still exist in old data, so its rule is switched off for this one line.
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions disable trigger zz_inward_stock_guard; end if;
     update public.inventory_transactions set weight_mt = 5 where id = e;
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions enable trigger zz_inward_stock_guard; end if;
     select current_stock_mt::text into got from public.inventory_stocks where quality_grade_id = gb;
     out := out || array['C 20 in, 15 out, then the 20 corrected to 5', '-10.000', got];
     insert into public.inventory_transactions (transaction_date, party_id, quality_grade_id, weight_mt, transaction_type, status, lorry_number)
@@ -75,7 +78,10 @@ begin
         values (current_date, p, gb, 12, 'ZZT', 'ZZT-5', '', 'dispatched'); got := 'accepted';
     exception when others then got := sqlerrm; end;
     out := out || array['C 12 more comes in: only 2 may go out', 'OVER_DISPATCH: Only 2 MT of this grade is in stock.', got];
+    -- The same: old data only.
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions disable trigger zz_inward_stock_guard; end if;
     update public.inventory_transactions set status = 'Cancelled' where id = e2;
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions enable trigger zz_inward_stock_guard; end if;
     begin update public.dispatch_records set bill_wt_mt = 14 where id = d; got := 'accepted'; exception when others then got := 'refused'; end;
     out := out || array['C below zero: lowering a dispatch weight', 'accepted', got];
     begin update public.dispatch_records set bill_wt_mt = 14.5 where id = d; got := 'accepted'; exception when others then got := 'refused'; end;

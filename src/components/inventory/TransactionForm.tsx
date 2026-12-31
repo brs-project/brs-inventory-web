@@ -343,12 +343,8 @@ export function TransactionForm({
         const created = await createTransaction(input)
         onSuccess?.(created.bill_number || '')
       }
-    } catch (err: any) {
-      console.error('[AddTransaction / TransactionForm] Error submitting transaction:', err)
-      const detail = err?.details ? ` (${err.details})` : ''
-      const hint = err?.hint ? ` [Hint: ${err.hint}]` : ''
-      const msg = err?.message ? `${err.message}${detail}${hint}` : 'Failed to save transaction'
-      toast.error(msg)
+    } catch (err) {
+      console.error('[AddTransaction / TransactionForm] Error submitting transaction:', err) // useInventory has already shown the reason
     }
   }
 

@@ -49,7 +49,10 @@ begin
     update public.inventory_stocks set current_stock_kg = 3000 where quality_grade_id = ge;
     delete from public.inventory_stocks where quality_grade_id = gc;
     insert into public.dispatch_records (dispatch_date, party_id, quality_grade_id, bill_wt_mt, lorry_no, outward_bill_no, purchase_bill_no, status) values (current_date, buyer, gd, 6, 'Z', 'ZZR-4', '', 'dispatched');
+    -- 20261231070000 now refuses this change. Such stock can still exist in old data, so its rule is switched off for this one line.
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions disable trigger zz_inward_stock_guard; end if;
     update public.inventory_transactions set weight_mt = 4 where quality_grade_id = gd;
+    if exists (select 1 from pg_trigger where tgname = 'zz_inward_stock_guard') then alter table public.inventory_transactions enable trigger zz_inward_stock_guard; end if;
     insert into public.bill_settlements (party_id, quality_grade_id, quantity_mt, lorry_no, bill_rate, actual_rate) values (p, gd, 1, 'Z8', 30, 40);
 
     execute 'set local role authenticated';

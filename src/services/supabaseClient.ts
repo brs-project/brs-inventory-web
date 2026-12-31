@@ -460,6 +460,16 @@ export type Database = {
           },
         ]
       }
+      inward_slip_numbers: {
+        Row: {
+          first_used_at: string
+          inward_id: string
+          slip_no: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       override_logs: {
         Row: {
           approved_at: string | null

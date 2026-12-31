@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { Printer } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/services/supabaseClient'
-import { createInventoryTransaction, fetchNextSlipNumber } from '@/services/inventoryService'
+import { createInventoryTransaction, saveWithNextSlipNumber } from '@/services/inventoryService'
 import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useAuth } from '@hooks/useAuth'
@@ -238,8 +238,7 @@ export function InwardWeighbridgeWorkflow() {
     setSubmitError(null)
     setIsSubmitting(true)
     try {
-      const slipNumber = await fetchNextSlipNumber()
-      const createdTxn = await createInventoryTransaction({
+      const { saved: createdTxn, slipNumber } = await saveWithNextSlipNumber((slipNumber) => createInventoryTransaction({
         transaction_date: formData.transactionDate,
         transporter_id: transporterIdForName(formData.transporterName),
         invoice_no: slipNumber,
@@ -254,7 +253,7 @@ export function InwardWeighbridgeWorkflow() {
         // Bill rate (per kg) is billing-tier only: null for every other role, so nothing is sent.
         bill_rate: inwardBillRatePayload(user?.role, formData.billRate, rateUnit),
         bill_to_target: (formData.billTo === 'Ship to' ? formData.shipToAddress.trim() : formData.targetYardLot) || undefined,
-      })
+      }))
       const notices: string[] = []
       if (createdTxn.billFieldsSkipped) {
         notices.push('Saved, but some bill details (bill type or bill to) were not stored. Check that the database migration has been run.')
