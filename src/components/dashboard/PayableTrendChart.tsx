@@ -18,7 +18,7 @@ function Key({ color, line, children }: { color: string; line?: boolean; childre
 export function PayableTrendChart({ data }: { data: (Omit<TrendMonth, 'payable'> & { payable: number | null })[] }) {
   return (
     <div aria-hidden="true">
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-600">
         <Key color={COLOR.purchase}>Purchase value</Key>
         <Key color={COLOR.paid}>Paid</Key>
         <Key color={COLOR.payable} line>Payable at month end</Key>
@@ -27,8 +27,8 @@ export function PayableTrendChart({ data }: { data: (Omit<TrendMonth, 'payable'>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
             <CartesianGrid vertical={false} stroke="#E2E8F0" />
-            <XAxis dataKey="month" tickFormatter={(m: string) => monthLabel(m).slice(0, 3)} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
-            <YAxis tickFormatter={shortRupees} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} width={56} />
+            <XAxis dataKey="month" tickFormatter={(m: string) => monthLabel(m).slice(0, 3)} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#475569' }} />
+            <YAxis tickFormatter={shortRupees} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#475569' }} width={56} />
             <Tooltip
               cursor={{ fill: '#F1F6F4' }}
               labelFormatter={(m) => monthLabel(String(m))}

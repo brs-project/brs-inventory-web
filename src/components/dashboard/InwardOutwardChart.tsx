@@ -21,10 +21,10 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
   const hasData = data.some((d) => d.total_inward > 0 || d.total_outward > 0)
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-900/5">
+    <section className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 className="text-base font-bold text-slate-900">Inward & Dispatch Movement (Last 7 Days)</h2>
-        <div className="flex items-center gap-4 text-xs text-slate-600">
+        <div className="flex items-center gap-4 text-[13px] text-slate-600">
           <span className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-[#0F5132]" /> Inward
           </span>
@@ -38,7 +38,7 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
         {isLoading ? (
           <div className="h-full animate-pulse rounded-md bg-slate-100" />
         ) : !hasData ? (
-          <p className="flex h-full items-center justify-center text-[13px] text-slate-500">
+          <p className="flex h-full items-center justify-center text-[13px] text-slate-600">
             No movement in the last 7 days.
           </p>
         ) : (
@@ -55,8 +55,8 @@ export function InwardOutwardChart({ data, isLoading }: InwardOutwardChartProps)
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="#DCE6E2" strokeDasharray="4 4" />
-              <XAxis dataKey="date" tickFormatter={label} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748B' }} width={44} />
+              <XAxis dataKey="date" tickFormatter={label} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#475569' }} />
+              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#475569' }} width={44} />
               <Tooltip
                 cursor={{ fill: '#F1F6F4' }}
                 labelFormatter={(d) => label(String(d))}

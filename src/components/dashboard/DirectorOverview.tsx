@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CircleAlert, CircleCheck, Info } from 'lucide-react'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { ErrorState } from '@components/ui/ErrorState'
+import { button } from '@components/ui/styles'
 import { Skeleton } from '@components/ui/Skeleton'
 import { headRow, linkBtn, td, tdr, th, thr, Unknown, useAddress } from '@components/reports/payables/parts'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
@@ -26,10 +27,10 @@ function How({ name, children }: { name: string; children: string }) {
   const id = useId()
   return (
     <>
-      <button type="button" aria-label={`How ${name} is worked out`} aria-describedby={id} className="peer absolute right-2 top-2 z-10 cursor-help rounded-full p-2 text-slate-400 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+      <button type="button" aria-label={`How ${name} is worked out`} aria-describedby={id} className="peer absolute right-1 top-1 z-10 cursor-help flex h-11 w-11 items-center justify-center rounded-full text-slate-600 md:h-9 md:w-9 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <Info className="h-4 w-4" aria-hidden="true" />
       </button>
-      <span id={id} role="tooltip" className="pointer-events-none invisible absolute inset-x-3 top-10 z-20 rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal leading-relaxed text-white shadow-lg peer-hover:visible peer-focus:visible">{children}</span>
+      <span id={id} role="tooltip" className="pointer-events-none invisible absolute inset-x-3 top-11 z-20 rounded-lg bg-slate-900 px-3 py-2 text-[13px] font-normal leading-relaxed text-white shadow-lg peer-hover:visible peer-focus:visible">{children}</span>
     </>
   )
 }
@@ -38,11 +39,11 @@ function Card({ title, value, caption, notes, how, to, accent }: { title: string
   return (
     <div role="group" aria-label={title} className={cn(box, 'relative transition-shadow hover:shadow-md')}>
       <How name={title}>{how}</How>
-      <p className="pr-8 text-[13px] font-semibold text-slate-800">{title}</p>
+      <p className="pr-10 text-[13px] font-semibold text-slate-800">{title}</p>
       {/* The link covers the whole card */}
-      <Link to={to} className={cn('mt-1.5 block text-xl font-bold tabular-nums tracking-tight text-slate-900 after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-emerald-600/40', accent)}>{value}</Link>
-      <p className="mt-1 text-xs text-slate-600">{caption}</p>
-      {notes?.map((n) => n && <p key={n} className="mt-0.5 text-xs tabular-nums text-slate-500">{n}</p>)}
+      <Link to={to} className={cn('mt-1.5 block text-xl font-bold tabular-nums tracking-tight text-slate-900 after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary', accent)}>{value}</Link>
+      <p className="mt-1 text-[13px] text-slate-600">{caption}</p>
+      {notes?.map((n) => n && <p key={n} className="mt-0.5 text-[13px] tabular-nums text-slate-600">{n}</p>)}
     </div>
   )
 }
@@ -51,8 +52,8 @@ function Panel({ title, note, how, children, className }: { title: string; note?
   return (
     <section role="group" aria-label={title} className={cn(box, 'relative min-w-0', className)}>
       {how && <How name={title}>{how}</How>}
-      <h2 className="pr-8 text-base font-bold text-slate-900">{title}</h2>
-      {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
+      <h2 className="pr-10 text-base font-bold text-slate-900">{title}</h2>
+      {note && <p className="mt-0.5 text-[13px] text-slate-600">{note}</p>}
       <div className="mt-3">{children}</div>
     </section>
   )
@@ -95,7 +96,7 @@ function PeriodBar({ period, onChange }: { period: Period; onChange: (patch: Rec
             type="button"
             aria-pressed={period.kind === x.kind}
             onClick={() => onChange({ period: x.kind === 'mtd' ? null : x.kind, from: null, to: null })}
-            className={cn('h-8 cursor-pointer rounded-md px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40', period.kind === x.kind ? 'bg-emerald-700 text-white' : 'text-slate-700 hover:bg-slate-100')}
+            className={cn('h-11 cursor-pointer rounded-md px-3 text-sm md:h-9 font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary', period.kind === x.kind ? 'bg-primary text-white' : 'text-slate-700 hover:bg-slate-100')}
           >
             {x.label}
           </button>
@@ -162,10 +163,10 @@ function Breakdown({ o }: { o: Overview }) {
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {o.aging.map((a) => (
-                <Link key={a.bucket} to={supplierLink({ asOn: o.to, bucket: a.bucket })} className="rounded-lg px-2 py-1.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
-                  <span className="flex items-center gap-1.5 text-xs text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: BUCKET[a.bucket].color }} />{BUCKET[a.bucket].label}</span>
+                <Link key={a.bucket} to={supplierLink({ asOn: o.to, bucket: a.bucket })} className="rounded-lg px-2 py-1.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <span className="flex items-center gap-1.5 text-[13px] text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: BUCKET[a.bucket].color }} />{BUCKET[a.bucket].label}</span>
                   <span className="mt-0.5 block font-semibold tabular-nums text-slate-900">{rupees(a.amount)}</span>
-                  <span className="block text-xs tabular-nums text-slate-500">{count(a.bills, 'bill')}</span>
+                  <span className="block text-[13px] tabular-nums text-slate-600">{count(a.bills, 'bill')}</span>
                 </Link>
               ))}
             </div>
@@ -179,7 +180,7 @@ function Breakdown({ o }: { o: Overview }) {
       </div>
 
       <Panel title="Bill type" note="Supplier bills in this period.">
-        {o.purchases.bills === 0 ? <p className="text-sm text-slate-500">No bills in this period.</p> : (
+        {o.purchases.bills === 0 ? <p className="text-sm text-slate-600">No bills in this period.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className={headRow}><th scope="col" className={th}>Type</th><th scope="col" className={thr}>Bills</th><th scope="col" className={thr}>MT</th><th scope="col" className={thr}>Invoice value</th><th scope="col" className={thr}>Agreed value</th></tr></thead>
@@ -203,7 +204,7 @@ function Breakdown({ o }: { o: Overview }) {
         how="Purchase value and payments of each month, and what was still owed at the agreed rate when the month ended.">
         <PayableTrendChart data={trend} />
         <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-medium text-emerald-800">Show the figures</summary>
+          <summary className="cursor-pointer text-sm font-medium text-primary underline-offset-2 hover:underline">Show the figures</summary>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className={headRow}><th scope="col" className={th}>Month</th><th scope="col" className={thr}>Purchase value</th><th scope="col" className={thr}>Paid</th><th scope="col" className={thr}>Payable at month end</th></tr></thead>
@@ -224,17 +225,17 @@ function Breakdown({ o }: { o: Overview }) {
     </>
   )
 }
-const Missing = ({ n }: { n: number }) => (n > 0 ? <span className="block text-xs text-slate-500">{n} without a rate</span> : null)
+const Missing = ({ n }: { n: number }) => (n > 0 ? <span className="block text-[13px] text-slate-600">{n} without a rate</span> : null)
 
 function Top({ title, rows, oldest, empty, to }: { title: string; rows: TopRow[]; oldest: string; empty: string; to: (id: string) => string }) {
   return (
     <Panel title={title}>
-      {rows.length === 0 ? <p className="text-sm text-slate-500">{empty}</p> : (
+      {rows.length === 0 ? <p className="text-sm text-slate-600">{empty}</p> : (
         <ol className="divide-y divide-slate-100">
           {rows.map((r) => (
             <li key={r.id}>
-              <Link to={to(r.id)} className="flex items-baseline justify-between gap-3 rounded px-1 py-2 text-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
-                <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{r.name}</span>{r.oldest_days !== null && <span className="block text-xs tabular-nums text-slate-500">{oldest} {count(r.oldest_days, 'day')}</span>}</span>
+              <Link to={to(r.id)} className="flex items-baseline justify-between gap-3 rounded px-1 py-2 text-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{r.name}</span>{r.oldest_days !== null && <span className="block text-[13px] tabular-nums text-slate-600">{oldest} {count(r.oldest_days, 'day')}</span>}</span>
                 <span className="shrink-0 font-semibold tabular-nums text-slate-900">{rupees(r.amount)}</span>
               </Link>
             </li>
@@ -250,7 +251,7 @@ function StockValue() {
   const r = q.data
   return (
     <Panel title="Stock value by grade" note="Closing stock now × average agreed purchase rate.">
-      {q.error && !r ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Stock value not available" /> : !r?.totals ? <Skeleton className="h-32" /> : r.rows.length === 0 ? <p className="text-sm text-slate-500">No grades yet.</p> : (
+      {q.error && !r ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Stock value not available" /> : !r?.totals ? <Skeleton className="h-32" /> : r.rows.length === 0 ? <p className="text-sm text-slate-600">No grades yet.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className={headRow}><th scope="col" className={th}>Grade</th><th scope="col" className={thr}>MT</th><th scope="col" className={thr}>Average cost (₹/kg)</th><th scope="col" className={thr}>Value</th></tr></thead>
@@ -260,7 +261,7 @@ function StockValue() {
                   <td className={td}><Link className={linkBtn} to="/reports/stock-reconciliation">{g.grade_name}</Link></td>
                   <td className={cn(tdr, g.computed_mt < 0 && 'text-red-700')}>{formatStockMt(g.computed_mt)}</td>
                   <td className={tdr}>{g.avg_cost === null ? <Unknown why={NO_COST} /> : rupees(g.avg_cost)}</td>
-                  <td className={tdr}>{g.stock_value === null ? <><Unknown why={noValueReason(g)} /><span aria-hidden="true" className="block text-xs text-slate-500">{noValueReason(g)}</span></> : rupees(g.stock_value)}</td>
+                  <td className={tdr}>{g.stock_value === null ? <><Unknown why={noValueReason(g)} /><span aria-hidden="true" className="block text-[13px] text-slate-600">{noValueReason(g)}</span></> : rupees(g.stock_value)}</td>
                 </tr>
               ))}
             </tbody>
@@ -269,7 +270,7 @@ function StockValue() {
                 <td className={td}>All grades</td>
                 <td className={tdr}>{formatStockMt(r.totals.computed_mt)}</td>
                 <td className={tdr} />
-                <td className={tdr}>{r.totals.stock_value === null ? <Unknown why="No grade can be valued" /> : rupees(r.totals.stock_value)}{r.totals.stock_value !== null && (r.totals.not_valued ?? 0) > 0 && <span className="block text-xs font-normal text-slate-500">{count(r.totals.not_valued ?? 0, 'grade')} not valued</span>}</td>
+                <td className={tdr}>{r.totals.stock_value === null ? <Unknown why="No grade can be valued" /> : rupees(r.totals.stock_value)}{r.totals.stock_value !== null && (r.totals.not_valued ?? 0) > 0 && <span className="block text-[13px] font-normal text-slate-600">{count(r.totals.not_valued ?? 0, 'grade')} not valued</span>}</td>
               </tr>
             </tfoot>
           </table>
@@ -287,8 +288,8 @@ function Attention({ o }: { o: Overview }) {
       {waiting.length === 0 ? <p className="flex items-center gap-2 text-sm text-emerald-800"><CircleCheck className="h-4 w-4" aria-hidden="true" /> Nothing needs attention.</p> : (
         <>
           <ul className="divide-y divide-slate-100">{waiting.map((a) => <AttentionRow key={a.key} a={a} to={attentionLink(a.key, o.to)} />)}</ul>
-          <p className="mt-3 text-xs text-slate-500">Counts are supplier bills. Rate Variance also lists customer and dispatch bills, so it can show more.</p>
-          {clear.length > 0 && <p className="mt-1 text-xs text-slate-500">Clear: {clear.map((a) => ATTENTION[a.key].clear).join(', ')}.</p>}
+          <p className="mt-3 text-[13px] text-slate-600">Counts are supplier bills. Rate Variance also lists customer and dispatch bills, so it can show more.</p>
+          {clear.length > 0 && <p className="mt-1 text-[13px] text-slate-600">Clear: {clear.map((a) => ATTENTION[a.key].clear).join(', ')}.</p>}
         </>
       )}
     </Panel>
@@ -301,12 +302,12 @@ function AttentionRow({ a, to }: { a: AttentionItem; to: string }) {
   return (
     <li aria-label={t.title} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
       <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-slate-900">{a.count}</span>
-      <span className="min-w-0 flex-1 basis-44"><span className="block font-medium text-slate-900">{t.title}</span><span className="block text-xs text-slate-500">{t.what}{a.no_value > 0 && a.amount !== null ? `. ${a.no_value} of them ${a.no_value === 1 ? 'has' : 'have'} no rate, not included` : ''}</span></span>
+      <span className="min-w-0 flex-1 basis-44"><span className="block font-medium text-slate-900">{t.title}</span><span className="block text-[13px] text-slate-600">{t.what}{a.no_value > 0 && a.amount !== null ? `. ${a.no_value} of them ${a.no_value === 1 ? 'has' : 'have'} no rate, not included` : ''}</span></span>
       <span className="text-right font-semibold tabular-nums text-slate-900">
         {a.key === 'STOCK' ? `${tonnes(a.mt)} MT` : a.amount === null ? <Unknown why={a.key === 'TRIP_NO_FREIGHT' ? 'Freight has not been entered' : 'None of these bills has a rate'} /> : rupees(a.amount)}
-        {inMt && a.key !== 'STOCK' && <span className="block text-xs font-normal text-slate-500">{tonnes(a.mt)} MT</span>}
+        {inMt && a.key !== 'STOCK' && <span className="block text-[13px] font-normal text-slate-600">{tonnes(a.mt)} MT</span>}
       </span>
-      <Link to={to} aria-label={`Open: ${t.title}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 px-2.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">Open <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+      <Link to={to} aria-label={`Open: ${t.title}`} className={button('outline', 'px-3')}>Open <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Link>
     </li>
   )
 }
@@ -326,16 +327,16 @@ function Check({ c, to }: { c: BooksCheck; to: string }) {
   const gap = Math.round((c.right - c.left) * 1000) / 1000
   return (
     <details open={!c.ok} className="py-2.5 text-sm">
-      <summary className="flex cursor-pointer list-none items-start gap-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+      <summary className="flex cursor-pointer list-none items-start gap-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         {c.ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />}
-        <span className="font-medium text-slate-900">{t.title}<span className={cn('block text-xs font-normal', c.ok ? 'text-emerald-800' : 'text-red-700')}>{c.ok ? 'Agrees' : 'Does not agree'}</span></span>
+        <span className="font-medium text-slate-900">{t.title}<span className={cn('block text-[13px] font-normal', c.ok ? 'text-emerald-800' : 'text-red-700')}>{c.ok ? 'Agrees' : 'Does not agree'}</span></span>
       </summary>
-      <dl className="mt-2 space-y-1 pl-6 text-xs text-slate-600">
+      <dl className="mt-2 space-y-1 pl-6 text-[13px] text-slate-600">
         <div className="flex justify-between gap-3"><dt>{t.left}</dt><dd className="shrink-0 tabular-nums text-slate-900">{show(c.left)}</dd></div>
         <div className="flex justify-between gap-3"><dt>{t.right}</dt><dd className="shrink-0 tabular-nums text-slate-900">{show(c.right)}</dd></div>
         {!c.ok && <div className="flex justify-between gap-3 font-semibold text-red-700"><dt>Difference</dt><dd className="shrink-0 tabular-nums">{t.unit === 'MT' ? `${signedMt(gap)} MT` : signed(gap)}</dd></div>}
       </dl>
-      <p className="mt-2 pl-6 text-xs text-slate-500">{t.why} <Link className={linkBtn} to={to}>Open the report</Link></p>
+      <p className="mt-2 pl-6 text-[13px] text-slate-600">{t.why} <Link className={linkBtn} to={to}>Open the report</Link></p>
     </details>
   )
 }
