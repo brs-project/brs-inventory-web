@@ -12,6 +12,8 @@ import { btn, Chip, field, filterBar, headRow, Kpi, linkBtn, Notice, primaryBtn,
 import { exportToCSV } from '@lib/exportCSV'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { BILL_TYPE_FILTER_LABEL, BILL_TYPE_REASON_LABEL } from '@lib/rateVariance'
+import { CardTable } from '@components/ui/CardTable'
+import { Pagination } from '@components/ui/Pagination'
 import { cn } from '@lib/utils'
 import { count, KIND_LABEL, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, uuidOrNull } from '@lib/payables'
 import { useAuthStore } from '@store/authStore'
@@ -38,13 +40,13 @@ export function SupplierLedgerReport() {
 
   const shared = (
     <>
-      <div className="w-60">
-        <p className="mb-1 text-xs text-slate-500">Supplier</p>
+      <div className="w-full sm:w-60">
+        <p className="mb-1 text-sm font-medium text-slate-800">Supplier</p>
         <SearchableSelect options={options} value={supplier ?? 'all'} onChange={(v) => a.set({ supplier: v === 'all' ? null : v, from: null })} placeholder="All suppliers" searchPlaceholder="Search supplier" />
       </div>
-      <label className="text-xs text-slate-500">
+      <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
         As on
-        <input type="date" max={getISTTodayDateString()} value={asOn} onChange={(e) => a.set({ asOn: pastDate(e.target.value) })} className={cn(field, 'mt-1 block')} />
+        <input type="date" max={getISTTodayDateString()} value={asOn} onChange={(e) => a.set({ asOn: pastDate(e.target.value) })} className={cn(field, 'mt-1 block font-normal sm:w-auto')} />
       </label>
     </>
   )
@@ -71,7 +73,6 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
   const grades = useQuery({ queryKey: ['payables', 'grades'], queryFn: fetchGrades, enabled })
   const report = useQuery({ queryKey: ['payables', 'aging', q, page], queryFn: () => fetchSupplierAging(q, PAGE, (page - 1) * PAGE), enabled, staleTime: 0, placeholderData: keepPreviousData })
   const total = report.data?.totals.parties ?? 0
-  const pages = Math.max(1, Math.ceil(total / PAGE))
   const sortBy = (s: SupplierSort) => a.set({ sort: s, dir: q.sort === s && q.desc ? 'asc' : null })
 
   const exportCsv = async () => {
@@ -100,23 +101,23 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
       />
       <div role="search" aria-label="Report filters" className={filterBar}>
         {filters}
-        <label className="text-xs text-slate-500">
+        <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
           Grade
-          <select className={cn(field, 'mt-1 block')} value={q.gradeId ?? ''} onChange={(e) => a.set({ grade: e.target.value })}>
+          <select className={cn(field, 'mt-1 block font-normal sm:w-auto')} value={q.gradeId ?? ''} onChange={(e) => a.set({ grade: e.target.value })}>
             <option value="">All grades</option>
             {(grades.data ?? []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         </label>
-        <label className="text-xs text-slate-500">
+        <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
           Bill type
-          <select className={cn(field, 'mt-1 block')} value={q.billType ?? ''} onChange={(e) => a.set({ type: e.target.value })}>
+          <select className={cn(field, 'mt-1 block font-normal sm:w-auto')} value={q.billType ?? ''} onChange={(e) => a.set({ type: e.target.value })}>
             <option value="">All</option>
             {TYPES.map((t) => <option key={t} value={t}>{BILL_TYPE_FILTER_LABEL[t]}</option>)}
           </select>
         </label>
-        <label className="text-xs text-slate-500">
+        <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
           Unpaid for
-          <select className={cn(field, 'mt-1 block')} value={q.bucket ?? ''} onChange={(e) => a.set({ bucket: e.target.value })}>
+          <select className={cn(field, 'mt-1 block font-normal sm:w-auto')} value={q.bucket ?? ''} onChange={(e) => a.set({ bucket: e.target.value })}>
             <option value="">Any age</option>
             <option value="0-15">0–15 days</option>
             <option value="16-30">16–30 days</option>
@@ -124,8 +125,8 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
           </select>
         </label>
         <SearchBox label="Search name, code or city" value={q.search} onChange={(v) => a.set({ q: v })} />
-        <label className="flex h-9 cursor-pointer items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="accent-emerald-700" checked={q.onlyOpen} onChange={(e) => a.set({ open: e.target.checked ? '1' : null })} /> Only outstanding
+        <label className="flex h-11 cursor-pointer items-center gap-2 text-sm text-slate-800 md:h-9">
+          <input type="checkbox" className="h-4 w-4 accent-primary" checked={q.onlyOpen} onChange={(e) => a.set({ open: e.target.checked ? '1' : null })} /> Only outstanding
         </label>
         <button type="button" onClick={a.clear} disabled={!a.any} className={btn}><RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset</button>
       </div>
@@ -139,16 +140,10 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
             {total === 0 ? <EmptyState title="No suppliers for these filters" description="Clear a filter or choose a later date." /> : (
               <>
                 <SupplierTable data={report.data} sort={q.sort} desc={q.desc} onSort={sortBy} onOpen={(id) => a.set({ supplier: id, from: null })} dim={report.isPlaceholderData} />
-                <nav aria-label="Pages" className="no-print flex items-center justify-between text-sm text-slate-600">
-                  <span className="tabular-nums">Page {page} of {pages} · {count(total, 'supplier')}</span>
-                  <span className="flex gap-2">
-                    <button type="button" className={btn} disabled={page <= 1} onClick={() => a.set({ page: String(page - 1) })}>Previous</button>
-                    <button type="button" className={btn} disabled={page >= pages} onClick={() => a.set({ page: String(page + 1) })}>Next</button>
-                  </span>
-                </nav>
+                <Pagination page={page} pageSize={PAGE} total={total} noun={total === 1 ? 'supplier' : 'suppliers'} onPage={(p) => a.set({ page: String(p) })} />
               </>
             )}
-            <p className="text-xs text-slate-500">{HOW}</p>
+            <p className="text-[13px] text-slate-600">{HOW}</p>
           </>
         )}
     </>
@@ -186,14 +181,15 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
     const value = (n: number | null, gone: number, what: string) => (
       <>
         {n !== null ? rupees(n) : r.bills > 0 ? <Unknown why={`No ${what} rate`} /> : '—'}
-        {gone > 0 && <span className={cn(sub, 'text-amber-800')}>{missing(gone, what)}</span>}
+        {gone > 0 && <span className={cn(sub, 'whitespace-normal text-amber-800')}>{missing(gone, what)}</span>}
       </>
     )
     return (
       <>
         <td className={tdr}>
           {tonnes(r.mt)}
-          <span className={sub}>C {tonnes(r.c_mt)} · NC {tonnes(r.nc_mt)}</span>
+          <span className={sub}>C {tonnes(r.c_mt)}</span>
+          <span className={sub}>NC {tonnes(r.nc_mt)}</span>
           {r.not_set_mt > 0 && <span className={cn(sub, 'text-amber-800')}>Not set {tonnes(r.not_set_mt)}</span>}
         </td>
         <td className={tdr}>{value(r.invoice_value, r.no_invoice_rate, 'invoice')}</td>
@@ -223,7 +219,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
   }
   return (
     <div className={cn(tableBox, dim && 'opacity-60')}>
-      <table className="w-full text-sm">
+      <CardTable>
         <thead className={headRow}>
           <tr>
             {head('party_name', 'Supplier', true)}
@@ -241,8 +237,8 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
         </thead>
         <tbody className="divide-y divide-slate-100">
           {data.rows.map((r) => (
-            <tr key={r.party_id} className="hover:bg-slate-50/60">
-              <td className={cn(td, 'min-w-40')}>
+            <tr key={r.party_id} className="group hover:bg-slate-50">
+              <td className={cn(td, 'min-w-40 sticky left-0 z-10 bg-white group-hover:bg-slate-50 print:static')}>
                 <button type="button" onClick={() => onOpen(r.party_id)} className={cn(linkBtn, 'print-keep')}>{r.party_name}</button>
                 <span className={sub}>{[r.code, r.city, count(r.bills, 'bill')].filter(Boolean).join(' · ')}</span>
               </td>
@@ -253,7 +249,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
         <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
           <tr><td className={td}>All {count(t.parties, 'supplier')}<span className={sub}>{count(t.bills, 'bill')}</span></td>{line(t)}</tr>
         </tfoot>
-      </table>
+      </CardTable>
     </div>
   )
 }
@@ -280,9 +276,9 @@ function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged 
       />
       <div role="search" aria-label="Report filters" className={filterBar}>
         {filters}
-        <label className="text-xs text-slate-500">
+        <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
           From (optional)
-          <input type="date" max={asOn} value={start ?? ''} onChange={(e) => a.set({ from: pastDate(e.target.value) })} className={cn(field, 'mt-1 block')} />
+          <input type="date" max={asOn} value={start ?? ''} onChange={(e) => a.set({ from: pastDate(e.target.value) })} className={cn(field, 'mt-1 block font-normal sm:w-auto')} />
         </label>
       </div>
       {q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Could not load the ledger" />
@@ -315,7 +311,7 @@ function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntr
         <Kpi label="Net payable less advance" value={rupees(l.closing)} note={l.closing < 0 ? 'The supplier holds our money' : undefined} />
       </div>
       <div className={tableBox}>
-        <table className="w-full text-sm">
+        <CardTable>
           <thead className={headRow}>
             <tr>
               <th scope="col" className={th}>Date</th>
@@ -334,9 +330,9 @@ function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntr
             {l.entries.map((e, i) => <EntryRow key={`${e.kind}-${e.id}-${i}`} e={e} onReverse={onReverse} />)}
             {edge('Closing balance', l.to, l.closing)}
           </tbody>
-        </table>
+        </CardTable>
       </div>
-      <p className="text-xs text-slate-500">{HOW}</p>
+      <p className="text-[13px] text-slate-600">{HOW}</p>
     </>
   )
 }
@@ -345,16 +341,16 @@ function EntryRow({ e, onReverse }: { e: LedgerEntry; onReverse: (e: LedgerEntry
   const bill = e.kind === 'BILL'
   const figure = (n: number | null | undefined, why: string, fmt: (n: number) => string = rupees) => (!bill ? '' : n === null || n === undefined ? <Unknown why={why} /> : fmt(n))
   return (
-    <tr className="hover:bg-slate-50/60">
+    <tr className="hover:bg-slate-50">
       <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{formatISTDate(e.date)}</td>
       <td className={td}>
-        <span className={cn('font-medium text-slate-900', e.reversed && 'text-slate-500 line-through')}>{KIND_LABEL[e.kind]}</span>
+        <span className={cn('font-medium text-slate-900', e.reversed && 'text-slate-600 line-through')}>{KIND_LABEL[e.kind]}</span>
         {e.lorry_no && <span> · <span className="font-id">{e.lorry_no}</span></span>}
         {e.bill_id && <span className={sub}>{e.grade ?? 'No grade'} · {e.bill_type ?? <span className="text-amber-800">Not set{e.bill_type_reason && ` (${BILL_TYPE_REASON_LABEL[e.bill_type_reason]})`}</span>}</span>}
         {(e.payment_mode || e.utr) && <span className={sub}>{e.payment_mode}{e.payment_mode && e.utr && ' · '}{e.utr && <span className="font-id">{e.utr}</span>}</span>}
         {e.note && <span className={sub}>{e.note}</span>}
         {bill && !!e.diff_value && <span className="mt-1 block"><Chip tone={e.diff_value > 0 ? 'pay' : 'recover'}>{e.diff_value > 0 ? 'Pay' : 'Recover'} {rupees(Math.abs(e.diff_value))}</Chip></span>}
-        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse(e)} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer text-xs font-medium text-red-700 hover:underline">Reverse</button>}
+        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse(e)} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
       </td>
       <td className={tdr}>{bill && e.mt !== undefined ? tonnes(e.mt) : ''}</td>
       <td className={tdr}>{bill && e.agreed_rate == null ? <span className="text-amber-800">No agreed rate</span> : figure(e.agreed_rate, '', plain2)}</td>

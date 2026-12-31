@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatISTDate } from '@lib/dateUtils'
 import { freightFigures, rupees, tonnes } from '@lib/payables'
+import { button } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 import { fetchFreightNote, removeTripFreight, saveTripFreight } from '@/services/payablesService'
 import type { FreightBasis, FreightPayer, TripRow } from '../../../types/payables'
@@ -99,11 +100,11 @@ export function FreightDialog({ trip, onClose, onSaved }: { trip: TripRow; onClo
         {removing && (
           <div className="space-y-2 rounded-lg border border-red-200 p-3">
             <Labelled label="Why remove this freight?">{(id) => <input id={id} type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={cn(field, 'w-full')} />}</Labelled>
-            <button type="button" onClick={remove} disabled={saving} className={cn(primaryBtn, 'bg-red-600 hover:bg-red-700')}>Remove freight</button>
+            <button type="button" onClick={remove} disabled={saving} className={button('delete')}>Remove freight</button>
           </div>
         )}
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">
-          {trip.freight_id && !removing && <button type="button" onClick={() => setRemoving(true)} disabled={saving} className="mr-auto cursor-pointer text-sm font-medium text-red-700 hover:underline">Remove…</button>}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
+          {trip.freight_id && !removing && <button type="button" onClick={() => setRemoving(true)} disabled={saving} className={button('outline', 'mr-auto text-red-700')}>Remove…</button>}
           <button type="button" onClick={onClose} disabled={saving} className={btn}>Cancel</button>
           <button type="submit" disabled={saving || !ready} className={primaryBtn}>{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}Save freight</button>
         </div>
