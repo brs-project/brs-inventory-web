@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { FormSection } from '@components/inventory/transaction-form/FormSection'
 import { Field } from '@components/ui/Field'
-import { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
+import type { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { BILL_RATE_HELP, billRateLabel } from '@lib/billRate'
@@ -14,6 +14,9 @@ import type { BillTo, BillType, InwardFormData, YardLot } from './types'
 const BAYS: YardLot[] = ['Main Yard', 'Bay 1', 'Bay 2', 'Sponge Bay', 'Open Lot']
 
 export interface InwardQuickFormProps {
+  parties: ReturnType<typeof useParties>['parties']
+  qualities: ReturnType<typeof useQualities>['qualities']
+  transporters: ReturnType<typeof useTransporters>['transporters']
   values: InwardFormData
   onChange: <K extends keyof InwardFormData>(key: K, value: InwardFormData[K]) => void
   netWeightMt: number
@@ -83,6 +86,9 @@ const inputClass = (invalid: boolean) =>
   )
 
 export function InwardQuickForm({
+  parties,
+  qualities,
+  transporters,
   values,
   onChange,
   netWeightMt,
@@ -94,9 +100,6 @@ export function InwardQuickForm({
   onSave,
   onClear,
 }: InwardQuickFormProps) {
-  const { parties } = useParties()
-  const { qualities } = useQualities()
-  const { transporters } = useTransporters()
   const formRef = useRef<HTMLFormElement>(null)
   const saveRef = useRef<HTMLButtonElement>(null)
   const lorryInteractedRef = useRef(false)
