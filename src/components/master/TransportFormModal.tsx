@@ -67,6 +67,8 @@ interface TransportFormModalProps {
   transport?: TransportWithParty | null
   onSave: (data: CreateTransportInput) => Promise<void>
   readOnly?: boolean
+  /** Freight rate and trip charge: only for roles that may see money. */
+  showCharges?: boolean
 }
 
 export function TransportFormModal({
@@ -75,6 +77,7 @@ export function TransportFormModal({
   transport,
   onSave,
   readOnly = false,
+  showCharges = false,
 }: TransportFormModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [transporterOptions, setTransporterOptions] = useState<TransporterPartyOption[]>([])
@@ -190,8 +193,10 @@ export function TransportFormModal({
         driver_name: data.driver_name ? data.driver_name.trim() : null,
         driver_phone: data.driver_phone ? data.driver_phone.trim() : null,
         default_tare_weight_mt: isNaN(data.default_tare_weight_mt) ? 0 : data.default_tare_weight_mt,
-        default_freight_rate_per_mt: isNaN(data.default_freight_rate_per_mt) ? 0 : data.default_freight_rate_per_mt,
-        fixed_trip_charge: isNaN(data.fixed_trip_charge) ? 0 : data.fixed_trip_charge,
+        ...(showCharges && {
+          default_freight_rate_per_mt: isNaN(data.default_freight_rate_per_mt) ? 0 : data.default_freight_rate_per_mt,
+          fixed_trip_charge: isNaN(data.fixed_trip_charge) ? 0 : data.fixed_trip_charge,
+        }),
         default_route: data.default_route ? data.default_route.trim() : null,
         material_type: data.material_type ? data.material_type.trim() : null,
         is_active: data.is_active,
@@ -247,6 +252,7 @@ export function TransportFormModal({
                 <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><Scale className="h-3 w-3" /> Tare (MT)</p>
                 <p className="text-sm text-zinc-800 font-mono">{transport.default_tare_weight_mt ?? '—'}</p>
               </div>
+              {showCharges && <>
               <div>
                 <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1"><IndianRupee className="h-3 w-3" /> Freight/MT</p>
                 <p className="text-sm text-zinc-800 font-mono">{transport.default_freight_rate_per_mt ?? '—'}</p>
@@ -255,6 +261,7 @@ export function TransportFormModal({
                 <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">Trip Charge</p>
                 <p className="text-sm text-zinc-800 font-mono">{transport.fixed_trip_charge ?? '—'}</p>
               </div>
+              </>}
             </div>
             <div>
               <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
@@ -299,7 +306,7 @@ export function TransportFormModal({
                 )}
               </h2>
               <p className="text-xs text-zinc-500">
-                Register lorry number, transporter, driver contacts, tare weight, and freight tariff.
+                Register lorry number, transporter, driver contacts, {showCharges ? 'tare weight, and freight tariff.' : 'and tare weight.'}
               </p>
             </div>
           </div>
@@ -436,7 +443,7 @@ export function TransportFormModal({
           {/* Row 4: Commercials & Weights (3 Columns) */}
           <div className="p-3.5 bg-zinc-50/80 rounded-xl border border-zinc-200/80 space-y-3">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-              <span>Tare Weight &amp; Freight Rates</span>
+              <span>{showCharges ? 'Tare Weight & Freight Rates' : 'Tare Weight'}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -460,6 +467,7 @@ export function TransportFormModal({
                 </div>
               </div>
 
+              {showCharges && <>
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1 flex items-center gap-1">
                   <IndianRupee className="h-3.5 w-3.5 text-zinc-400" />
@@ -499,6 +507,7 @@ export function TransportFormModal({
                   </span>
                 </div>
               </div>
+              </>}
             </div>
           </div>
 

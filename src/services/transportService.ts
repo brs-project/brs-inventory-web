@@ -45,14 +45,14 @@ export interface TransporterPartyOption {
 /**
  * Normalizes a raw transports database row joined with parties to the frontend Transport model.
  */
-export function mapTransportRow(row: any, rates?: Map<string, number>): TransportWithParty {
+export function mapTransportRow(row: any, rates?: Map<string, number>, trips?: Map<string, number>): TransportWithParty {
   const party = Array.isArray(row.parties) ? row.parties[0] : row.parties
   const vehicleNumber = (row.vehicle_number || '').trim().toUpperCase()
   const tareWeight = Number(row.default_tare_weight_mt ?? 0)
   const freightRate = rates
     ? pickRate(rates, row.id, row.default_freight_rate_per_mt)
     : Number(row.default_freight_rate_per_mt ?? 0)
-  const fixedCharge = Number(row.fixed_trip_charge ?? 0)
+  const fixedCharge = trips ? pickRate(trips, row.id, row.fixed_trip_charge) : Number(row.fixed_trip_charge ?? 0)
 
   return {
     id: row.id,
@@ -86,12 +86,13 @@ export function mapTransportRow(row: any, rates?: Map<string, number>): Transpor
  * ordered alphabetically by vehicle_number.
  */
 export async function fetchTransports(): Promise<TransportWithParty[]> {
-  const [{ data, error }, rates] = await Promise.all([
+  const [{ data, error }, rates, trips] = await Promise.all([
     supabase
       .from('transports')
       .select('*, parties:transporter_id(name, code, phone)')
       .order('vehicle_number', { ascending: true }),
     fetchRateMap('transport'),
+    fetchRateMap('trip'),
   ])
 
   if (error) {
@@ -99,7 +100,7 @@ export async function fetchTransports(): Promise<TransportWithParty[]> {
     throw error
   }
 
-  return (data || []).map((row) => mapTransportRow(row, rates))
+  return (data || []).map((row) => mapTransportRow(row, rates, trips))
 }
 
 /**
@@ -123,10 +124,6 @@ export async function createTransport(
       payload.default_tare_weight_mt !== undefined && payload.default_tare_weight_mt !== null
         ? Number(payload.default_tare_weight_mt)
         : 0,
-    fixed_trip_charge:
-      payload.fixed_trip_charge !== undefined && payload.fixed_trip_charge !== null
-        ? Number(payload.fixed_trip_charge)
-        : 0,
     default_route: payload.default_route?.trim() || null,
     material_type: payload.material_type?.trim() || null,
     is_active: payload.is_active !== undefined ? Boolean(payload.is_active) : true,
@@ -144,8 +141,11 @@ export async function createTransport(
   }
 
   const rate = Number(payload.default_freight_rate_per_mt ?? 0)
-  await saveRate('transport', data.id, rate)
-  return mapTransportRow(data, new Map([[data.id, rate]]))
+  const trip = Number(payload.fixed_trip_charge ?? 0)
+  // Left out for roles that may not see money: the database would refuse them.
+  if (payload.default_freight_rate_per_mt !== undefined) await saveRate('transport', data.id, rate)
+  if (payload.fixed_trip_charge !== undefined) await saveRate('trip', data.id, trip)
+  return mapTransportRow(data, new Map([[data.id, rate]]), new Map([[data.id, trip]]))
 }
 
 /**
@@ -182,12 +182,6 @@ export async function updateTransport(
         ? Number(payload.default_tare_weight_mt)
         : 0
   }
-  if (payload.fixed_trip_charge !== undefined) {
-    updateData.fixed_trip_charge =
-      payload.fixed_trip_charge !== null
-        ? Number(payload.fixed_trip_charge)
-        : 0
-  }
   if (payload.default_route !== undefined) {
     updateData.default_route = payload.default_route?.trim() || null
   }
@@ -216,8 +210,9 @@ export async function updateTransport(
   if (payload.default_freight_rate_per_mt !== undefined) {
     await saveRate('transport', id, Number(payload.default_freight_rate_per_mt ?? 0))
   }
-  const rates = await fetchRateMap('transport')
-  return mapTransportRow(data, rates)
+  if (payload.fixed_trip_charge !== undefined) await saveRate('trip', id, Number(payload.fixed_trip_charge ?? 0))
+  const [rates, trips] = await Promise.all([fetchRateMap('transport'), fetchRateMap('trip')])
+  return mapTransportRow(data, rates, trips)
 }
 
 /**

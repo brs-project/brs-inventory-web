@@ -31,13 +31,15 @@ import {
   type CreateTransportInput,
 } from '@/services/transportService'
 import { useAuth } from '@hooks/useAuth'
-import { canWriteMasterData } from '@lib/permissions'
+import { fleetExport } from '@lib/fleetExport'
+import { canSeeMoney, canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 
 export function Transports() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const canEditTransports = canWriteMasterData(user?.role)
+  const showCharges = canSeeMoney(user?.role)
 
   const [transports, setTransports] = useState<TransportWithParty[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -179,37 +181,9 @@ export function Transports() {
       return
     }
 
-    const headers = [
-      'Vehicle Number',
-      'Transporter Name',
-      'Transporter Code',
-      'Driver Name',
-      'Driver Phone',
-      'Tare Weight (MT)',
-      'Freight Rate (INR/MT)',
-      'Fixed Trip Charge (INR)',
-      'Default Route',
-      'Material Type',
-      'Status',
-    ]
-
-    const rows = filteredData.map((t) => [
-      t.vehicle_number,
-      t.transporter_name || t.parties?.name || 'Self / Direct',
-      t.parties?.code || '',
-      t.driver_name || '',
-      t.driver_phone || '',
-      t.default_tare_weight_mt || 0,
-      t.default_freight_rate_per_mt || 0,
-      t.fixed_trip_charge || 0,
-      t.default_route || '',
-      t.material_type || '',
-      t.is_active ? 'Active' : 'Inactive',
-    ])
-
     const csvContent =
       'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.map((val) => '"' + String(val).replace(/"/g, '""') + '"').join(','))].join('\n')
+      fleetExport(filteredData, showCharges).map((e, i) => e.map((val) => (i === 0 ? String(val) : '"' + String(val).replace(/"/g, '""') + '"')).join(',')).join('\n')
 
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
@@ -223,7 +197,7 @@ export function Transports() {
 
   // TanStack Columns Configuration
   const columns = useMemo<ColumnDef<TransportWithParty>[]>(
-    () => [
+    () => ([
       {
         accessorKey: 'vehicle_number',
         header: 'Vehicle No',
@@ -438,8 +412,8 @@ export function Transports() {
           )
         },
       },
-    ],
-    [isAdmin, handleOpenEdit, handleToggleStatus, handleOpenDelete]
+    ] as ColumnDef<TransportWithParty>[]).filter((c) => showCharges || c.id !== 'freight_rate'),
+    [isAdmin, showCharges, handleOpenEdit, handleToggleStatus, handleOpenDelete]
   )
 
   return (
@@ -447,7 +421,7 @@ export function Transports() {
       {/* Top Header */}
       <PageHeader
         title="Transports &amp; Logistics Master"
-        subtitle="Manage fleet lorries, transporter contracts, tare weights, freight charges, and driver records."
+        subtitle={`Manage fleet lorries, transporter contracts, tare weights, ${showCharges ? 'freight charges, ' : ''}and driver records.`}
       />
 
       {/* KPI Cards */}
@@ -559,6 +533,7 @@ export function Transports() {
         transport={editingTransport}
         onSave={handleSaveTransport}
         readOnly={!canEditTransports}
+        showCharges={showCharges}
       />
 
       {/* Delete Confirmation */}

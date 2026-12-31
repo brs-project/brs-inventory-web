@@ -2,18 +2,19 @@ import { supabase } from './supabaseClient'
 
 /**
  * Default rates for grades and transports live in private tables (see migration
- * 20261212000000_master_rates_private.sql). Row-level security returns nothing to Operators and
+ * 20261212000000_master_rates_private.sql, and 20261231090000_lorry_charges_private.sql for the trip charge). Row-level security returns nothing to Operators and
  * Viewers, so for them every rate reads as "not set".
  *
  * The tables are newer than the generated types, so the client is used untyped here.
  */
 const db = supabase as any
 
-export type RateKind = 'grade' | 'transport'
+export type RateKind = 'grade' | 'transport' | 'trip'
 
 const CONFIG = {
   grade: { table: 'quality_grade_rates', key: 'grade_id', value: 'default_rate_per_kg' },
   transport: { table: 'transport_rates', key: 'transport_id', value: 'default_freight_rate_per_mt' },
+  trip: { table: 'transport_rates', key: 'transport_id', value: 'fixed_trip_charge' },
 } as const
 
 /** id -> rate. Empty when the person may not read rates, or the table is not there yet. */
