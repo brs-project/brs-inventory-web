@@ -41,7 +41,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Props>(
             onClick={() => setShow(s => !s)}
             aria-pressed={show}
             aria-label={show ? 'Hide password' : 'Show password'}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-emerald-500/60 hover:text-emerald-400 transition-colors"
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-emerald-200/80 hover:text-white transition-colors"
           >
             {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>

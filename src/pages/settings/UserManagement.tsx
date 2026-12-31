@@ -1,15 +1,14 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import {
-  Shield,
-  Loader2,
-  X,
-  AlertCircle,
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@hooks/useAuth'
 import { cn } from '@lib/utils'
 import { errorText } from '@lib/errorText'
-import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
+import { ConfirmDialog, Dialog } from '@components/ui/Dialog'
+import { Field } from '@components/ui/Field'
+import { LoadingState } from '@components/ui/LoadingState'
+import { SearchBox } from '@components/ui/SearchBox'
+import { button, card, input, table as look } from '@components/ui/styles'
 import { PageHeader } from '@components/ui/PageHeader'
 import { ErrorState } from '@components/ui/ErrorState'
 import { StatusDot } from '@components/ui/StatusDot'
@@ -25,47 +24,41 @@ import {
   type UserRole,
 } from '@/services/userService'
 
-const ROLES: { id: UserRole; name: string; scope: string; badgeClass: string; guidance: string }[] = [
+const ROLES: { id: UserRole; name: string; scope: string; guidance: string }[] = [
   {
     id: 'ADMIN',
     name: 'ADMIN',
     scope: 'Full Control',
-    badgeClass: 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800',
     guidance: 'Full Control: Access all system modules, global configurations, security settings, user roles, and weighbridge workflows.',
   },
   {
     id: 'MANAGER',
     name: 'MANAGER',
     scope: 'Yard & Commercial Ops',
-    badgeClass: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
     guidance: 'Yard & Commercial Ops: Full access to weighments, godown chits, outward dispatches, billing settlements, and analytical reports.',
   },
   {
     id: 'ACCOUNTANT',
     name: 'ACCOUNTANT',
     scope: 'Rates & Billing',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
     guidance: 'Rates & Billing: Enters invoice rates, settles bills and reads rate reports. Cannot enter weighbridge weights.',
   },
   {
     id: 'OPERATOR',
     name: 'OPERATOR',
     scope: 'Weighbridge & Inward Only',
-    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
     guidance: 'Weighbridge & Inward Only: Restricted to live weighbridge scale capturing, gross/tare recordings, and inward chits.',
   },
   {
     id: 'VIEWER',
     name: 'VIEWER',
     scope: 'Read-Only',
-    badgeClass: 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     guidance: 'Read-Only: Can view weights, stock and dispatch sheets. Rates, bills and rate reports are hidden. Cannot add or change anything.',
   },
   {
     id: 'AUDITOR',
     name: 'AUDITOR',
     scope: 'Read-Only Auditor',
-    badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800',
     guidance: 'Read-Only Auditor: Read-only access to everything, including rates, bills and rate reports. Cannot add or change anything.',
   },
 ]
@@ -305,11 +298,8 @@ export function UserManagement() {
     }
   }
 
-  const field =
-    'h-[38px] rounded-lg border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
-
   return (
-    <div className="space-y-4 pb-12">
+    <div className="space-y-4">
       <ConfirmDialog
         open={!!roleChange}
         busy={isChangingRole}
@@ -329,7 +319,7 @@ export function UserManagement() {
               setFormErrors({})
               setIsAddModalOpen(true)
             }}
-            className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className={button('main')}
           >
             Invite user
           </button>
@@ -337,21 +327,14 @@ export function UserManagement() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search name, email, phone"
-          aria-label="Search users"
-          className={cn(field, 'min-w-[300px]')}
-        />
-        <label className="inline-flex items-center gap-2 text-sm text-zinc-600">
+        <SearchBox placeholder="Search name, email, phone" value={searchTerm} onChange={setSearchTerm} />
+        <label className="inline-flex w-full items-center gap-2 text-sm font-medium text-slate-800 sm:w-auto">
           <span>Role</span>
           <select
             value={selectedRoleFilter}
             onChange={(e) => setSelectedRoleFilter(e.target.value as 'ALL' | UserRole)}
             aria-label="Filter by role"
-            className={field}
+            className={input(false, 'font-normal sm:w-44')}
           >
             <option value="ALL">All</option>
             {(['ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((r) => (
@@ -363,261 +346,105 @@ export function UserManagement() {
         </label>
       </div>
 
-      <div className="rounded-md border border-zinc-200 bg-white">
+      <div className={cn(card, 'overflow-hidden')}>
         {loading ? (
-          <div className="space-y-2 p-4" aria-busy="true">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-10 animate-pulse rounded-md bg-zinc-100" />
-            ))}
-          </div>
+          <LoadingState label="Loading users…" />
         ) : loadError ? (
           <ErrorState title="Could not load the users" error={loadError} onRetry={() => void loadUsers()} />
         ) : filteredUsers.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm text-zinc-700">{searchTerm ? 'No users match.' : 'No users yet.'}</p>
+            <p className="text-sm text-slate-700">{searchTerm ? 'No users match.' : 'No users yet.'}</p>
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="mt-2 text-sm font-medium text-indigo-700 hover:underline cursor-pointer"
+                className={button('outline', 'mt-3')}
               >
                 Clear search
               </button>
             )}
           </div>
         ) : (
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-zinc-600">
-                <th className="px-4 py-2.5 font-medium">Name</th>
-                <th className="px-4 py-2.5 font-medium">Email</th>
-                <th className="px-4 py-2.5 font-medium">Phone</th>
-                <th className="px-4 py-2.5 font-medium">Role</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {filteredUsers.map((u) => {
-                const isSelf = isCurrentSignedInUser(u)
-                const menu: RowMenuItem[] = []
-                if (!isSelf) {
-                  menu.push({
-                    label: u.is_active ? 'Mark inactive' : 'Mark active',
-                    onClick: () => handleStatusToggle(u),
-                  })
-                  menu.push({
-                    label: 'Delete',
-                    danger: true,
-                    onClick: () => {
-                      setUserToDelete(u)
-                      setDeleteDialogOpen(true)
-                    },
-                  })
-                }
-                return (
-                  <tr key={u.id} className="h-12">
-                    <td className="px-4 py-2 font-medium text-zinc-900">
-                      {u.full_name}
-                      {isSelf && <span className="ml-2 font-normal text-zinc-500">(you)</span>}
-                    </td>
-                    <td className="px-4 py-2 text-zinc-700">{u.email}</td>
-                    <td className="px-4 py-2 tabular-nums text-zinc-700">{u.phone || '—'}</td>
-                    <td className="px-4 py-2">
-                      {isSelf ? (
-                        <span className="text-zinc-700">{ROLE_MAP[u.role]?.name ?? u.role}</span>
-                      ) : (
-                        <select
-                          value={u.role}
-                          onChange={(e) => handleRoleChange(u, e.target.value as UserRole)}
-                          aria-label={`Role for ${u.full_name}`}
-                          className={cn(field, 'h-8')}
-                        >
-                          {(['ADMIN', 'MANAGER', 'ACCOUNTANT', 'OPERATOR', 'VIEWER', 'AUDITOR'] as const).map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_MAP[r]?.name ?? r}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      <StatusDot active={u.is_active} />
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <RowMenu items={menu} label={`Actions for ${u.full_name}`} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div className={look.scroll}>
+            <table className={cn(look.root, look.cards)}>
+              <thead className={look.head}>
+                <tr>
+                  {['Name', 'Email', 'Phone', 'Role', 'Status'].map((h) => <th key={h} scope="col" className={look.th}>{h}</th>)}
+                  <th scope="col" className={cn(look.th, look.pinned, 'bg-slate-50')}><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.map((u) => {
+                  const isSelf = isCurrentSignedInUser(u)
+                  const menu: RowMenuItem[] = isSelf ? [] : [
+                    { label: u.is_active ? 'Mark inactive' : 'Mark active', onClick: () => handleStatusToggle(u) },
+                    { label: 'Delete', danger: true, onClick: () => { setUserToDelete(u); setDeleteDialogOpen(true) } },
+                  ]
+                  return (
+                    <tr key={u.id} className={look.row}>
+                      <td className={cn(look.td, 'card-title font-medium')}>
+                        {u.full_name}
+                        {isSelf && <span className="ml-2 font-normal text-slate-600">(you)</span>}
+                      </td>
+                      <td data-label="Email" className={look.td}><span className="min-w-0 break-all">{u.email}</span></td>
+                      <td data-label="Phone" className={cn(look.td, 'whitespace-nowrap tabular-nums')}>{u.phone || '—'}</td>
+                      <td data-label="Role" className={look.td}>
+                        {isSelf ? (
+                          ROLE_MAP[u.role]?.name ?? u.role
+                        ) : (
+                          <select value={u.role} onChange={(e) => handleRoleChange(u, e.target.value as UserRole)} aria-label={`Role for ${u.full_name}`} className={input(false, 'w-40 md:h-9')}>
+                            {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          </select>
+                        )}
+                      </td>
+                      <td data-label="Status" className={look.td}><StatusDot active={u.is_active} /></td>
+                      <td className={cn(look.td, look.pinned, 'card-corner bg-white text-right group-hover:bg-slate-50')}>
+                        {menu.length > 0 && <RowMenu items={menu} label={`Actions for ${u.full_name}`} />}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
-      {/* 4. ADD NEW USER MODAL */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/40 transition-opacity animate-in fade-in"
-            onClick={() => !isSubmitting && setIsAddModalOpen(false)}
-            aria-hidden="true"
-          />
+      <Dialog
+        open={isAddModalOpen}
+        title="Invite user"
+        description="Saves the role. The person can sign in once a Supabase Auth user with the same email exists."
+        dirty={[addName, addEmail, addPhone].some((v) => v.trim() !== '')}
+        busy={isSubmitting}
+        onClose={() => setIsAddModalOpen(false)}
+        footer={
+          <>
+            <button type="button" disabled={isSubmitting} onClick={() => setIsAddModalOpen(false)} className={button()}>Cancel</button>
+            <button type="submit" form="invite-user" disabled={isSubmitting} className={button('main')}>
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {isSubmitting ? 'Saving…' : 'Add user'}
+            </button>
+          </>
+        }
+      >
+        <form id="invite-user" onSubmit={handleCreateUser} noValidate className="space-y-4">
+          <Field label="Full Name" htmlFor="invite-name" required error={formErrors.name}>
+            <input id="invite-name" type="text" value={addName} onChange={(e) => setAddName(e.target.value)} className={input(!!formErrors.name)} />
+          </Field>
+          <Field label="Email Address" htmlFor="invite-email" required error={formErrors.email}>
+            <input id="invite-email" type="email" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} className={input(!!formErrors.email)} />
+          </Field>
+          <Field label="Official Phone (optional)" htmlFor="invite-phone">
+            <input id="invite-phone" type="tel" value={addPhone} onChange={(e) => setAddPhone(e.target.value)} className={input()} />
+          </Field>
+          <Field label="Security Role" htmlFor="invite-role" required help={ROLE_MAP[addRole].guidance}>
+            <select id="invite-role" value={addRole} onChange={(e) => setAddRole(e.target.value as UserRole)} className={input()}>
+              {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.scope}</option>)}
+            </select>
+          </Field>
+        </form>
+      </Dialog>
 
-          {/* Modal Container */}
-          <div className="relative w-full max-w-[480px] bg-white dark:bg-zinc-900 rounded-md shadow-lg border border-zinc-200 dark:border-zinc-800 z-50 overflow-hidden animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                  Invite user
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Saves the role. The person can sign in once a Supabase Auth user with the same email exists.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setIsAddModalOpen(false)}
-                className="h-8 w-8 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
-              {/* Full Name */}
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Full Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={addName}
-                  onChange={(e) => setAddName(e.target.value)}
-                  placeholder="e.g. Anand Kumar"
-                  className={cn(
-                    'w-full px-3.5 py-2.5 text-sm rounded-md border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
-                    formErrors.name
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-zinc-200 dark:border-zinc-700 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
-                  )}
-                />
-                {formErrors.name && (
-                  <p className="text-xs text-rose-500 mt-1 flex items-center gap-1 font-medium">
-                    <AlertCircle className="h-3 w-3" />
-                    {formErrors.name}
-                  </p>
-                )}
-              </div>
-
-              {/* Email Address */}
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Email Address <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  value={addEmail}
-                  onChange={(e) => setAddEmail(e.target.value)}
-                  placeholder="e.g. anand@brs-steel.com"
-                  className={cn(
-                    'w-full px-3.5 py-2.5 text-sm rounded-md border bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 transition-all',
-                    formErrors.email
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-zinc-200 dark:border-zinc-700 focus-visible:ring-indigo-600/30 focus:border-indigo-600'
-                  )}
-                />
-                {formErrors.email && (
-                  <p className="text-xs text-rose-500 mt-1 flex items-center gap-1 font-medium">
-                    <AlertCircle className="h-3 w-3" />
-                    {formErrors.email}
-                  </p>
-                )}
-              </div>
-
-              {/* Phone Number */}
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Official Phone <span className="text-zinc-400 text-[10px] lowercase">(optional)</span>
-                </label>
-                <input
-                  type="tel"
-                  value={addPhone}
-                  onChange={(e) => setAddPhone(e.target.value)}
-                  placeholder="e.g. +91 98220 12345"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600 transition-all font-mono"
-                />
-              </div>
-
-              {/* Security Role Dropdown */}
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Security Role <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={addRole}
-                  onChange={(e) => setAddRole(e.target.value as UserRole)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600 transition-all font-semibold"
-                >
-                  <option value="ADMIN">ADMIN — Full Control</option>
-                  <option value="MANAGER">MANAGER — Yard & Commercial Ops</option>
-                  <option value="ACCOUNTANT">ACCOUNTANT — Rates & Billing</option>
-                  <option value="OPERATOR">OPERATOR — Weighbridge & Inward Only</option>
-                  <option value="VIEWER">VIEWER — Read-Only</option>
-                  <option value="AUDITOR">AUDITOR — Read-Only Auditor</option>
-                </select>
-
-                {/* Role Guidance Description Box */}
-                <div className="mt-2.5 p-3 rounded-md border bg-zinc-50 dark:bg-zinc-800/40 border-zinc-200 dark:border-zinc-700/80">
-                  <div className="flex items-start gap-2">
-                    <Shield className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                    <div className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                      <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                        {ROLE_MAP[addRole].name}:
-                      </span>{' '}
-                      {ROLE_MAP[addRole].guidance}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Form Actions */}
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-zinc-100 dark:border-zinc-800 mt-6">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Saving to Supabase...</span>
-                    </>
-                  ) : (
-                    <span>Add user</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 5. DELETE CONFIRMATION DIALOG */}
       <DeleteConfirmDialog
         open={deleteDialogOpen}
         onClose={() => {

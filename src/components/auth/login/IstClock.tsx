@@ -31,7 +31,7 @@ export function IstClock() {
   return (
     <div className="text-right tabular-nums select-none" aria-label={`Current IST time: ${time}`}>
       <div className="text-emerald-200/90 font-mono text-sm tracking-widest">{time} IST</div>
-      <div className="text-emerald-400/50 text-[11px] mt-0.5">{date}</div>
+      <div className="text-emerald-200/80 text-xs mt-0.5">{date}</div>
     </div>
   )
 }

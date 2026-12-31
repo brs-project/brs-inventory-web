@@ -25,7 +25,7 @@ export const FloatingInput = forwardRef<HTMLInputElement, Props>(
             'transition-colors duration-150',
             error
               ? 'border-red-500/70 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
-              : 'border-emerald-800/50 focus:border-emerald-500/80 focus:ring-2 focus:ring-emerald-600/20',
+              : 'border-emerald-600/60 focus:border-emerald-500/80 focus:ring-2 focus:ring-emerald-600/20',
             'focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500',
             'disabled:opacity-50 disabled:cursor-not-allowed',
             className,
@@ -37,13 +37,13 @@ export const FloatingInput = forwardRef<HTMLInputElement, Props>(
           className={cn(
             'absolute left-4 top-4 text-sm transition-all duration-150 pointer-events-none',
             'peer-placeholder-shown:top-4 peer-placeholder-shown:text-sm',
-            'peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-medium',
+            'peer-focus:top-2 peer-focus:text-xs peer-focus:font-medium',
             'peer-[:not(:placeholder-shown)]:top-2',
-            'peer-[:not(:placeholder-shown)]:text-[11px]',
+            'peer-[:not(:placeholder-shown)]:text-xs',
             'peer-[:not(:placeholder-shown)]:font-medium',
             error
-              ? 'text-red-400/80 peer-focus:text-red-400'
-              : 'text-emerald-400/60 peer-focus:text-emerald-400/90',
+              ? 'text-red-300 peer-focus:text-red-300'
+              : 'text-emerald-200/80 peer-focus:text-emerald-300',
           )}
         >
           {label}

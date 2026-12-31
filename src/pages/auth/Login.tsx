@@ -117,7 +117,7 @@ export function Login() {
           {/* Heading */}
           <div className="mb-7">
             <h1 className="text-white text-2xl font-semibold tracking-tight">Welcome back.</h1>
-            <p className="text-emerald-400/50 text-sm mt-1.5 leading-snug max-w-[320px]">
+            <p className="text-emerald-200/80 text-sm mt-1.5 leading-snug max-w-[320px]">
               Enter your credentials to access the weighbridge &amp; billing system.
             </p>
           </div>
@@ -154,7 +154,7 @@ export function Login() {
                   key="err"
                   role="alert"
                   aria-live="assertive"
-                  className="text-[13px] text-red-400"
+                  className="text-[13px] text-red-300"
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
@@ -167,17 +167,17 @@ export function Login() {
 
             {/* Remember me + Forgot password — same row */}
             <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
+              <label className="flex min-h-11 items-center gap-2 cursor-pointer select-none">
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={rememberMe}
                   onClick={() => setRememberMe(r => !r)}
                   className={[
-                    'h-4 w-4 rounded border flex-shrink-0 flex items-center justify-center transition-all duration-150',
+                    'h-5 w-5 rounded border flex-shrink-0 flex items-center justify-center transition-all duration-150',
                     rememberMe
                       ? 'bg-emerald-500 border-emerald-500'
-                      : 'border-emerald-800/60 bg-transparent hover:border-emerald-500/50',
+                      : 'border-emerald-400/70 bg-transparent hover:border-emerald-500/50',
                   ].join(' ')}
                 >
                   {rememberMe && (
@@ -193,12 +193,12 @@ export function Login() {
                     </svg>
                   )}
                 </button>
-                <span className="text-[13px] text-emerald-400/60">Remember my email</span>
+                <span className="text-[13px] text-emerald-200/80">Remember my email</span>
               </label>
 
               <Link
                 to="/forgot-password"
-                className="text-[13px] text-emerald-400/50 hover:text-emerald-400 transition-colors duration-150 hover:underline"
+                className="inline-flex min-h-11 items-center text-[13px] text-emerald-200/80 hover:text-white transition-colors duration-150 hover:underline"
               >
                 Forgot password?
               </Link>
@@ -209,9 +209,9 @@ export function Login() {
             </div>
           </form>
 
-          <p className="mt-5 text-center text-[13px] text-emerald-400/40">
+          <p className="mt-5 text-center text-[13px] text-emerald-200/80">
             Having trouble?{' '}
-            <span className="text-emerald-400/55">Contact your administrator.</span>
+            <span className="text-emerald-200/80">Contact your administrator.</span>
           </p>
         </AuthCard>
       </div>
