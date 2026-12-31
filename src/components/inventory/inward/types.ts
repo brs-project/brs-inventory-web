@@ -74,6 +74,8 @@ export interface SavedWeighbridgeRecord {
   deductionMt: number | null
   netWeightMt: number
   netWeightKg: number
+  /** The slip then says CANCELLED. */
+  cancelled?: boolean
   isCrossDock?: boolean
   outwardLorryNumber?: string
   outwardPartyName?: string

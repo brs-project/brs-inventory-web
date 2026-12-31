@@ -97,6 +97,7 @@ export function WeighbridgeSlipDocument({ record }: { record: SavedWeighbridgeRe
     <SlipSheet
       id="printable-weighbridge-slip"
       title="Inward slip"
+      mark={record.cancelled ? 'CANCELLED' : undefined}
       number={record.slipNumber ?? 'Slip no. not available'}
       stamp={`${formatISTDate(record.transactionDate)} ${record.inwardTime ?? '· Time not available'}`}
       note={record.grossWeightMt === null ? 'Gross, tare, deduction and time are not kept with the entry. See the slip printed when it was saved.' : undefined}

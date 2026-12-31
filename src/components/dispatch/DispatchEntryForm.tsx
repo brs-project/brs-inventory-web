@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 import { SearchableSelect, type SearchableSelectOption } from '@components/inventory/SearchableSelect'
 import { FormSection } from '@components/inventory/transaction-form/FormSection'
+import { ErrorState } from '@components/ui/ErrorState'
 import { Field } from '@components/ui/Field'
 import { FieldHint } from '@components/ui/FieldHint'
 import { DispatchDatePicker } from './form/DispatchDatePicker'
@@ -68,8 +69,8 @@ export function DispatchEntryForm({
   onSuccess,
   onCancel,
 }: DispatchEntryFormProps) {
-    const { parties: hookParties = [] } = useParties()
-  const { qualities: hookQualities = [] } = useQualities()
+  const { parties: hookParties = [], loadFailed: partiesFailed, refetch: reloadParties } = useParties()
+  const { qualities: hookQualities = [], loadFailed: gradesFailed, refetch: reloadGrades } = useQualities()
   const { vehicles: hookVehicles = [] } = useVehicles()
 
   const masterParties = (propParties && propParties.length > 0) ? propParties : (hookParties || [])
@@ -94,7 +95,7 @@ export function DispatchEntryForm({
     getNextDispatchBillNumber,
   } = useDispatch()
 
-  const { transporters: masterTransporters } = useTransporters()
+  const { transporters: masterTransporters, loadFailed: transportersFailed, refresh: reloadTransporters } = useTransporters()
 
   const nextSuggestedDB = useMemo(() => getNextDispatchBillNumber(), [getNextDispatchBillNumber])
 
@@ -392,6 +393,21 @@ export function DispatchEntryForm({
     party_id: partyId,
     bill_number: billNumber,
     transporter: transporter || OWN_VEHICLE,
+  }
+
+  // No form, so no Save, until the lists are there. What was typed is kept, and is back after Retry.
+  if (partiesFailed || gradesFailed || transportersFailed) {
+    return (
+      <ErrorState
+        title="Could not load the lists for this form"
+        error="Check the connection and try again. What you typed is kept."
+        onRetry={() => {
+          if (partiesFailed) void reloadParties()
+          if (gradesFailed) void reloadGrades()
+          if (transportersFailed) void reloadTransporters()
+        }}
+      />
+    )
   }
 
   return (
