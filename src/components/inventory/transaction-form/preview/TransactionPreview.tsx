@@ -2,9 +2,8 @@ import { useMemo } from 'react'
 import { format } from 'date-fns'
 import { ClipboardList, ChevronDown, ChevronUp, Scale } from 'lucide-react'
 import { cn } from '@lib/utils'
-import { PreviewWeightBars } from './PreviewWeightBars'
 import { FormCompletion } from './FormCompletion'
-import type { Party, Quality, Godown } from '@types'
+import type { Party, Quality } from '@types'
 
 export interface TransactionPreviewProps {
   date?: Date
@@ -12,19 +11,10 @@ export interface TransactionPreviewProps {
   status?: 'completed' | 'draft'
   partyId?: string
   qualityId?: string
-  godownId?: string
   vehicleInId?: string
-  vehicleOutId?: string
   inwardWeight?: number
-  godownWeight?: number
-  outwardWeight?: number
-  totalWeight?: number
-  dispatchVariance?: number
-  variance?: number
-  netStock?: number
   parties: Party[]
   qualities: Quality[]
-  godowns: Godown[]
   isMobileOpen?: boolean
   onToggleMobile?: () => void
 }
@@ -35,17 +25,10 @@ export function TransactionPreview({
   status = 'completed',
   partyId,
   qualityId,
-  godownId,
   vehicleInId,
-  vehicleOutId,
   inwardWeight = 0,
-  godownWeight = 0,
-  outwardWeight = 0,
-  totalWeight: propTotalWeight,
-  dispatchVariance: propDispatchVariance,
   parties,
   qualities,
-  godowns,
   isMobileOpen = false,
   onToggleMobile,
 }: TransactionPreviewProps) {
@@ -57,38 +40,18 @@ export function TransactionPreview({
     return qualities.find((q) => q.id === qualityId)
   }, [qualities, qualityId])
 
-  const selectedGodown = useMemo(() => {
-    return godowns.find((g) => g.id === godownId)
-  }, [godowns, godownId])
-
   // Count filled required / core fields for progress calculation
   const completedFieldsCount = useMemo(() => {
     let count = 0
     if (date) count++
     if (partyId) count++
     if (qualityId) count++
-    if (inwardWeight > 0 || godownWeight > 0 || outwardWeight > 0) count++
-    if (vehicleInId || vehicleOutId) count++
+    if (inwardWeight > 0) count++
+    if (vehicleInId) count++
     return count
-  }, [date, partyId, qualityId, inwardWeight, godownWeight, outwardWeight, vehicleInId, vehicleOutId])
+  }, [date, partyId, qualityId, inwardWeight, vehicleInId])
 
   const inwardNum = Number(inwardWeight) || 0
-  const godownNum = Number(godownWeight) || 0
-  const outwardNum = Number(outwardWeight) || 0
-
-  const totalVehicleLoad =
-    propTotalWeight !== undefined
-      ? propTotalWeight
-      : Math.round((inwardNum + godownNum) * 1000) / 1000
-
-  const dispatchDiff =
-    propDispatchVariance !== undefined
-      ? propDispatchVariance
-      : Math.round((outwardNum - totalVehicleLoad) * 1000) / 1000
-
-  const isReconciled = totalVehicleLoad > 0 && outwardNum > 0 && dispatchDiff === 0
-  const isUnderDispatched = totalVehicleLoad > 0 && outwardNum > 0 && dispatchDiff < 0
-  const isOverload = totalVehicleLoad > 0 && outwardNum > 0 && dispatchDiff > 0
 
   return (
     <div className="bg-white rounded-xl border border-zinc-200/90 shadow-xs overflow-hidden select-none">
@@ -193,115 +156,21 @@ export function TransactionPreview({
 
         <hr className="border-zinc-100" />
 
-        {/* Live Calculation Desk Breakdown */}
-        <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1">
-            <Scale className="h-3.5 w-3.5 text-indigo-600" />
-            <span>CALCULATION BREAKDOWN</span>
-          </h4>
-
-          <div className="bg-zinc-50/90 rounded-xl p-3 border border-zinc-200/80 space-y-2 text-xs">
-            <div className="flex items-center justify-between py-0.5 text-zinc-600">
-              <span className="flex items-center gap-1">
-                <span className="text-blue-600 font-bold">+</span> Inward Weight:
-              </span>
-              <span className="font-mono font-semibold text-zinc-800">
-                {inwardNum.toFixed(3)} MT
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-0.5 text-zinc-600">
-              <span className="flex items-center gap-1">
-                <span className="text-emerald-600 font-bold">+</span> Loaded from Godown:
-              </span>
-              <span className="font-mono font-semibold text-zinc-800">
-                {godownNum.toFixed(3)} MT
-              </span>
-            </div>
-
-            <div className="border-t border-zinc-200/80 pt-2 flex items-center justify-between font-bold text-zinc-900">
-              <span className="flex items-center gap-1">
-                <span className="text-indigo-600">=</span> Total Vehicle Load:
-              </span>
-              <span className="font-mono text-sm text-indigo-700">
-                {totalVehicleLoad.toFixed(3)} MT
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-0.5 text-zinc-600 border-t border-dashed border-zinc-200/80 pt-1.5">
-              <span className="flex items-center gap-1">
-                <span className="text-amber-600 font-bold">&minus;</span> Outward Dispatch:
-              </span>
-              <span className="font-mono font-semibold text-zinc-800">
-                {outwardNum.toFixed(3)} MT
-              </span>
-            </div>
-
-            {/* Reconciliation Variance Row */}
-            <div className="border-t border-zinc-200 pt-2 flex items-center justify-between">
-              <span className="text-zinc-500 font-medium">Gate Discrepancy:</span>
-              <span
-                className={cn(
-                  'font-mono font-bold text-xs px-2 py-0.5 rounded-md border shadow-2xs',
-                  isReconciled
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : isUnderDispatched
-                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                    : isOverload
-                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : 'bg-zinc-100 text-zinc-600 border-zinc-200'
-                )}
-              >
-                {dispatchDiff > 0 ? `+${dispatchDiff.toFixed(3)}` : dispatchDiff.toFixed(3)} MT
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <hr className="border-zinc-100" />
-
-        {/* Visual Weight Distribution Bars */}
-        <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
-            WEIGHT DISTRIBUTION
-          </h4>
-          <PreviewWeightBars
-            inwardWeight={inwardNum}
-            godownWeight={godownNum}
-            outwardWeight={outwardNum}
-          />
-        </div>
-
-        <hr className="border-zinc-100" />
-
-        {/* Transport & Location */}
+        {/* Weight and lorry */}
         <div>
           <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-            TRANSPORT &amp; LOCATION
+            <Scale className="inline h-3.5 w-3.5 text-indigo-600" /> WEIGHT &amp; LORRY
           </h4>
           <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between py-0.5">
+              <span className="text-zinc-500">Inward Weight:</span>
+              <span className="font-mono font-semibold tabular-nums text-zinc-800">{inwardNum.toFixed(3)} MT</span>
+            </div>
+
             <div className="flex items-center justify-between py-0.5">
               <span className="text-zinc-500">In Lorry:</span>
               <span className="font-mono font-medium text-zinc-800 truncate max-w-[190px]">
                 {vehicleInId || <span className="text-zinc-300 italic">—</span>}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Out Lorry:</span>
-              <span className="font-mono font-medium text-zinc-800 truncate max-w-[190px]">
-                {vehicleOutId || <span className="text-zinc-300 italic">—</span>}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Storage Yard:</span>
-              <span className="font-medium text-zinc-800 truncate max-w-[190px]">
-                {selectedGodown ? (
-                  selectedGodown.godown_name
-                ) : (
-                  <span className="text-zinc-300 italic">—</span>
-                )}
               </span>
             </div>
           </div>

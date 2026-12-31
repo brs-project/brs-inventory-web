@@ -3,7 +3,7 @@ import { FormSection } from '../FormSection'
 import { WeightInputField } from '../../WeightInputField'
 import { CombinedLoadBanner } from '../fields/VarianceDisplay'
 import { SearchableSelect } from '../../SearchableSelect'
-import type { TransactionFormData } from '../../TransactionForm'
+import type { TransactionFormDataWithUnstored as TransactionFormData } from '../../TransactionForm'
 
 export interface InwardSectionProps {
   control: Control<TransactionFormData>

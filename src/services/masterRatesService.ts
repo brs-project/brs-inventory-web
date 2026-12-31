@@ -17,12 +17,16 @@ const CONFIG = {
   trip: { table: 'transport_rates', key: 'transport_id', value: 'fixed_trip_charge' },
 } as const
 
-/** id -> rate. Empty when the person may not read rates, or the table is not there yet. */
-export async function fetchRateMap(kind: RateKind): Promise<Map<string, number>> {
+/**
+ * id -> rate. Empty when the person may not read rates (the database sends no rows).
+ * `mustLoad`: a failed read throws, so a screen that shows rates never takes "could not read" for "not set" or 0.
+ */
+export async function fetchRateMap(kind: RateKind, mustLoad = false): Promise<Map<string, number>> {
   const c = CONFIG[kind]
   const { data, error } = await db.from(c.table).select(`${c.key}, ${c.value}`)
   const map = new Map<string, number>()
   if (error) {
+    if (mustLoad) throw error
     console.warn(`[masterRatesService] could not read ${c.table}:`, error.message)
     return map
   }

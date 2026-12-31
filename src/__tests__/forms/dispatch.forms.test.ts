@@ -59,8 +59,8 @@ describe('Dispatch add: payload by column, per role', () => {
     const row = writesTo('dispatch_records', 'insert')[0].payload as Record<string, unknown>
     expect(keysOf(row)).toEqual(['bill_wt_mt', 'dispatch_date', 'lorry_no', 'outward_bill_no', 'party_id', 'purchase_bill_no', 'quality_grade_id', 'status', 'transporter_id'])
     expect(row).toMatchObject({ outward_bill_no: 'ZZSEED-DB-1', lorry_no: 'ZZSEED-L1', bill_wt_mt: 4, party_id: IDS.party, quality_grade_id: IDS.grade, transporter_id: IDS.transporter, status: 'dispatched' })
-    // purchase_bill_no is filled with a generated placeholder; the visible "Dispatch bill no." field is outward_bill_no.
-    expect(row.purchase_bill_no).toMatch(/^PB-\d{4}$/)
+    // Purchase ref. was left blank, so nothing is made up for it. "Dispatch bill no." is outward_bill_no.
+    expect(row.purchase_bill_no).toBe('')
     for (const k of FORBIDDEN_KEYS) expect(keysOf(row)).not.toContain(k)
     expect(keysOf(row).filter((k) => /rate/.test(k))).toEqual([])
   })
@@ -98,12 +98,12 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
   it('add: controls in DOM order, data-seq rises with the DOM (the optional Inward picker, then Date)', async () => {
     const { container } = await openAdd('admin')
     const names = Array.from(container.querySelectorAll<HTMLElement>('input, select, textarea, button')).filter((e) => e.getAttribute('type') !== 'hidden').map((e) => e.getAttribute('name') || (e.textContent || '').trim())
-    expect(names).toEqual(['inwardLorry', 'dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'Clear', 'Save'])
+    expect(names).toEqual(['inwardLorry', 'dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'purchaseRef', 'Clear', 'Save'])
     const seqs = Array.from(container.querySelectorAll<HTMLElement>('[data-seq]')).map((e) => Number(e.dataset.seq))
-    expect(seqs).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(seqs).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
   })
-  const ADD_FIELDS = ['Date', 'Buyer', 'Lorry no.', 'Grade', 'Weight on bill (MT)', 'Transporter', 'Dispatch bill no.']
+  const ADD_FIELDS = ['Date', 'Buyer', 'Lorry no.', 'Grade', 'Weight on bill (MT)', 'Transporter', 'Dispatch bill no.', 'Purchase ref.']
   it.each(WRITERS)('add, %s: Consignment, Weights, Bill and delivery; no Rates section', async (role) => {
     const { container } = await openAdd(role)
     expect(Array.from(container.querySelectorAll('form h2')).map((h) => h.textContent)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
@@ -123,7 +123,7 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
   it('add: Enter on the last field tries to save and stops at the first field with a problem', async () => {
     const user = userEvent.setup()
     const { container } = await openAdd('operator')
-    await user.type(container.querySelector('[name=outwardBillNo]') as HTMLInputElement, '{Enter}')
+    await user.type(container.querySelector('[name=purchaseRef]') as HTMLInputElement, '{Enter}')
     expect(screen.getByText('Pick a buyer.')).toBeTruthy()
     expect(document.activeElement?.getAttribute('name')).toBe('partyId')
     expect(writes).toEqual([])
@@ -140,7 +140,7 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
     const { container } = await openEdit('admin')
     const labels = Array.from(container.querySelectorAll('label')).map((l) => (l.textContent || '').replace(/\s+/g, ' ').trim())
     expect(labels.filter((l) => ['Purchase ref.', 'Dispatch bill no. *'].includes(l))).toEqual(['Purchase ref.', 'Dispatch bill no. *'])
-    expect(labels).toEqual(['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status'])
+    expect(labels).toEqual(['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Status'])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
     expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toContain('Transporter')
   })
@@ -157,7 +157,7 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
   it('edit: Tab visits every field in the visible order', async () => {
     const user = userEvent.setup()
     const { container } = await openEdit('operator')
-    const order = ['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status']
+    const order = ['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Status']
     const seen: string[] = []
     ;(container.querySelector('section button') as HTMLElement).focus()
     for (let i = 0; i < 40 && seen[seen.length - 1] !== 'Status'; i++) {

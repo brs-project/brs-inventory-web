@@ -30,6 +30,7 @@ export interface BasicInfoSectionProps {
   qualityOptions: Array<{ value: string; label: string; sublabel?: string; badge?: string }>
   vehicleOptions: Array<{ value: string; label: string; sublabel?: string; badge?: string }>
   isSaving?: boolean
+  isEditing?: boolean
   onOpenPartyModal: () => void
   onOpenQualityModal: () => void
 }
@@ -45,6 +46,7 @@ export function BasicInfoSection({
   qualityOptions,
   vehicleOptions,
   isSaving = false,
+  isEditing = false,
   onOpenPartyModal,
   onOpenQualityModal,
 }: BasicInfoSectionProps) {
@@ -87,7 +89,7 @@ export function BasicInfoSection({
 
   return (
     <FormSection
-      title="Step 1: Consignment Source & Inward Receipt"
+      title="Consignment Source & Inward Receipt"
       subtitle="Supplier details, scrap grade, incoming lorry, and weighbridge inward receipt"
       dotColor="bg-blue-500"
       badgeText="REQUIRED"
@@ -267,7 +269,7 @@ export function BasicInfoSection({
             className="w-full h-10 px-3 border border-zinc-300 rounded-lg text-sm text-zinc-900 placeholder:text-zinc-400 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-600 transition-colors duration-150 disabled:bg-zinc-50 disabled:text-zinc-400 disabled:cursor-not-allowed"
           />
 
-          <p className="text-xs text-zinc-400">Leave blank to auto-generate</p>
+          {!isEditing && <p className="text-xs text-zinc-400">Leave blank to auto-generate</p>}
         </div>
 
         {/* Record Status Toggle */}

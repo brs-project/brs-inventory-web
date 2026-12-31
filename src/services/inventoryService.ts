@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { databaseError, isSlipNumberTaken, plainReason } from '@lib/databaseError';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { toInvoiceRateOrNull } from '@lib/agreedRate';
@@ -107,7 +108,7 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
   const quality: Quality | undefined = row.quality_grades
     ? {
         id: row.quality_grades.id,
-        quality_code: row.quality_grades.hsn_code || 'HSN',
+        quality_code: row.quality_grades.hsn_code || '',
         quality_name: row.quality_grades.name,
         unit_of_measure: 'MT',
         hsn_code: row.quality_grades.hsn_code || undefined,
@@ -136,9 +137,9 @@ export function mapRowToTransaction(row: InventoryTransactionRow): InventoryTran
     net_stock: weightMt,
     remarks: '',
     status: normalizedStatus as 'draft' | 'completed' | 'cancelled',
-    created_by: 'System',
-    created_at: row.created_at || new Date().toISOString(),
-    updated_at: row.updated_at || new Date().toISOString(),
+    created_by: NOT_AVAILABLE,
+    created_at: row.created_at || '',
+    updated_at: row.updated_at || '',
     lorry_number: row.lorry_number || undefined,
     transporter_id: row.transporter_id ?? null,
     transporter_name: row.transporters?.name,
@@ -262,7 +263,7 @@ export async function createInventoryTransaction(
   const transaction_date =
     payload.transactionDate ||
     (payload.transaction_date instanceof Date
-      ? payload.transaction_date.toISOString().split('T')[0]
+      ? getISTTodayDateString(payload.transaction_date)
       : payload.transaction_date) ||
     new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -401,11 +402,10 @@ export async function createInventoryTransaction(
     if (qualityRes.data) {
       qualityObj = {
         id: qualityRes.data.id,
-        quality_code: qualityRes.data.hsn_code || 'HSN',
+        quality_code: qualityRes.data.hsn_code || '',
         quality_name: qualityRes.data.name,
         unit_of_measure: 'MT',
         hsn_code: qualityRes.data.hsn_code || undefined,
-        category: 'Scrap',
         is_active: true,
         created_at: qualityRes.data.created_at || '',
       };
@@ -430,9 +430,9 @@ export async function createInventoryTransaction(
     net_stock: Number(row.weight_mt) || 0,
     remarks: payload.remarks || '',
     status: row.status?.toLowerCase() === 'completed' ? 'completed' : 'draft',
-    created_by: 'System',
-    created_at: row.created_at || new Date().toISOString(),
-    updated_at: row.updated_at || new Date().toISOString(),
+    created_by: NOT_AVAILABLE,
+    created_at: row.created_at || '',
+    updated_at: row.updated_at || '',
     lorry_number: row.lorry_number || undefined,
     godown_id: row.bill_to === 'Godown' && row.bill_to_target ? row.bill_to_target : undefined,
     vehicle_in_id: row.lorry_number || undefined,
@@ -455,7 +455,7 @@ export async function updateInventoryTransaction(
     updateData.transaction_date =
       payload.transactionDate ||
       (payload.transaction_date instanceof Date
-        ? payload.transaction_date.toISOString().split('T')[0]
+        ? getISTTodayDateString(payload.transaction_date)
         : payload.transaction_date);
   }
   if (payload.invoiceNo || payload.bill_number || payload.invoice_no) {

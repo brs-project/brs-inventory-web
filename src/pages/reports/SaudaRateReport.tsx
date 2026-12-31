@@ -5,6 +5,9 @@ import { toast } from 'sonner'
 import { supabase } from '@/services/supabaseClient'
 import { fetchRateDifferenceDetails } from '@/services/reportService'
 import { exportToCSV } from '@lib/exportCSV'
+import { formatISTDate } from '@lib/dateUtils'
+import { errorText } from '@lib/errorText'
+import { ErrorState } from '@components/ui/ErrorState'
 import { NOT_RATED, excludedNote } from '@lib/agreedRate'
 import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, varianceFigures, type AgreedRateDeal } from '@lib/agreedRateReport'
 import { AgreedRateDrillDown, AvgBilledCell, VarianceCell } from '@components/reports/AgreedRateDrillDown'
@@ -16,6 +19,7 @@ export function SaudaRateReport() {
   const startOfMonthIST = format(startOfMonth(new Date()), 'yyyy-MM-dd')
 
   const [loading, setLoading] = useState<boolean>(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [deals, setDeals] = useState<AgreedRateDeal[]>([])
   const [gradesList, setGradesList] = useState<{ id: string; name: string }[]>([])
 
@@ -29,6 +33,7 @@ export function SaudaRateReport() {
   // Load data from Supabase
   const loadData = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       // Through the Admin-only function: the view behind it is closed to every signed-in user, Admin included.
       const [details, gradesRes] = await Promise.all([
@@ -36,13 +41,13 @@ export function SaudaRateReport() {
         supabase.from('quality_grades').select('id, name').order('name'),
       ])
 
+      if (gradesRes.error) throw gradesRes.error
+
       setDeals(details.map(toAgreedRateDeal))
-      if (gradesRes.data) setGradesList(gradesRes.data)
-    } catch (err: any) {
+      setGradesList(gradesRes.data ?? [])
+    } catch (err) {
       console.error('Error fetching Sauda report data:', err)
-      toast.error('Could not load the report', {
-        description: err.message || 'Check your connection and try again.',
-      })
+      setLoadError(errorText(err, 'Check your connection and try again.'))
     } finally {
       setLoading(false)
     }
@@ -114,7 +119,7 @@ export function SaudaRateReport() {
         <p className="text-[13pt] font-semibold">BRS Metals Enterprise</p>
         <p className="text-[16pt] font-semibold">Agreed rate report</p>
         <p className="text-[10pt] tabular-nums">
-          {dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
+          {dateFrom && dateTo ? `${formatISTDate(dateFrom)} to ${formatISTDate(dateTo)}` : 'All dates'} · printed {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
         </p>
       </div>
       <PageHeader
@@ -134,7 +139,8 @@ export function SaudaRateReport() {
             <button
               type="button"
               onClick={handleExportCSV}
-              className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+              disabled={!!loadError}
+              className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
             >
               Export CSV
             </button>
@@ -159,15 +165,17 @@ export function SaudaRateReport() {
         </div>
       </div>
 
-      <p className="text-sm tabular-nums text-slate-700">
+      {!loadError && <p className="text-sm tabular-nums text-slate-700">
         {kpis.totalDeals} deals · {kpis.totalVolume.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT · wtd avg {kpis.weightedAvgSaudaRate === null ? NOT_RATED : `${money(kpis.weightedAvgSaudaRate)}/kg`} · total {money(kpis.totalTurnover)}
         {kpis.unratedDeals > 0 && <strong> · {excludedNote(kpis.unratedDeals)} of the rates and value</strong>}
-      </p>
+      </p>}
 
       {loading ? (
         <p role="status" className="flex items-center gap-2 py-10 text-sm text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…
         </p>
+      ) : loadError ? (
+        <ErrorState title="Could not load the report" error={loadError} onRetry={loadData} />
       ) : aggregatedRows.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white shadow-xs py-12 text-center">
           <p className="text-base font-semibold text-slate-900">No deals in this range</p>

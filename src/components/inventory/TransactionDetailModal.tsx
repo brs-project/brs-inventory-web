@@ -1,18 +1,16 @@
-import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
+import { formatISTDate } from '@lib/dateUtils'
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   X,
   Printer,
   Pencil,
   Trash2,
   Scale,
-  Building2,
   ArrowDown,
-  Plus,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
-import { cn } from '@lib/utils'
+import { savedPlace } from '@lib/inwardSlip'
 import type { InventoryTransaction } from '@types'
 
 export interface TransactionDetailModalProps {
@@ -29,6 +27,7 @@ export function TransactionDetailModal({
   onDelete,
 }: TransactionDetailModalProps) {
   const { user } = useAuth()
+  const { pathname, search } = useLocation()
   const canDelete = user?.role === 'admin' || user?.role === 'manager'
 
   // Close on Escape key press
@@ -52,20 +51,6 @@ export function TransactionDetailModal({
   const quality = transaction.qualities
 
   const inWeight = transaction.inward_weight || 0
-  const gdWeight = transaction.godown_weight || 0
-  const totalWeight =
-    transaction.total_weight !== undefined
-      ? transaction.total_weight
-      : Math.round((inWeight + gdWeight) * 1000) / 1000
-  const outWeight = transaction.outward_weight || 0
-  const dispatchVariance =
-    transaction.dispatch_variance !== undefined
-      ? transaction.dispatch_variance
-      : Math.round((outWeight - totalWeight) * 1000) / 1000
-
-  const isReconciled = totalWeight > 0 && outWeight > 0 && dispatchVariance === 0
-  const isUnderDispatched = totalWeight > 0 && outWeight > 0 && dispatchVariance < 0
-  const isOverload = totalWeight > 0 && outWeight > 0 && dispatchVariance > 0
 
   return (
     <div className="fixed inset-0 z-50 select-none print:p-0 print:static">
@@ -162,7 +147,7 @@ export function TransactionDetailModal({
             <div className="flex justify-between items-start py-0.5">
               <span className="text-zinc-400 w-28 shrink-0 font-medium">Storage Bay:</span>
               <span className="font-medium text-zinc-800 text-right flex-1">
-                {transaction.godowns?.godown_name || 'Main Yard / Direct Bay'}
+                {savedPlace(transaction)}
               </span>
             </div>
 
@@ -178,7 +163,7 @@ export function TransactionDetailModal({
           <div className="px-5 py-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">
               <Scale className="h-3.5 w-3.5 text-indigo-600" />
-              <span>YARD LOADING &amp; CONSIGNMENT</span>
+              <span>CONSIGNMENT</span>
             </h3>
 
             {/* Inward Receipt */}
@@ -192,26 +177,6 @@ export function TransactionDetailModal({
                   {inWeight.toFixed(3)} MT
                 </span>
               </div>
-
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-zinc-500 font-medium flex items-center gap-1">
-                  <Building2 className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Loaded from Godown:</span>
-                </span>
-                <span className="font-mono font-bold text-zinc-900 text-sm">
-                  +{gdWeight.toFixed(3)} MT
-                </span>
-              </div>
-
-              <div className="border-t border-zinc-200 pt-2 flex justify-between items-center">
-                <span className="text-zinc-700 font-bold flex items-center gap-1">
-                  <Plus className="h-3.5 w-3.5 text-indigo-600" />
-                  <span>Total Vehicle Load:</span>
-                </span>
-                <span className="font-mono font-bold text-indigo-700 text-sm">
-                  {totalWeight.toFixed(3)} MT
-                </span>
-              </div>
             </div>
 
             {/* Inward Transport */}
@@ -223,71 +188,6 @@ export function TransactionDetailModal({
             </div>
           </div>
 
-          {/* Section 3: Outward & Gate Reconciliation */}
-          <div className="px-5 py-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
-              OUTWARD DISPATCH &amp; RECONCILIATION
-            </h3>
-
-            <div className="flex justify-between items-center py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Outward lorry no.:</span>
-              <span className="font-mono font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200/70">
-                {transaction.vehicles_out?.lorry_number || transaction.vehicle_out_id || '—'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Outward Wt:</span>
-              <span className="font-mono font-bold text-amber-600 text-sm">
-                {outWeight.toFixed(3)} MT
-              </span>
-            </div>
-
-            {/* Reconciliation Box */}
-            <div
-              className={cn(
-                'p-3 rounded-xl border flex items-center justify-between',
-                isReconciled && 'bg-emerald-50/80 border-emerald-200 text-emerald-900',
-                isUnderDispatched && 'bg-amber-50/80 border-amber-200 text-amber-900',
-                isOverload && 'bg-blue-50/80 border-blue-200 text-blue-900',
-                !outWeight && 'bg-zinc-50 border-zinc-200 text-zinc-700'
-              )}
-            >
-              <div className="space-y-0.5">
-                <span className="font-bold text-xs block">
-                  {isReconciled
-                    ? '✓ Gate Reconciled'
-                    : isUnderDispatched
-                    ? '▲ Under-Dispatched'
-                    : isOverload
-                    ? '▼ Overload Dispatch'
-                    : 'Pending Dispatch'}
-                </span>
-                <span className="text-[10px] opacity-80 block">
-                  Outward &minus; Total Load
-                </span>
-              </div>
-
-              <div className="text-right">
-                <span className="font-mono font-bold text-sm block">
-                  {dispatchVariance > 0 ? `+${dispatchVariance.toFixed(3)}` : dispatchVariance.toFixed(3)} MT
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 4: Remarks */}
-          {transaction.remarks && (
-            <div className="px-5 py-4 space-y-1.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                REMARKS &amp; AUDIT NOTES
-              </h3>
-              <p className="text-xs text-zinc-600 bg-zinc-50 p-3 rounded-xl border border-zinc-200/70 italic leading-relaxed">
-                "{transaction.remarks}"
-              </p>
-              {transaction.created_at && <span className="text-[10px] text-zinc-400 font-mono block">Recorded: {formatISTDateTime(transaction.created_at)}</span>}
-            </div>
-          )}
         </div>
 
         {/* Panel Footer Actions */}
@@ -315,6 +215,7 @@ export function TransactionDetailModal({
 
             <Link
               to={`/inventory/edit/${transaction.id}`}
+              state={{ from: pathname + search }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold shadow-xs shadow-indigo-600/20 transition cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />

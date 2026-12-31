@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { X, Printer } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
 import { SlipSheet } from '@components/print/SlipSheet'
@@ -11,6 +12,7 @@ export interface DispatchGatePassItem {
   party_name: string
   bill_no: string
   transporter_name?: string
+  cancelled?: boolean
 }
 
 export interface DispatchGatePassModalProps {
@@ -61,13 +63,14 @@ export function DispatchGatePassModal({ open, onClose, item }: DispatchGatePassM
           <SlipSheet
             id="printable-dispatch-slip"
             title="Dispatch slip"
+            mark={item.cancelled ? 'CANCELLED' : undefined}
             number={item.bill_no}
             stamp={formatISTDate(item.dispatch_date)}
             rows={[
               { label: 'Lorry no.', value: item.lorry_no, mono: true },
               { label: 'Buyer', value: item.party_name },
               { label: 'Grade', value: item.quality_name },
-              { label: 'Transporter', value: item.transporter_name || 'Own vehicle' },
+              { label: 'Transporter', value: item.transporter_name || NOT_AVAILABLE },
             ]}
             total={{
               label: 'Weight on bill',

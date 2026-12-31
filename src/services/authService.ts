@@ -27,6 +27,10 @@ export async function loadProfileForAuthUser(authUserId: string, email?: string 
 
 export async function signInWithEmail(email: string, password: string): Promise<UserProfile> {
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+  // No answer from the server is not a wrong password.
+  if (error && (!error.status || error.status >= 500)) {
+    throw new Error('Could not reach the server. Check your connection and try again.')
+  }
   if (error || !data.user) {
     throw new Error('Wrong email or password. Check them and try again.')
   }

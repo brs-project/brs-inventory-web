@@ -16,7 +16,10 @@ import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/in
 import { PrintableWeighbridgeSlip } from '@components/inventory/inward/PrintableWeighbridgeSlip'
 import type { SavedWeighbridgeRecord } from '@components/inventory/inward/types'
 import { savedPlace, slipFromEntry } from '@lib/inwardSlip'
-import type { InventoryTransaction } from '@types'
+import { NOT_AVAILABLE } from '@lib/payables'
+import { transporterText } from '@lib/transporterText'
+import { ErrorState } from '@components/ui/ErrorState'
+import type { DispatchEntry, InventoryTransaction } from '@types'
 
 
 type InwardSortKey = 'date' | 'lorry' | 'supplier' | 'grade' | 'inWeight' | 'godown' | 'billNo'
@@ -24,10 +27,7 @@ type DispatchSortKey = 'date' | 'grade' | 'lorry' | 'weight' | 'customer' | 'bil
 type SortDir = 'asc' | 'desc'
 
 function getFirstDayOfMonthIST(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  return `${year}-${month}-01`
+  return `${getISTTodayDateString().slice(0, 7)}-01`
 }
 
 function cmpStrings(a: string, b: string) {
@@ -93,6 +93,19 @@ function StatusDot({ tone, word }: { tone: 'green' | 'amber' | 'blue' | 'grey'; 
   return <StatusText label={word} tone={map[tone]} />
 }
 
+type Tone = 'green' | 'amber' | 'blue' | 'grey'
+/** Cancelled comes first: a cancelled entry is never shown as anything else. */
+function inwardStatus(r: InventoryTransaction): { tone: Tone; word: string } {
+  if (r.status === 'cancelled') return { tone: 'grey', word: 'Cancelled' }
+  if (r.vehicle_out_id) return { tone: 'blue', word: 'Transferred' }
+  return r.status === 'completed' ? { tone: 'green', word: 'Received' } : { tone: 'amber', word: 'Draft' }
+}
+const DISPATCH_STATUS: Record<DispatchEntry['status'], { tone: Tone; word: string }> = {
+  dispatched: { tone: 'green', word: 'Dispatched' },
+  draft: { tone: 'amber', word: 'Draft' },
+  cancelled: { tone: 'grey', word: 'Cancelled' },
+}
+
 export function InventoryHub() {
   const { user } = useAuth()
   const todayIST = useMemo(() => getISTTodayDateString(), [])
@@ -143,8 +156,8 @@ export function InventoryHub() {
 
 
   // Data Hooks
-  const { transactions: inwardTransactions, isLoading: isInwardLoading, deleteTransaction } = useInventory()
-  const { dispatches, isLoading: isDispatchLoading, deleteDispatch } = useDispatch()
+  const { transactions: inwardTransactions, isLoading: isInwardLoading, loadError: inwardLoadError, refetch: refetchInward, deleteTransaction } = useInventory()
+  const { dispatches, isLoading: isDispatchLoading, loadError: dispatchLoadError, refetch: refetchDispatch, deleteDispatch } = useDispatch()
 
   // Delete (with a confirm box). Hidden unless the role may delete, as the database also enforces.
   const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch'; id: string; label: string } | null>(null)
@@ -178,7 +191,7 @@ export function InventoryHub() {
 
   // Reset Filters
   // =========================================================================
-  // 1. FILTERED INWARDS DATA & RUNNING STOCK
+  // 1. FILTERED INWARDS DATA
   // =========================================================================
   const filteredInwards = useMemo(() => {
     let rows = [...inwardTransactions]
@@ -210,35 +223,10 @@ export function InventoryHub() {
       })
     }
 
-    // Status filter
-
-    // Compute running stock strictly chronologically (date ASC, created_at ASC, id ASC)
-    const sortedAsc = [...rows].sort((a, b) => {
-      if (a.transaction_date !== b.transaction_date) return a.transaction_date.localeCompare(b.transaction_date)
-      const ac = a.created_at || ''
-      const bc = b.created_at || ''
-      if (ac !== bc) return ac.localeCompare(bc)
-      return a.id.localeCompare(b.id)
-    })
-
-    const withRunningStock = sortedAsc.reduce<
-      Array<(typeof sortedAsc)[number] & { runningStock: number; assignedBay: string }>
-    >((acc, r) => {
-      const prevTotal = acc.length > 0 ? acc[acc.length - 1].runningStock : 0
-      const inWt = Number(r.inward_weight || 0)
-      const outWt = Number(r.outward_weight || 0)
-      const currentTotal = Math.round((prevTotal + inWt - outWt) * 1000) / 1000
-      const bay = savedPlace(r)
-      acc.push({
-        ...r,
-        runningStock: currentTotal,
-        assignedBay: bay,
-      })
-      return acc
-    }, [])
+    const withPlace = rows.map((r) => ({ ...r, assignedBay: savedPlace(r) }))
 
     const factor = inwardSort.dir === 'asc' ? 1 : -1
-    return [...withRunningStock].sort((a, b) => {
+    return [...withPlace].sort((a, b) => {
       let cmp = 0
       switch (inwardSort.key) {
         case 'date':
@@ -260,7 +248,7 @@ export function InventoryHub() {
           cmp = cmpStrings(a.bill_number || '', b.bill_number || '')
           break
         case 'godown':
-          cmp = cmpStrings(String(a.assignedBay), String(b.assignedBay)) || a.runningStock - b.runningStock
+          cmp = cmpStrings(String(a.assignedBay), String(b.assignedBay))
           break
       }
       if (cmp !== 0) return cmp * factor
@@ -340,20 +328,20 @@ export function InventoryHub() {
       const rows = filteredInwards.map((r) => ({
         date: formatISTDate(r.transaction_date),
         lorry_no: r.lorry_number || r.vehicle_in_id || '—',
-        supplier: r.parties?.party_name || '—',
-        grade: r.qualities?.quality_name || 'Scrap',
+        supplier: r.parties?.party_name || NOT_AVAILABLE,
+        grade: r.qualities?.quality_name || NOT_AVAILABLE,
         net_mt: Number(r.inward_weight || 0).toFixed(3),
-        godown_stock: `${r.assignedBay} (${r.runningStock.toFixed(3)} MT)`,
+        godown: r.assignedBay,
         bill_no: r.bill_number || '—',
-        status: r.vehicle_out_id ? 'Transferred' : r.status === 'completed' ? 'Received' : r.status,
+        status: inwardStatus(r).word,
       }))
-      exportToCSV(rows, `Inward_Sheet_${todayIST}.csv`, [
+      exportToCSV(rows, `Inward_Sheet_${todayIST}`, [
         { key: 'date', label: 'Date' },
         { key: 'lorry_no', label: 'Lorry no.' },
         { key: 'supplier', label: 'Supplier' },
         { key: 'grade', label: 'Grade' },
         { key: 'net_mt', label: 'Net (MT)' },
-        { key: 'godown_stock', label: 'Godown (Stock)' },
+        { key: 'godown', label: 'Godown' },
         { key: 'bill_no', label: 'Bill no.' },
         { key: 'status', label: 'Status' },
       ])
@@ -361,13 +349,14 @@ export function InventoryHub() {
       const rows = filteredDispatches.map((d) => ({
         date: formatISTDate(d.dispatch_date),
         lorry_no: d.lorry_number,
-        customer: d.parties?.party_name || '—',
-        grade: d.qualities?.quality_name || 'Scrap',
+        customer: d.parties?.party_name || NOT_AVAILABLE,
+        grade: d.qualities?.quality_name || NOT_AVAILABLE,
         weight_mt: Number(d.bill_weight || 0).toFixed(3),
-        transporter: d.transporter || 'Own vehicle',
-        bill_no: d.dispatch_bill_number || d.bill_number || '—',
+        transporter: transporterText(d),
+        bill_no: d.dispatch_bill_number || '—',
+        status: DISPATCH_STATUS[d.status].word,
       }))
-      exportToCSV(rows, `Dispatch_Sheet_${todayIST}.csv`, [
+      exportToCSV(rows, `Dispatch_Sheet_${todayIST}`, [
         { key: 'date', label: 'Date' },
         { key: 'lorry_no', label: 'Lorry no.' },
         { key: 'customer', label: 'Customer' },
@@ -375,6 +364,7 @@ export function InventoryHub() {
         { key: 'weight_mt', label: 'Weight (MT)' },
         { key: 'transporter', label: 'Transporter' },
         { key: 'bill_no', label: 'Bill no.' },
+        { key: 'status', label: 'Status' },
       ])
     }
   }
@@ -386,16 +376,17 @@ export function InventoryHub() {
   }
 
   // Open Gate Pass Modal
-  const handleOpenGatePass = (disp: any) => {
+  const handleOpenGatePass = (disp: DispatchEntry) => {
     setSelectedGatePass({
       id: disp.id,
       dispatch_date: disp.dispatch_date,
-      quality_name: disp.qualities?.quality_name || 'Melting Scrap',
+      quality_name: disp.qualities?.quality_name || NOT_AVAILABLE,
       lorry_no: disp.lorry_number,
       bill_wt_mt: Number(disp.bill_weight || 0),
-      party_name: disp.parties?.party_name || 'Customer',
-      bill_no: disp.dispatch_bill_number || disp.bill_number || 'DB-2026',
-      transporter_name: disp.transporter,
+      party_name: disp.parties?.party_name || NOT_AVAILABLE,
+      bill_no: disp.dispatch_bill_number || NOT_AVAILABLE,
+      transporter_name: transporterText(disp),
+      cancelled: disp.status === 'cancelled',
     })
     setGatePassModalOpen(true)
   }
@@ -447,7 +438,8 @@ export function InventoryHub() {
         <button
           type="button"
           onClick={handleExportActiveTab}
-          className="h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
+          disabled={!!(activeTab === 1 ? inwardLoadError : dispatchLoadError)}
+          className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
         >
           Export CSV
         </button>
@@ -457,9 +449,9 @@ export function InventoryHub() {
       <div className="border-b border-slate-200">
         <div className="flex items-center gap-5" role="tablist">
           {([
-            [1, 'Inward', inwardCount],
-            [2, 'Dispatch', dispatchCount],
-          ] as Array<[1 | 2, string, number]>).map(([id, label, count]) => (
+            [1, 'Inward', isInwardLoading || inwardLoadError ? null : inwardCount],
+            [2, 'Dispatch', isDispatchLoading || dispatchLoadError ? null : dispatchCount],
+          ] as Array<[1 | 2, string, number | null]>).map(([id, label, count]) => (
             <button
               key={id}
               type="button"
@@ -473,7 +465,7 @@ export function InventoryHub() {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               )}
             >
-              {label} <span className="text-slate-500">({count})</span>
+              {label} {count !== null && <span className="text-slate-500">({count})</span>}
             </button>
           ))}
         </div>
@@ -484,7 +476,8 @@ export function InventoryHub() {
       {/* =========================================================================
           TAB 1: INWARD SHEET
       ========================================================================= */}
-      {activeTab === 1 && (
+      {activeTab === 1 && inwardLoadError && <ErrorState title="Could not load the inward entries" error={inwardLoadError} onRetry={refetchInward} />}
+      {activeTab === 1 && !inwardLoadError && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
@@ -495,7 +488,7 @@ export function InventoryHub() {
                   <SortHeader label="Supplier" sortKey="supplier" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <SortHeader label="Grade" sortKey="grade" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <SortHeader label="Net (MT)" sortKey="inWeight" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} align="right" />
-                  <SortHeader label="Godown (Stock)" sortKey="godown" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <SortHeader label="Godown" sortKey="godown" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <SortHeader label="Bill no." sortKey="billNo" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <th className="py-2.5 px-2.5 text-center">Status</th>
                   <th className="py-2.5 px-2.5 text-center">Actions</th>
@@ -534,12 +527,12 @@ export function InventoryHub() {
 
                       {/* Supplier */}
                       <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
-                        {row.parties?.party_name || 'Supplier'}
+                        {row.parties?.party_name || NOT_AVAILABLE}
                       </td>
 
                       {/* Grade */}
                       <td className="py-2 px-2.5 text-slate-800">
-                        {row.qualities?.quality_name || 'Scrap'}
+                        {row.qualities?.quality_name || NOT_AVAILABLE}
                       </td>
 
                       {/* Net (MT) */}
@@ -550,10 +543,6 @@ export function InventoryHub() {
                       {/* Godown (Stock) */}
                       <td className="py-2 px-2.5 text-xs">
                         <span className="font-medium text-slate-900">{row.assignedBay}</span>
-                        <span className="mx-1.5 text-slate-400">·</span>
-                        <span className="font-mono font-medium text-slate-700 tabular-nums">
-                          {row.runningStock.toFixed(3)} MT
-                        </span>
                       </td>
 
                       {/* Bill no. */}
@@ -563,13 +552,7 @@ export function InventoryHub() {
 
                       {/* Status */}
                       <td className="py-2 px-2.5 text-center">
-                        {row.vehicle_out_id ? (
-                          <StatusDot tone="blue" word="Transferred" />
-                        ) : row.status === 'completed' ? (
-                          <StatusDot tone="green" word="Received" />
-                        ) : (
-                          <StatusDot tone="grey" word="Draft" />
-                        )}
+                        <StatusDot {...inwardStatus(row)} />
                       </td>
 
                       {/* Actions */}
@@ -596,7 +579,8 @@ export function InventoryHub() {
       {/* =========================================================================
           TAB 2: DISPATCH SHEET
       ========================================================================= */}
-      {activeTab === 2 && (
+      {activeTab === 2 && dispatchLoadError && <ErrorState title="Could not load the dispatches" error={dispatchLoadError} onRetry={refetchDispatch} />}
+      {activeTab === 2 && !dispatchLoadError && (
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
@@ -609,19 +593,20 @@ export function InventoryHub() {
                   <SortHeader label="Weight (MT)" sortKey="weight" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} align="right" />
                   <SortHeader label="Transporter" sortKey="transporter" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
                   <SortHeader label="Bill no." sortKey="billNo" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <th className="py-2.5 px-2.5 text-left">Status</th>
                   <th className="py-2.5 px-2.5 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {isDispatchLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-500">
+                    <td colSpan={9} className="py-8 text-center text-slate-500">
                       Loading
                     </td>
                   </tr>
                 ) : filteredDispatches.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-500">
+                    <td colSpan={9} className="py-8 text-center text-slate-500">
                       <span className="mr-3">No dispatches.</span>
                       {canEnter && (
                         <Link to="/dispatch/add" className="font-medium text-primary hover:underline">
@@ -645,12 +630,12 @@ export function InventoryHub() {
 
                       {/* Customer */}
                       <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
-                        {disp.parties?.party_name || 'Buying Mill'}
+                        {disp.parties?.party_name || NOT_AVAILABLE}
                       </td>
 
                       {/* Grade */}
                       <td className="py-2 px-2.5 text-slate-800">
-                        {disp.qualities?.quality_name || 'Melting Scrap'}
+                        {disp.qualities?.quality_name || NOT_AVAILABLE}
                       </td>
 
                       {/* Weight (MT) */}
@@ -660,12 +645,15 @@ export function InventoryHub() {
 
                       {/* Transporter */}
                       <td className="py-2 px-2.5 text-slate-700">
-                        {disp.transporter || 'Own vehicle'}
+                        {transporterText(disp)}
                       </td>
 
                       {/* Bill no. */}
                       <td className="py-2 px-2.5 font-mono text-slate-700 tabular-nums">
-                        {disp.dispatch_bill_number || disp.bill_number || '—'}
+                        {disp.dispatch_bill_number || '—'}
+                      </td>
+                      <td className="py-2 px-2.5 text-xs">
+                        <StatusDot {...DISPATCH_STATUS[disp.status]} />
                       </td>
 
                       {/* Actions */}

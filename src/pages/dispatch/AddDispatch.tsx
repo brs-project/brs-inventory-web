@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
@@ -15,6 +15,8 @@ import { fetchLorriesFromInward } from '@/services/inwardLorryService'
 import { lorryKey, type InwardLorry } from '@lib/lorryFromInward'
 import { FIELD_LABELS } from '@lib/fieldLabels'
 import { NOT_AVAILABLE } from '@lib/payables'
+import { errorText } from '@lib/errorText'
+import { ErrorState } from '@components/ui/ErrorState'
 import { OWN_VEHICLE } from '@lib/transporterText'
 
 interface FormDataState {
@@ -25,6 +27,7 @@ interface FormDataState {
   billWtMt: string
   transporterId: string
   outwardBillNo: string
+  purchaseRef: string
 }
 
 const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -38,6 +41,7 @@ const emptyForm = (): FormDataState => ({
   billWtMt: '',
   transporterId: '',
   outwardBillNo: newBillNo(),
+  purchaseRef: '',
 })
 
 const inputCls =
@@ -48,6 +52,7 @@ export function AddDispatch() {
   const [grades, setGrades] = useState<any[]>([])
   const [transporters, setTransporters] = useState<Array<{ id: string; name: string; city: string | null }>>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [form, setForm] = useState<FormDataState>(emptyForm)
   const [touched, setTouched] = useState<Record<string, boolean>>({})
@@ -70,26 +75,33 @@ export function AddDispatch() {
   })
   const [picked, setPicked] = useState<InwardLorry | null>(null)
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+      setLoading(true)
+      setLoadError(null)
       try {
         const [pRes, gRes, tRes] = await Promise.all([
           supabase.from('parties').select('id, code, name, types, city').eq('is_active', true),
           supabase.from('quality_grades').select('id, name').eq('is_active', true),
           supabase.from('transporters').select('id, name, city').eq('is_active', true).order('name'),
         ])
-        if (pRes.data) setParties(pRes.data)
-        if (gRes.data) setGrades(gRes.data)
-        if (tRes.data) setTransporters(tRes.data)
+        const failed = pRes.error ?? gRes.error ?? tRes.error
+        if (failed) throw failed
+        setParties(pRes.data ?? [])
+        setGrades(gRes.data ?? [])
+        setTransporters(tRes.data ?? [])
         // Only an early answer: if stock cannot be read, the form still works and the database makes the check.
         const stock = await fetchStockSummary().catch(() => [])
         setStockKg(Object.fromEntries(stock.map((s) => [s.gradeId, s.closingMt * 1000])))
+      } catch (e) {
+        setLoadError(errorText(e, 'Check your connection and try again.'))
       } finally {
         setLoading(false)
       }
-    }
-    load()
   }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
 
   useEffect(() => {
     if (!loading) formRef.current?.querySelector<HTMLElement>('[data-seq="1"]')?.focus()
@@ -182,7 +194,7 @@ export function AddDispatch() {
     const seq = Number(el.getAttribute('data-seq') ?? -1) // the Inward picker is 0: optional, so typing starts at Date
     if (seq < 0) return
     e.preventDefault()
-    const max = 7
+    const max = 8
     if (seq >= max) {
       formRef.current?.requestSubmit()
     } else {
@@ -198,25 +210,27 @@ export function AddDispatch() {
       formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
       return
     }
+    const billNo = form.outwardBillNo.trim() || newBillNo()
     try {
       setSubmitting(true)
       const { data, error } = await supabase
         .from('dispatch_records')
         .insert({
-          outward_bill_no: form.outwardBillNo.trim() || newBillNo(),
+          outward_bill_no: billNo,
           dispatch_date: form.dispatchDate || todayIST(),
           quality_grade_id: form.qualityGradeId,
           party_id: form.partyId,
           transporter_id: form.transporterId || null,
           lorry_no: form.lorryNo.toUpperCase().trim(),
           bill_wt_mt: wt,
-          purchase_bill_no: `PB-${Date.now().toString().slice(-4)}`,
+          // Only what was typed. Blank is stored as empty text: the column does not take null.
+          purchase_bill_no: form.purchaseRef.trim(),
           status: 'dispatched',
         })
         .select('*, parties!party_id(id, name, code, city), transporter:transporters!transporter_id(id, name), quality_grades(id, name)')
         .single()
       if (error) {
-        setServerError(overDispatchMessage(null, error.message) || 'Could not save. Try again.')
+        setServerError(error.code === '23505' ? `Dispatch bill no. ${billNo} is already used. Type another number.` : overDispatchMessage(null, error.message) || 'Could not save. Try again.')
         return
       }
       invalidateAutofill()
@@ -287,6 +301,8 @@ export function AddDispatch() {
           <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-primary" />
           Loading…
         </div>
+      ) : loadError ? (
+        <ErrorState title="Could not load the lists for this form" error={loadError} onRetry={() => void load()} />
       ) : (
         <form
           ref={formRef}
@@ -471,6 +487,18 @@ export function AddDispatch() {
                   name="outwardBillNo"
                   value={form.outwardBillNo}
                   onChange={(e) => set('outwardBillNo', e.target.value)}
+                  className={`${inputCls} font-mono tabular-nums`}
+                />
+              </Field>
+
+              <Field label={FIELD_LABELS.purchaseRef} htmlFor="dispatch-purchase-ref" help="Optional.">
+                <input
+                  id="dispatch-purchase-ref"
+                  data-seq="8"
+                  name="purchaseRef"
+                  maxLength={64}
+                  value={form.purchaseRef}
+                  onChange={(e) => set('purchaseRef', e.target.value)}
                   className={`${inputCls} font-mono tabular-nums`}
                 />
               </Field>

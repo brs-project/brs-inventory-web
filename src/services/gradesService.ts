@@ -74,7 +74,7 @@ export function mapGradeRowToModel(item: any, rates?: Map<string, number>): Qual
     quality_code: item.quality_code || name,
     quality_name: name,
     unit_of_measure: item.unit_of_measure || 'MT',
-    category: item.category || 'Scrap',
+    category: item.category || undefined,
     description:
       item.description || (rate > 0 ? `HSN: ${hsn} | Rate: ₹${rate.toFixed(2)}/kg` : `HSN: ${hsn}`),
     hsnCode: hsn,
@@ -87,14 +87,15 @@ export function mapGradeRowToModel(item: any, rates?: Map<string, number>): Qual
 
 /**
  * Retrieves quality grades joined with inventory_stocks(current_stock_kg, current_stock_mt).
+ * `ratesMustLoad` is for screens that show the default rate; the others need only the names.
  */
-export async function fetchQualityGrades(): Promise<QualityGradeWithStock[]> {
+export async function fetchQualityGrades(ratesMustLoad = false): Promise<QualityGradeWithStock[]> {
   const [{ data, error }, rates] = await Promise.all([
     supabase
       .from('quality_grades')
       .select('*, inventory_stocks(current_stock_kg, current_stock_mt)')
       .order('created_at', { ascending: false }),
-    fetchRateMap('grade'),
+    fetchRateMap('grade', ratesMustLoad),
   ])
 
   if (error) {

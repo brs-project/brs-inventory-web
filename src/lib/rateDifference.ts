@@ -1,10 +1,11 @@
 /** Rate difference report: totals and exports. Deals with no agreed rate stay in the deal count and weight, never in money or averages. */
+import { formatISTDate } from './dateUtils'
 import type { RateDifferenceDetailRow } from '@/services/reportService'
 import { NOT_RATED, excludedNote, toBalance } from './agreedRate'
 
 type Deal = RateDifferenceDetailRow
 const GRADE_FALLBACK = 'Scrap Material'
-const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export const isHighDiff = (r: Deal): boolean => r.difference !== null && (r.is_high_diff || Math.abs(r.difference) >= 1000)
 
@@ -177,18 +178,18 @@ export function statementLines(group: Omit<PartyDealGroup, 'partyId'>, dateFrom:
   const lines = [
     `📋 *BRS SCRAP YARD — RATE DIFFERENCE STATEMENT*`,
     `🏢 *Party:* ${group.partyName}${group.partyCode ? ` (${group.partyCode})` : ''}`,
-    `📅 *Period:* ${dateFrom} to ${dateTo}`,
+    `📅 *Period:* ${formatISTDate(dateFrom, dateFrom)} to ${formatISTDate(dateTo, dateTo)}`,
     `─────────────────────────`,
     `📦 *TRANSACTION BREAKDOWN:*`,
   ]
   group.rows.forEach((r, idx) => {
-    lines.push(`${idx + 1}. ${r.bill_date} | ${r.item_name}${r.lorry_no ? ` | Lorry: ${r.lorry_no}` : ''}`)
-    lines.push(`   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ${r.bill_rate === null ? '—' : `₹${r.bill_rate}`} | Agreed: ${r.sauda_rate === null ? NOT_RATED : `₹${r.sauda_rate}`}`)
+    lines.push(`${idx + 1}. ${formatISTDate(r.bill_date)} | ${r.item_name}${r.lorry_no ? ` | Lorry: ${r.lorry_no}` : ''}`)
+    lines.push(`   • Qty: ${r.qty.toFixed(3)} MT | Invoice: ${r.bill_rate === null ? '—' : `₹${r.bill_rate.toFixed(2)}`} | Agreed: ${r.sauda_rate === null ? NOT_RATED : `₹${r.sauda_rate.toFixed(2)}`}`)
     if (r.difference === null || r.total_amount === null || r.balance_amount === null) {
       lines.push(`   • Paid: ${inr(r.paid_amount)} [${r.payment_status.toUpperCase()}]`)
       return
     }
-    lines.push(`   • Diff: ${r.difference >= 0 ? '+' : ''}₹${r.difference}/unit | Amount: ${inr(r.total_amount)}`)
+    lines.push(`   • Diff: ${r.difference >= 0 ? '+' : ''}₹${r.difference.toFixed(2)}/unit | Amount: ${inr(r.total_amount)}`)
     const { left, direction } = toBalance(r.total_amount, r.paid_amount)
     lines.push(`   • ${direction === 'PAY' ? 'Paid' : 'Received'}: ${inr(r.paid_amount)} | ${direction === 'PAY' ? 'To pay' : 'To receive'}: ${inr(left)} [${r.payment_status.toUpperCase()}]`)
   })
@@ -207,19 +208,19 @@ export function statementLines(group: Omit<PartyDealGroup, 'partyId'>, dateFrom:
 
 export const dealExportRows = (rows: Deal[]) =>
   rows.map((r) => ({
-    'Bill Date': r.bill_date,
+    'Bill Date': formatISTDate(r.bill_date),
     'Party Name': r.party_name,
     'Party Code': r.party_code || '',
     Item: r.item_name,
     'HSN Code': r.hsn_code || '7204',
     'Lorry no.': r.lorry_no || '',
     'Quantity (MT)': r.qty.toFixed(3),
-    'Invoice rate (INR)': r.bill_rate ?? '—',
-    'Agreed rate (INR)': r.sauda_rate ?? NOT_RATED,
-    'Difference (INR)': r.difference ?? NOT_RATED,
-    'Total Amount (INR)': r.total_amount ?? NOT_RATED,
-    'Paid Amount (INR)': r.paid_amount,
-    'Balance (INR)': r.balance_amount ?? NOT_RATED,
+    'Invoice rate (INR)': r.bill_rate?.toFixed(2) ?? '—',
+    'Agreed rate (INR)': r.sauda_rate?.toFixed(2) ?? NOT_RATED,
+    'Difference (INR)': r.difference?.toFixed(2) ?? NOT_RATED,
+    'Total Amount (INR)': r.total_amount?.toFixed(2) ?? NOT_RATED,
+    'Paid Amount (INR)': r.paid_amount.toFixed(2),
+    'Balance (INR)': r.balance_amount?.toFixed(2) ?? NOT_RATED,
     Status: r.payment_status.toUpperCase(),
     'Payment Mode': r.payment_mode || '',
     'Reference / UTR': r.payment_reference || '',

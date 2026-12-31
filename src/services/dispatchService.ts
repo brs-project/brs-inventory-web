@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import supabase from './supabaseClient';
 import type { DispatchEntry, Party, Quality, Vehicle } from '../types';
 
@@ -75,7 +76,7 @@ export function mapRowToDispatchEntry(row: DispatchRow): DispatchEntry {
   const quality: Quality | undefined = row.quality_grades
     ? {
         id: row.quality_grades.id,
-        quality_code: row.quality_grades.hsn_code || 'HSN',
+        quality_code: row.quality_grades.hsn_code || '',
         quality_name: row.quality_grades.name,
         unit_of_measure: 'MT',
         hsn_code: row.quality_grades.hsn_code || undefined,
@@ -88,7 +89,6 @@ export function mapRowToDispatchEntry(row: DispatchRow): DispatchEntry {
     ? {
         id: row.lorry_no,
         lorry_number: row.lorry_no,
-        vehicle_type: 'Truck',
         is_active: true,
         created_at: row.created_at || '',
       }
@@ -111,9 +111,9 @@ export function mapRowToDispatchEntry(row: DispatchRow): DispatchEntry {
     dispatch_bill_number: row.outward_bill_no,
     remarks: '',
     status: normalizedStatus as 'draft' | 'dispatched' | 'cancelled',
-    created_by: 'System',
-    created_at: row.created_at || new Date().toISOString(),
-    updated_at: row.updated_at || new Date().toISOString(),
+    created_by: NOT_AVAILABLE,
+    created_at: row.created_at || '',
+    updated_at: row.updated_at || '',
     parties: party,
     qualities: quality,
     vehicles: vehicle,

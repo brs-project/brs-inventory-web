@@ -3,7 +3,8 @@ import { RotateCcw, Save, Send, Loader2 } from 'lucide-react'
 export interface FormActionsProps {
   isSaving: boolean
   isEditing?: boolean
-  onClear: () => void
+  /** Left out while editing: clearing would wipe a saved entry's details. */
+  onClear?: () => void
   onSaveDraft: () => void
   onSaveCompleted: () => void
 }
@@ -20,7 +21,7 @@ export function FormActions({
       {/* Desktop / Tablet Inline Action Bar (bottom of left column) */}
       <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 select-none">
         {/* Left: Clear Form */}
-        <button
+        {onClear ? <button
           type="button"
           disabled={isSaving}
           onClick={onClear}
@@ -28,7 +29,7 @@ export function FormActions({
         >
           <RotateCcw className="h-4 w-4" />
           <span>Clear Form</span>
-        </button>
+        </button> : <span />}
 
         {/* Right: Draft & Submit */}
         <div className="w-full sm:w-auto flex items-center gap-3">

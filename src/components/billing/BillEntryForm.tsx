@@ -15,6 +15,8 @@ import { SearchableSelect, type SearchableSelectOption } from '@components/inven
 import { BillDatePicker } from './form/BillDatePicker'
 import { DraftRestoreBanner } from './form/DraftRestoreBanner'
 import { cn } from '@lib/utils'
+import { errorText } from '@lib/errorText'
+import { ErrorState } from '@components/ui/ErrorState'
 import type { BillEntry } from '@types'
 import { fetchRateMap } from '@/services/masterRatesService'
 import { usePartyRateLookup } from '@/hooks/usePartyRates'
@@ -86,22 +88,25 @@ export function BillEntryForm({
     { id: string; code: string; name: string; types: string[]; gstin: string | null }[]
   >([])
   const [qualities, setQualities] = useState<
-    { id: string; name: string; default_rate_per_kg: number }[]
+    { id: string; name: string; default_rate_per_kg: number | null }[]
   >([])
   const [isLoadingMasterData, setIsLoadingMasterData] = useState<boolean>(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadTry, setLoadTry] = useState(0)
   const { vehicles: masterVehicles } = useVehicles()
 
   useEffect(() => {
     let isMounted = true
     async function loadDynamicDropdowns() {
       setIsLoadingMasterData(true)
+      setLoadError(null)
       try {
         const [partiesRes, qualitiesRes] = await Promise.all([
           supabase.from('parties').select('id, code, name, types, gstin').order('name'),
           supabase.from('quality_grades').select('id, name').order('name'),
         ])
         // Default rates sit in a private table; they come back empty for roles that may not see them.
-        const rateMap = await fetchRateMap('grade')
+        const rateMap = await fetchRateMap('grade', true)
 
         if (partiesRes.error) throw partiesRes.error
         if (qualitiesRes.error) throw qualitiesRes.error
@@ -112,13 +117,12 @@ export function BillEntryForm({
             ((qualitiesRes.data as any[]) || []).map((q) => ({
               id: q.id,
               name: q.name,
-              default_rate_per_kg: rateMap.get(q.id) ?? 0,
+              default_rate_per_kg: rateMap.get(q.id) || null,
             }))
           )
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to load master dropdown options'
-        toast.error(msg)
+        if (isMounted) setLoadError(errorText(err, 'Check the connection and try again.'))
       } finally {
         if (isMounted) setIsLoadingMasterData(false)
       }
@@ -128,7 +132,7 @@ export function BillEntryForm({
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [loadTry])
   // dispatchesList removed
   const [, setDispatchesList] = useState<{ id: string; outward_bill_no: string; lorry_no: string }[]>([])
 
@@ -329,8 +333,8 @@ export function BillEntryForm({
       qualities.map((q) => ({
         value: q.id,
         label: q.name,
-        sublabel: `Default Rate: ₹${Number(q.default_rate_per_kg || 0).toFixed(2)}/kg`,
-        badge: `₹${Number(q.default_rate_per_kg || 0).toFixed(0)}/kg`,
+        sublabel: q.default_rate_per_kg ? `Default Rate: ₹${q.default_rate_per_kg.toFixed(2)}/kg` : 'No default rate',
+        badge: q.default_rate_per_kg ? `₹${q.default_rate_per_kg.toFixed(2)}/kg` : undefined,
       })),
     [qualities]
   )
@@ -356,7 +360,7 @@ export function BillEntryForm({
           sublabel: v.owner_name
             ? `Owner: ${v.owner_name}${v.capacity_mt ? ` (${v.capacity_mt} MT)` : ''}`
             : undefined,
-          badge: v.vehicle_type || 'Heavy',
+          badge: v.vehicle_type,
         })),
     []
   )
@@ -419,7 +423,6 @@ export function BillEntryForm({
         // Only Admin sends an agreed rate. For everyone else the database links the contract rate.
         actual_rate: agreedRateToSend(isAdmin, data.actual_rate),
         remarks: data.remarks?.trim() || undefined,
-        created_by: initialData?.created_by || 'Admin User',
       } as any)
 
       if (!initialData) {
@@ -450,6 +453,11 @@ export function BillEntryForm({
   const diff = Math.abs(calculation.rate_difference)
   const amount = Math.abs(calculation.rtgs_amount)
   const hasNumbers = numQty > 0 && numBillRate > 0 && numActualRate > 0
+
+  // What was typed is kept, and is back in the form after Retry.
+  if (loadError) {
+    return <ErrorState title="Could not load the lists for this form" error={loadError} onRetry={() => setLoadTry((n) => n + 1)} />
+  }
 
   return (
     <div className="space-y-4 select-none">

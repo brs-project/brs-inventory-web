@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router-dom'
@@ -5,6 +6,7 @@ import { format } from 'date-fns'
 import { ArrowLeft, AlertCircle } from 'lucide-react'
 import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
+import { ErrorState } from '@components/ui/ErrorState'
 import { PageHeader } from '@components/ui/PageHeader'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
 import type { BillEntry } from '@types'
@@ -13,7 +15,7 @@ export function EditBillEntry() {
   const { user } = useAuth()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getBillById, updateBillEntry, isLoading, isSaving } = useBill()
+  const { getBillById, updateBillEntry, isLoading, loadFailed, refetch, isSaving } = useBill()
   // The Bills page says which tab it was on.
   const { state } = useLocation()
   const backTo = (state as { from?: string } | null)?.from ?? '/billing/list'
@@ -44,6 +46,10 @@ export function EditBillEntry() {
 
   if (!entry && isLoading) {
     return <p role="status" className="py-16 text-center text-sm text-slate-600">Loading the bill…</p>
+  }
+
+  if (!entry && loadFailed) {
+    return <ErrorState title="Could not load this bill" error="Check your connection and try again." onRetry={refetch} className="mx-auto my-16 max-w-2xl" />
   }
 
   if (!entry) {
@@ -79,7 +85,7 @@ export function EditBillEntry() {
       {/* PAGE HEADER */}
       <PageHeader
         title={`Edit Bill — ${entry.party_code} | ${formattedDate}`}
-        subtitle={`Editing invoice ${entry.bill_number || 'reference'} (${entry.parties?.party_name || 'Party'})`}
+        subtitle={`Editing invoice ${entry.bill_number || 'reference'} (${entry.parties?.party_name || NOT_AVAILABLE})`}
         actions={
           <button
             type="button"
@@ -106,13 +112,7 @@ export function EditBillEntry() {
         <div>
           <span>Created: </span>
           <span className="font-medium text-foreground">
-            {formatISTDateTime(entry.created_at)} by {entry.created_by}
-          </span>
-        </div>
-        <div>
-          <span>Last Updated: </span>
-          <span className="font-medium text-foreground">
-            {formatISTDateTime(entry.updated_at)}
+            {formatISTDateTime(entry.created_at)}
           </span>
         </div>
       </div>

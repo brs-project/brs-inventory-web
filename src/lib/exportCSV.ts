@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { toast } from 'sonner'
+import { formatISTDate } from './dateUtils'
 
 /**
  * Exports an array of objects to a CSV file with UTF-8 BOM support.
@@ -25,7 +26,7 @@ export function exportToCSV(
       }
 
       if (val instanceof Date) {
-        return `"${format(val, 'dd/MM/yyyy')}"`
+        return `"${formatISTDate(val)}"`
       }
 
       if (typeof val === 'number') {
@@ -41,16 +42,9 @@ export function exportToCSV(
       }
 
       const str = String(val)
-      // Check if it's an ISO date string
-      if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
-        try {
-          const d = new Date(str)
-          if (!isNaN(d.getTime())) {
-            return `"${format(d, 'dd/MM/yyyy')}"`
-          }
-        } catch {
-          // fallback
-        }
+      // Dates read the same in every file: DD MMM YYYY, as in India
+      if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(str)) {
+        return `"${formatISTDate(str, str)}"`
       }
 
       // Escape quotes and wrap in quotes
@@ -75,7 +69,7 @@ export function exportToCSV(
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     const timeStamp = format(new Date(), 'yyyyMMdd_HHmm')
-    const cleanFilename = filename.replace(/\s+/g, '_')
+    const cleanFilename = filename.replace(/\.csv$/i, '').replace(/\s+/g, '_')
     link.setAttribute('href', url)
     link.setAttribute('download', `${cleanFilename}_${timeStamp}.csv`)
     document.body.appendChild(link)

@@ -31,7 +31,10 @@ import {
   type CreateTransportInput,
 } from '@/services/transportService'
 import { useAuth } from '@hooks/useAuth'
+import { getISTTodayDateString } from '@lib/dateUtils'
+import { exportToCSV } from '@lib/exportCSV'
 import { fleetExport } from '@lib/fleetExport'
+import { NOT_AVAILABLE } from '@lib/payables'
 import { canSeeMoney, canWriteMasterData } from '@lib/permissions'
 import { cn } from '@lib/utils'
 
@@ -43,6 +46,7 @@ export function Transports() {
 
   const [transports, setTransports] = useState<TransportWithParty[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
 
@@ -56,12 +60,14 @@ export function Transports() {
   // Fetch transport fleet from public.transports
   const loadTransports = useCallback(async () => {
     setIsLoading(true)
+    setLoadFailed(false)
     try {
       const data = await fetchTransports()
       setTransports(data)
     } catch (err: any) {
       console.error('Failed to load transports:', err)
-      toast.error(err?.message || 'Failed to load transports fleet')
+      setTransports([]) // an old list would look current
+      setLoadFailed(true)
     } finally {
       setIsLoading(false)
     }
@@ -181,18 +187,9 @@ export function Transports() {
       return
     }
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      fleetExport(filteredData, showCharges).map((e, i) => e.map((val) => (i === 0 ? String(val) : '"' + String(val).replace(/"/g, '""') + '"')).join(',')).join('\n')
-
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', 'transports_fleet_' + new Date().toISOString().slice(0, 10) + '.csv')
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    toast.success('Exported ' + filteredData.length + ' transport records to CSV')
+    const [head, ...lines] = fleetExport(filteredData, showCharges)
+    const headers = head.map((label, i) => ({ key: String(i), label: String(label) }))
+    exportToCSV(lines.map((cells) => Object.fromEntries(cells.map((c, i) => [String(i), c]))), `transports_fleet_${getISTTodayDateString()}`, headers)
   }
 
   // TanStack Columns Configuration
@@ -306,7 +303,7 @@ export function Transports() {
           return (
             <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-zinc-800">
               <Scale className="h-3.5 w-3.5 text-zinc-400" />
-              <span>{tare > 0 ? tare.toFixed(3) + ' MT' : '0.000 MT'}</span>
+              <span>{tare > 0 ? tare.toFixed(3) + ' MT' : NOT_AVAILABLE}</span>
             </div>
           )
         },
@@ -418,6 +415,9 @@ export function Transports() {
     [isAdmin, canEditTransports, showCharges, handleOpenEdit, handleToggleStatus, handleOpenDelete]
   )
 
+  /** Nothing to count until the list has arrived. */
+  const noCount = loadFailed || (isLoading && transports.length === 0)
+
   return (
     <div className="space-y-4 select-none pb-12">
       {/* Top Header */}
@@ -427,7 +427,7 @@ export function Transports() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+      {!noCount && <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
@@ -461,9 +461,6 @@ export function Transports() {
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg">
-            Gate OK
-          </span>
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-zinc-200/90 shadow-2xs flex items-center justify-between">
@@ -503,26 +500,28 @@ export function Transports() {
             Agencies
           </span>
         </div>
-      </div>
+      </div>}
 
       {/* Modern Data Table */}
       <MasterDataTable
         columns={columns}
         data={filteredData}
         isLoading={isLoading}
+        loadError={loadFailed ? 'The transports could not be loaded. Check the connection.' : undefined}
+        onRetry={() => void loadTransports()}
         searchPlaceholder="Search vehicle plate, transporter, driver, phone, route, material..."
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
-        statusCounts={{
+        statusCounts={noCount ? undefined : {
           all: stats.total,
           active: stats.active,
           inactive: stats.inactive,
         }}
-        onAdd={canEditTransports ? handleOpenCreate : undefined}
+        onAdd={canEditTransports && !loadFailed ? handleOpenCreate : undefined}
         addButtonLabel="Add Transport"
-        onExport={handleExportCSV}
+        onExport={loadFailed ? undefined : handleExportCSV}
         exportButtonLabel="Export CSV"
         emptyTitle="No transport vehicles found"
         emptyDescription="There are no registered transport vehicles matching your criteria. Add a vehicle to begin tracking logistics movements."

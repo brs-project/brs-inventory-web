@@ -13,6 +13,7 @@ import { getISTTodayDateString, formatISTDate, formatISTTime } from '@lib/dateUt
 import { useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { computeAutofillPatch, lastTransporterByLorry, plateKey } from '@lib/partyAutofill'
+import { ErrorState } from '@components/ui/ErrorState'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -32,9 +33,16 @@ const AUTOFILL_DEFAULTS: Partial<InwardFormData> = {
 export function InwardWeighbridgeWorkflow() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { parties } = useParties()
-  const { qualities } = useQualities()
-  const { transporters } = useTransporters()
+  const { parties, loadFailed: partiesFailed, refetch: reloadParties } = useParties()
+  const { qualities, loadFailed: gradesFailed, refetch: reloadGrades } = useQualities()
+  const { transporters, loadFailed: transportersFailed, refresh: reloadTransporters } = useTransporters()
+  /** Without these lists nothing may be saved: a lorry's transporter would be stored as "own lorry". */
+  const listsFailed = partiesFailed || gradesFailed || transportersFailed
+  const reloadLists = () => {
+    if (partiesFailed) void reloadParties()
+    if (gradesFailed) void reloadGrades()
+    if (transportersFailed) void reloadTransporters()
+  }
   /** Master Hub transporter id for the picked name; null for own lorry or unknown names. */
   const transporterIdForName = (name?: string) =>
     transporters.find((t) => t.name.toLowerCase() === (name || '').trim().toLowerCase())?.id ?? null
@@ -369,7 +377,12 @@ export function InwardWeighbridgeWorkflow() {
       )}
 
       <div className="print:hidden">
-        <InwardQuickForm
+        {listsFailed ? (
+          <ErrorState title="Could not load the lists for this form" error="Check the connection and try again. What you typed is kept." onRetry={reloadLists} />
+        ) : <InwardQuickForm
+          parties={parties}
+          qualities={qualities}
+          transporters={transporters}
           values={formData}
           onChange={updateField}
           netWeightMt={netWeightMt}
@@ -380,7 +393,7 @@ export function InwardWeighbridgeWorkflow() {
           tareFilledFromVisit={tareFilledFromVisit}
           onSave={handleSave}
           onClear={handleClear}
-        />
+        />}
       </div>
 
       {/* Only the slip prints */}

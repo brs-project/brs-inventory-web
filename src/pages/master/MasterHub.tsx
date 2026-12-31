@@ -98,7 +98,12 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
     deleteQuality,
     toggleQualityStatus,
     getNextQualityCode,
-  } = useQualities()
+  } = useQualities(true)
+
+  // Nothing to count until the list has arrived
+  const noPartyCount = partiesFailed || (loadingParties && parties.length === 0)
+  const noTransporterCount = transportersFailed || (loadingTransporters && transporters.length === 0)
+  const noGradeCount = gradesFailed || (loadingQualities && qualities.length === 0)
 
   // =========================================================================
   // 2. MODAL & DIALOG STATES (STRICT SEPARATION)
@@ -125,14 +130,15 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   const [isDeleting, setIsDeleting] = useState(false)
 
   // Status Filter & Search Query per Tab
-  const [searchQuery, setSearchQuery] = useState('')
+  const searchFromUrl = searchParams.get('search') ?? ''
+  const [searchQuery, setSearchQuery] = useState(searchFromUrl)
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
 
-  // Clear search on tab switch
+  // A tab starts with the search given in the address (from the search box), else empty
   useEffect(() => {
-    setSearchQuery('')
+    setSearchQuery(searchFromUrl)
     setStatusFilter('all')
-  }, [activeTab])
+  }, [activeTab, searchFromUrl])
 
   // =========================================================================
   // 3. TAB 1: PARTIES LOGIC & COLUMNS
@@ -724,9 +730,9 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       <div role="tablist" aria-label="Master data" className="flex items-center gap-6 border-b border-zinc-200">
         {(
           [
-            { id: 'parties', label: 'Parties', count: partiesFailed ? null : tradingPartyStats.total },
-            { id: 'transporters', label: 'Transporters', count: transportersFailed ? null : transporterStats.total },
-            { id: 'grades', label: 'Grades', count: gradesFailed ? null : qualityStats.total },
+            { id: 'parties', label: 'Parties', count: noPartyCount ? null : tradingPartyStats.total },
+            { id: 'transporters', label: 'Transporters', count: noTransporterCount ? null : transporterStats.total },
+            { id: 'grades', label: 'Grades', count: noGradeCount ? null : qualityStats.total },
           ] as const
         ).map((tab) => {
           const isCurrent = activeTab === tab.id
@@ -766,7 +772,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={partiesFailed ? undefined : {
+          statusCounts={noPartyCount ? undefined : {
             all: tradingPartyStats.total,
             active: tradingPartyStats.active,
             inactive: tradingPartyStats.inactive,
@@ -791,7 +797,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={transportersFailed ? undefined : {
+          statusCounts={noTransporterCount ? undefined : {
             all: transporterStats.total,
             active: transporterStats.active,
             inactive: transporterStats.inactive,
@@ -820,7 +826,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           onSearchChange={setSearchQuery}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          statusCounts={gradesFailed ? undefined : {
+          statusCounts={noGradeCount ? undefined : {
             all: qualityStats.total,
             active: qualityStats.active,
             inactive: qualityStats.inactive,

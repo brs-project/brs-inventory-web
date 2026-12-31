@@ -46,7 +46,6 @@ const dispatchSchema = z.object({
   bill_number: z.string().optional(),
   transporter: z.string(), // empty = own vehicle
   dispatch_bill_number: z.string().min(1, 'Dispatch bill number is required'),
-  remarks: z.string().max(300, 'Remarks cannot exceed 300 characters').optional(),
   status: z.enum(['draft', 'dispatched', 'cancelled']),
 })
 
@@ -116,7 +115,6 @@ export function DispatchEntryForm({
   const [dispatchBillNumber, setDispatchBillNumber] = useState<string>(
     initialData?.dispatch_bill_number || (isEdit ? '' : nextSuggestedDB)
   )
-  const [remarks, setRemarks] = useState<string>(initialData?.remarks || '')
   const [status, setStatus] = useState<DispatchStatus>(
     initialData?.status || 'dispatched'
   )
@@ -180,7 +178,7 @@ export function DispatchEntryForm({
         value: q.id,
         label: `${q.quality_code || ''} — ${q.quality_name || q.name || ''}`,
         sublabel: q.description,
-        badge: q.category || 'Scrap',
+        badge: q.category || undefined,
       }))
   }, [qualityGrades, masterQualities, qualityId])
 
@@ -193,7 +191,7 @@ export function DispatchEntryForm({
         sublabel: v.owner_name
           ? `Owner: ${v.owner_name}${v.capacity_mt ? ` (${v.capacity_mt} MT)` : ''}`
           : undefined,
-        badge: v.vehicle_type || 'Heavy',
+        badge: v.vehicle_type || undefined,
       }))
   }, [masterVehicles])
 
@@ -235,8 +233,7 @@ export function DispatchEntryForm({
         partyId ||
         billWeight !== '' ||
         billNumber ||
-        transporter ||
-        remarks
+        transporter
 
       if (hasContent) {
         const currentData = {
@@ -248,7 +245,6 @@ export function DispatchEntryForm({
           bill_number: billNumber,
           transporter,
           dispatch_bill_number: dispatchBillNumber,
-          remarks,
           status,
           savedAt: new Date().toISOString(),
         }
@@ -267,7 +263,6 @@ export function DispatchEntryForm({
     billNumber,
     transporter,
     dispatchBillNumber,
-    remarks,
     status,
   ])
 
@@ -284,7 +279,6 @@ export function DispatchEntryForm({
       if (restorableDraft.bill_number) setBillNumber(restorableDraft.bill_number)
       if (restorableDraft.transporter) setTransporter(restorableDraft.transporter)
       if (restorableDraft.dispatch_bill_number) setDispatchBillNumber(restorableDraft.dispatch_bill_number)
-      if (restorableDraft.remarks) setRemarks(restorableDraft.remarks)
       if (restorableDraft.status) setStatus(restorableDraft.status)
 
       setShowRestoreBanner(false)
@@ -308,7 +302,6 @@ export function DispatchEntryForm({
     setBillNumber('')
     setTransporter('')
     setDispatchBillNumber(nextSuggestedDB)
-    setRemarks('')
     setStatus('dispatched')
     setErrors({})
     touchedRef.current = new Set()
@@ -335,8 +328,7 @@ export function DispatchEntryForm({
       party_id: partyId,
       bill_number: billNumber.trim(),
       transporter: transporter.trim(),
-      dispatch_bill_number: dispatchBillNumber.trim() || nextSuggestedDB,
-      remarks: remarks.trim(),
+      dispatch_bill_number: dispatchBillNumber.trim() || (isEdit ? '' : nextSuggestedDB),
       status: targetStatus,
     }
 
@@ -400,7 +392,6 @@ export function DispatchEntryForm({
     party_id: partyId,
     bill_number: billNumber,
     transporter: transporter || OWN_VEHICLE,
-    remarks,
   }
 
   return (
@@ -714,22 +705,6 @@ export function DispatchEntryForm({
                       </button>
                     )}
                   </FieldHint>
-                </Field>
-
-                {/* Remarks */}
-                <Field
-                  label={FIELD_LABELS.remarks}
-                  labelRight={<span className="font-mono text-xs text-slate-500">{remarks.length}/300</span>}
-                >
-
-                  <textarea
-                    rows={3}
-                    maxLength={300}
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="Delivery instructions, gate pass notes..."
-                    className="w-full p-2.5 text-xs rounded-lg border border-slate-300 bg-white placeholder:text-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 resize-none transition-colors"
-                  />
                 </Field>
 
                 {/* Status: a full row, so its three choices fit */}

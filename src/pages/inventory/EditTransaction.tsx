@@ -1,15 +1,19 @@
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, Link } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, AlertCircle, FileText, Clock, User, Pencil } from 'lucide-react'
+import { ArrowLeft, AlertCircle, FileText, Clock, Pencil } from 'lucide-react'
 import { TransactionForm } from '@components/inventory/TransactionForm'
+import { ErrorState } from '@components/ui/ErrorState'
 import { useInventory } from '@hooks/useInventory'
 
 export function EditTransaction() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getTransactionById } = useInventory()
+  // The list says where it was, with its search and dates.
+  const { state } = useLocation()
+  const backTo = (state as { from?: string } | null)?.from ?? '/inventory/list'
+  const { getTransactionById, isLoading, error, refetch } = useInventory()
 
   const transaction = useMemo(() => {
     if (!id) return undefined
@@ -22,22 +26,23 @@ export function EditTransaction() {
       transaction_date: new Date(transaction.transaction_date),
       party_id: transaction.party_id,
       quality_id: transaction.quality_id,
-      godown_id: transaction.godown_id || '',
       vehicle_in_id: transaction.vehicles_in?.lorry_number || transaction.vehicle_in_id || '',
       bill_number: transaction.bill_number,
       inward_weight: transaction.inward_weight,
-      godown_weight: transaction.godown_weight,
-      vehicle_out_id: transaction.vehicles_out?.lorry_number || transaction.vehicle_out_id || '',
-      outward_weight: transaction.outward_weight,
-      remarks: transaction.remarks || '',
       status: transaction.status === 'draft' ? 'draft' as const : 'completed' as const,   // cancelled never reaches the form
     }
   }, [transaction])
 
   const handleSuccess = () => {
-    navigate('/inventory/list')
+    navigate(backTo)
   }
 
+  if (!transaction && isLoading) {
+    return <p role="status" className="py-16 text-center text-sm text-slate-600">Loading the entry…</p>
+  }
+  if (!transaction && error) {
+    return <ErrorState title="Could not load this entry" error={error} onRetry={refetch} className="mx-auto my-16 max-w-xl" />
+  }
   if (!transaction) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4 select-none">
@@ -50,7 +55,7 @@ export function EditTransaction() {
         </p>
         <div className="pt-2">
           <Link
-            to="/inventory/list"
+            to={backTo}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -68,7 +73,7 @@ export function EditTransaction() {
         {/* Top meta row: Back Link & Date */}
         <div className="flex items-center justify-between text-xs sm:text-sm">
           <Link
-            to="/inventory/list"
+            to={backTo}
             className="inline-flex items-center gap-1 text-slate-500 hover:text-blue-600 font-medium transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -87,13 +92,13 @@ export function EditTransaction() {
               <span>Edit Transaction &mdash; {transaction.bill_number}</span>
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Modify weighbridge recordings, storage yard assignment, or dispatch details
+              Correct the date, supplier, grade, lorry, weight or bill number
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => navigate('/inventory/list')}
+            onClick={() => navigate(backTo)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition shadow-2xs shrink-0 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4 text-slate-500" />
@@ -126,10 +131,6 @@ export function EditTransaction() {
           </span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1">
-            <User className="h-3.5 w-3.5 text-slate-400" />
-            Created by: {transaction.created_by}
-          </span>
           <span className="flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-slate-400" />
             Last updated: {formatISTDateTime(transaction.updated_at)}

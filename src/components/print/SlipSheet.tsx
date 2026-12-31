@@ -11,6 +11,8 @@ export interface SlipRow {
 interface SlipSheetProps {
   title: string
   number?: string
+  /** Shown between the title and the number, e.g. CANCELLED */
+  mark?: string
   stamp?: string
   rows: SlipRow[]
   /** The line that matters most, ruled off at the bottom */
@@ -22,7 +24,7 @@ interface SlipSheetProps {
 }
 
 /** A5, black and white, no money. Used for inward and dispatch slips. */
-export function SlipSheet({ title, number, stamp, rows, total, signatures, note, id }: SlipSheetProps) {
+export function SlipSheet({ title, number, mark, stamp, rows, total, signatures, note, id }: SlipSheetProps) {
   return (
     <div id={id} className="slip-sheet mx-auto w-full max-w-[148mm] bg-white p-[8mm] text-[11pt] leading-snug text-black">
       <div className="mb-2 text-center">
@@ -31,6 +33,7 @@ export function SlipSheet({ title, number, stamp, rows, total, signatures, note,
       </div>
       <div className="flex items-baseline justify-between border-b-2 border-black pb-2">
         <h2 className="text-[14pt] font-semibold">{title}</h2>
+        {mark && <span className="text-[14pt] font-semibold">{mark}</span>}
         {number && <span className="font-id text-[12pt] font-semibold">{number}</span>}
       </div>
       {stamp && <p className="mt-1 text-[10pt] tabular-nums">{stamp}</p>}

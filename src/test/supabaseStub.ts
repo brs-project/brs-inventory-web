@@ -7,7 +7,7 @@ export const rpcCalls: { name: string; args: unknown }[] = []
 export const fixtures: Record<string, unknown[]> = {}
 /** Tables whose reads fail, as if the connection dropped. */
 export const failReads = new Map<string, { code?: string; message: string }>()
-/** The database refuses the next inserts or updates of a table, one error for each: table -> functions that return the error. */
+/** The database refuses the next inserts, updates or deletes of a table, one error for each: table -> functions that return the error. */
 export const refuseWrites: Record<string, (() => { code: string; message: string; details?: string })[]> = {}
 let seq = 0
 
@@ -24,7 +24,7 @@ export const writesTo = (table: string, op?: WriteOp['op']) => writes.filter((w)
 function builder(table: string) {
   const st: { op: 'select' | WriteOp['op']; payload?: unknown; single: boolean } = { op: 'select', single: false }
   const result = () => {
-    const refuse = (st.op === 'insert' || st.op === 'update') && refuseWrites[table]?.shift()
+    const refuse = (st.op === 'insert' || st.op === 'update' || st.op === 'delete') && refuseWrites[table]?.shift()
     if (refuse) return { data: null, error: refuse() }
     if (st.op === 'insert' || st.op === 'update' || st.op === 'upsert') {
       const row = Array.isArray(st.payload) ? st.payload[0] : st.payload

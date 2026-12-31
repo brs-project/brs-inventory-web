@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useId } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@hooks/useAuth'
+import { errorText } from '@lib/errorText'
 import { useAuthStore } from '@store/authStore'
 import { usePageTransition } from '@components/transition/TransitionContext'
 import { useParallax } from '@hooks/useParallax'
@@ -88,7 +89,9 @@ export function Login() {
           : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
 
         runTransition({ to: dest, variant: 'login-success', origin })
-      } catch {
+      } catch (err) {
+        // Stays until the next try.
+        setFieldError(errorText(err, 'Could not sign in. Try again.'))
         setPhase('error')
         setTimeout(() => {
           setPhase('idle')
@@ -99,7 +102,7 @@ export function Login() {
     [email, password, rememberMe, from, signIn, setError, runTransition],
   )
 
-  const hasError = phase === 'error' || !!fieldError
+  const hasError = !!fieldError
 
   return (
     <div className="flex h-screen w-full overflow-hidden">
@@ -157,7 +160,7 @@ export function Login() {
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.14 }}
                 >
-                  {fieldError ?? 'Wrong email or password.'}
+                  {fieldError}
                 </motion.p>
               )}
             </AnimatePresence>

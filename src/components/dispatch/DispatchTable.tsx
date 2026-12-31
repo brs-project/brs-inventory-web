@@ -1,12 +1,13 @@
 import { formatISTDate } from '@lib/dateUtils'
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   useReactTable,
   getCoreRowModel,
   getSortedRowModel,
   getPaginationRowModel,
   type ColumnDef,
+  type PaginationState,
   type SortingState,
   flexRender,
 } from '@tanstack/react-table'
@@ -25,6 +26,7 @@ import {
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { SkeletonTable } from '@components/ui/Skeleton'
+import { rowNumber } from '@lib/rowNumber'
 import { transporterText } from '@lib/transporterText'
 import type { DispatchEntry } from '@types'
 
@@ -42,6 +44,8 @@ export function DispatchTable({
   onDeleteDispatch,
 }: DispatchTableProps) {
   const { user } = useAuth()
+  const { pathname, search } = useLocation()
+  const here = pathname + search
   const role = (user?.role || '').toLowerCase()
   const canDelete = role === 'admin' || role === 'manager'
   const canEdit = canEnterWeights(user?.role)
@@ -49,12 +53,12 @@ export function DispatchTable({
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'dispatch_date', desc: true },
   ])
-  const [pageSize, setPageSize] = useState<number>(25)
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 })
+  const { pageIndex, pageSize } = pagination
 
-  // Totals computation
-  const totalBillWeight = useMemo(() => {
-    return data.reduce((sum, item) => sum + (item.bill_weight || 0), 0)
-  }, [data])
+  // The total counts loads that left. Drafts and cancelled ones stay in the list but not in the weight.
+  const dispatched = useMemo(() => data.filter((d) => d.status === 'dispatched'), [data])
+  const totalBillWeight = useMemo(() => dispatched.reduce((sum, d) => sum + (d.bill_weight || 0), 0), [dispatched])
 
 
   const columns = useMemo<ColumnDef<DispatchEntry>[]>(
@@ -62,9 +66,9 @@ export function DispatchTable({
       {
         id: 'index',
         header: '#',
-        cell: ({ row }) => (
+        cell: ({ row, table }) => (
           <span className="text-zinc-400 font-mono text-xs font-medium block text-center">
-            {row.index + 1}
+            {rowNumber(table, row.id)}
           </span>
         ),
         enableSorting: false,
@@ -295,6 +299,7 @@ export function DispatchTable({
               {canEdit && (
                 <Link
                   to={`/dispatch/edit/${item.id}`}
+                state={{ from: here }}
                   title="Edit Dispatch"
                   aria-label={`Edit dispatch ${item.dispatch_bill_number}`}
                   className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-amber-50 text-slate-500 hover:text-amber-700 transition-colors cursor-pointer"
@@ -320,7 +325,7 @@ export function DispatchTable({
         size: 100,
       },
     ],
-    [canDelete, canEdit, onViewDetail, onDeleteDispatch]
+    [canDelete, canEdit, onViewDetail, onDeleteDispatch, here]
   )
 
   const table = useReactTable({
@@ -328,12 +333,10 @@ export function DispatchTable({
     columns,
     state: {
       sorting,
-      pagination: {
-        pageIndex: 0,
-        pageSize,
-      },
+      pagination,
     },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -405,7 +408,7 @@ export function DispatchTable({
         <div className="flex items-center justify-between border-t border-[#E5E7EB] bg-[#F4F5F7] px-4 py-2 text-sm text-zinc-700">
           <span>{data.length} dispatches</span>
           <span>
-            Total <strong className="font-mono tabular-nums">{totalBillWeight.toFixed(3)}</strong> MT
+            Total dispatched only ({dispatched.length} of {data.length}) <strong className="font-mono tabular-nums">{totalBillWeight.toFixed(3)}</strong> MT
           </span>
         </div>
       </div>
@@ -516,6 +519,7 @@ export function DispatchTable({
                 {canEdit && (
                   <Link
                     to={`/dispatch/edit/${item.id}`}
+                state={{ from: here }}
                     className="p-1.5 rounded-lg border border-[#E5E7EB] hover:bg-amber-50 text-slate-600 hover:text-amber-700"
                     title="Edit Dispatch"
                   >
@@ -545,7 +549,7 @@ export function DispatchTable({
           <span>Rows per page:</span>
           <select
             value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
+            onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}
             className="px-2 py-0.5 rounded-md border border-[#E5E7EB] bg-white font-medium text-zinc-700 focus:outline-none focus:ring-1 focus:ring-black/10 cursor-pointer shadow-2xs"
           >
             <option value={10}>10</option>
@@ -555,7 +559,7 @@ export function DispatchTable({
           </select>
           <span className="text-zinc-300">|</span>
           <span>
-            Showing <strong className="font-mono text-zinc-900">{currentPageRows.length}</strong> of{' '}
+            Showing <strong className="font-mono text-zinc-900">{pageIndex * pageSize + 1}&ndash;{pageIndex * pageSize + currentPageRows.length}</strong> of{' '}
             <strong className="font-mono text-zinc-900">{data.length}</strong> dispatches
           </span>
         </div>

@@ -6,6 +6,8 @@ import {
   updateDispatchRecord as apiUpdateDispatch,
   deleteDispatchRecord as apiDeleteDispatch,
 } from '@/services/dispatchService'
+import { errorText } from '@lib/errorText'
+import { indiaDay } from '@lib/dateUtils'
 import type { DispatchEntry, DispatchFilters, DispatchSummary } from '@types'
 
 export function useDispatch() {
@@ -13,16 +15,20 @@ export function useDispatch() {
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isSaving, setIsSaving] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
+  /** Set only when the list itself could not be read, never by a save or delete that failed. */
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadDispatches = useCallback(async () => {
     setIsLoading(true)
     setError(null)
+    setLoadError(null)
     try {
       const data = await fetchDispatchRecords()
       setDispatches(data)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to fetch dispatch records'
+      const msg = errorText(err, 'Failed to fetch dispatch records')
       setError(msg)
+      setLoadError(msg)
       toast.error(msg)
     } finally {
       setIsLoading(false)
@@ -110,15 +116,13 @@ export function useDispatch() {
       }
 
       if (filters.dateFrom) {
-        const from = new Date(filters.dateFrom)
-        from.setHours(0, 0, 0, 0)
-        result = result.filter((d) => new Date(d.dispatch_date) >= from)
+        const from = indiaDay(filters.dateFrom)
+        result = result.filter((d) => indiaDay(d.dispatch_date) >= from)
       }
 
       if (filters.dateTo) {
-        const to = new Date(filters.dateTo)
-        to.setHours(23, 59, 59, 999)
-        result = result.filter((d) => new Date(d.dispatch_date) <= to)
+        const to = indiaDay(filters.dateTo)
+        result = result.filter((d) => indiaDay(d.dispatch_date) <= to)
       }
 
       if (filters.minWeight !== undefined && !isNaN(filters.minWeight)) {
@@ -138,7 +142,8 @@ export function useDispatch() {
     (filters?: DispatchFilters): DispatchSummary => {
       const filtered = getDispatches(filters)
       const totalDispatches = filtered.length
-      const totalWeightMT = filtered.reduce((acc, curr) => acc + (curr.bill_weight || 0), 0)
+      // Only loads that left count as weight: drafts and cancelled ones do not.
+      const totalWeightMT = filtered.filter((d) => d.status === 'dispatched').reduce((acc, curr) => acc + (curr.bill_weight || 0), 0)
       const dispatchedCount = filtered.filter((d) => d.status === 'dispatched').length
       const draftCount = filtered.filter((d) => d.status === 'draft').length
       const cancelledCount = filtered.filter((d) => d.status === 'cancelled').length
@@ -191,7 +196,7 @@ export function useDispatch() {
       toast.success('Dispatch entry saved successfully!')
       return created
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save dispatch entry'
+      const msg = errorText(err, 'Failed to save dispatch entry')
       setError(msg)
       toast.error(msg)
       throw err
@@ -224,7 +229,7 @@ export function useDispatch() {
       toast.success('Dispatch record updated successfully')
       return updated
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update dispatch record'
+      const msg = errorText(err, 'Failed to update dispatch record')
       setError(msg)
       toast.error(msg)
       throw err
@@ -242,7 +247,7 @@ export function useDispatch() {
       toast.success('Dispatch entry deleted from database')
       return true
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete dispatch'
+      const msg = errorText(err, 'Failed to delete dispatch')
       setError(msg)
       toast.error(msg)
       throw err
@@ -256,6 +261,7 @@ export function useDispatch() {
     isLoading,
     isSaving,
     error,
+    loadError,
     refetch: loadDispatches,
     getNextDispatchBillNumber,
     getTransporters,

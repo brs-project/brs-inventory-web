@@ -1,3 +1,4 @@
+import { NOT_AVAILABLE } from '@lib/payables'
 import { useState, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
 import { X, CheckCircle2, IndianRupee, Truck, Building2, Layers } from 'lucide-react'
@@ -184,7 +185,7 @@ export function QuickSettleModal({
               <span>Party / Supplier</span>
             </span>
             <span className="font-semibold text-zinc-800 truncate block">
-              {item.parties?.name || 'Supplier'}
+              {item.parties?.name || NOT_AVAILABLE}
             </span>
           </div>
 
@@ -194,7 +195,7 @@ export function QuickSettleModal({
               <span>Grade</span>
             </span>
             <span className="font-semibold text-blue-700 truncate block">
-              {item.quality_grades?.name || 'Melting Scrap'}
+              {item.quality_grades?.name || NOT_AVAILABLE}
             </span>
           </div>
 
