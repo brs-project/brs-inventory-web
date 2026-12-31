@@ -527,11 +527,15 @@ export function TransactionTable({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between px-5 py-3 border-b border-slate-100 gap-3 bg-white">
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-500 font-medium">
-              Showing <strong className="text-slate-800 font-bold">{data.length}</strong>{' '}
-              {totalFilteredCount && totalFilteredCount > data.length ? (
-                <>of {totalFilteredCount} transactions</>
-              ) : (
-                <>transactions</>
+              {isLoading ? 'Loading…' : (
+                <>
+                  Showing <strong className="text-slate-800 font-bold">{data.length}</strong>{' '}
+                  {totalFilteredCount && totalFilteredCount > data.length ? (
+                    <>of {totalFilteredCount} transactions</>
+                  ) : (
+                    <>transactions</>
+                  )}
+                </>
               )}
             </span>
 
@@ -984,10 +988,14 @@ export function TransactionTable({
         <div className="px-5 py-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white">
           {/* Left: Summary text */}
           <span className="text-sm text-slate-500">
-            Showing <strong className="text-slate-800 font-semibold">{data.length > 0 ? startRow : 0}</strong>
-            &ndash;
-            <strong className="text-slate-800 font-semibold">{endRow}</strong> of{' '}
-            <strong className="text-slate-800 font-semibold">{data.length}</strong> results
+            {!isLoading && (
+              <>
+                Showing <strong className="text-slate-800 font-semibold">{data.length > 0 ? startRow : 0}</strong>
+                &ndash;
+                <strong className="text-slate-800 font-semibold">{endRow}</strong> of{' '}
+                <strong className="text-slate-800 font-semibold">{data.length}</strong> results
+              </>
+            )}
           </span>
 
           {/* Right: Clean Numbered Page Buttons */}

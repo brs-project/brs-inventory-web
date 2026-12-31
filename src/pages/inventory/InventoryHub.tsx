@@ -449,8 +449,8 @@ export function InventoryHub() {
       <div className="border-b border-slate-200">
         <div className="flex items-center gap-5" role="tablist">
           {([
-            [1, 'Inward', inwardLoadError ? null : inwardCount],
-            [2, 'Dispatch', dispatchLoadError ? null : dispatchCount],
+            [1, 'Inward', isInwardLoading || inwardLoadError ? null : inwardCount],
+            [2, 'Dispatch', isDispatchLoading || dispatchLoadError ? null : dispatchCount],
           ] as Array<[1 | 2, string, number | null]>).map(([id, label, count]) => (
             <button
               key={id}

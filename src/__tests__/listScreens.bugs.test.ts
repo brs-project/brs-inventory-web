@@ -309,3 +309,13 @@ describe('B29: the CSV files', () => {
     expect((await exportCsv())?.name.match(/\.csv/g)).toHaveLength(1)
   })
 })
+
+describe('B7: while still loading, no list says there are 0', () => {
+  it('Inward entries and both Operations tabs', () => {
+    renderApp(createElement(ViewTransactions), 'admin', '/inventory/list')
+    expect(document.body.textContent).not.toMatch(/Showing 0/)
+    cleanup()
+    renderApp(createElement(InventoryHub), 'admin', '/inventory?tab=inward')
+    expect(document.body.textContent).not.toMatch(/\(0\)/)
+  })
+})
