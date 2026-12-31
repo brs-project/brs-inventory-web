@@ -9,7 +9,8 @@ import { TransactionDetailModal } from '@components/inventory/TransactionDetailM
 import { fetchStockSummary } from '@/services/stockService'
 import { availableMt } from '@lib/dispatchGuard'
 import { StockAdjustDialog } from '@components/inventory/StockAdjustDialog'
-import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
+import { ConfirmDialog } from '@components/ui/Dialog'
+import { button } from '@components/ui/styles'
 import { useInventory, type TransactionFilters as FilterType } from '@hooks/useInventory'
 import { useTransporters } from '@hooks/useMasterData'
 import { useListAddress } from '@hooks/useListAddress'
@@ -111,26 +112,27 @@ export function ViewTransactions() {
   }
 
   return (
-    <div className="space-y-5 select-none">
+    <div className="space-y-4">
       <PageHeader
         title="Inward entries"
+        subtitle="Lorries weighed in, with supplier, grade and weight."
         actions={
           <>
         <button
           type="button"
           onClick={() => handleExport('CSV')}
           disabled={!!loadError}
-          className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          className={button()}
         >
-          <Download className="h-4 w-4 text-slate-500" />
+          <Download className="h-4 w-4" aria-hidden="true" />
           Export CSV
         </button>
         {canEnterWeights(user?.role) && (
           <Link
             to="/inventory/add"
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            className={button('main')}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Add inward
           </Link>
         )}
@@ -160,7 +162,6 @@ export function ViewTransactions() {
         filters={filters}
         onFilterChange={setFilters}
         onReset={() => setFilters({})}
-        totalResultsCount={filteredData.length}
       />
 
       {/* ─────────────────────────────────────────────────────────────
@@ -203,12 +204,16 @@ export function ViewTransactions() {
       )}
 
       {/* Delete Confirmation Dialog */}
-      <DeleteConfirmDialog
+      <ConfirmDialog
         open={deleteDialogOpen}
-        onClose={() => setDeleteDialogOpen(false)}
-        onConfirm={handleConfirmDelete}
-        itemName={deletingTxn?.bill_number || 'Transaction'}
-        isDeleting={isDeleting}
+        danger
+        busy={isDeleting}
+        title={`Delete ${deletingTxn?.bill_number || 'Transaction'}?`}
+        message="Are you sure you want to permanently remove this record? This action cannot be undone. If you only want to stop using it, mark it inactive instead."
+        confirmLabel="Yes, Delete"
+        busyLabel="Deleting..."
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setDeleteDialogOpen(false)}
       />
     </div>
   )

@@ -1,5 +1,5 @@
 import { formatISTDate } from '@lib/dateUtils'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   X,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
+import { button, iconButton } from '@components/ui/styles'
 import { savedPlace } from '@lib/inwardSlip'
 import type { InventoryTransaction } from '@types'
 
@@ -31,10 +32,22 @@ export function TransactionDetailModal({
   const { pathname, search } = useLocation()
   const canDelete = user?.role === 'admin' || user?.role === 'manager'
 
-  // Close on Escape key press
+  // The keyboard starts in the panel, and goes back to where it was.
+  const panel = useRef<HTMLDivElement>(null)
+  const shown = open && !!transaction
+  useEffect(() => {
+    if (!shown) return
+    const before = document.activeElement
+    panel.current?.focus()
+    return () => {
+      if (before instanceof HTMLElement) before.focus()
+    }
+  }, [shown])
+
+  // Close on Escape, unless a question on top of the panel has just used it
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) {
+      if (e.key === 'Escape' && open && !e.defaultPrevented) {
         onClose()
       }
     }
@@ -54,7 +67,7 @@ export function TransactionDetailModal({
   const inWeight = transaction.inward_weight || 0
 
   return (
-    <div className="fixed inset-0 z-50 select-none print:p-0 print:static">
+    <div className="fixed inset-0 z-50 print:p-0 print:static">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200 z-40 print:hidden"
@@ -63,11 +76,11 @@ export function TransactionDetailModal({
       />
 
       {/* Slide-In Drawer Panel from Right */}
-      <div className="print-alone fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="inward-details-title" tabIndex={-1} className="print-alone outline-none fixed inset-y-0 right-0 w-full sm:w-[440px] bg-white shadow-2xl border-l border-zinc-200 z-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-250 print:static print:w-full print:border-none print:shadow-none">
         {/* Panel Header */}
         <div className="px-5 py-4 border-b border-zinc-200 flex items-start justify-between bg-white shrink-0">
           <div className="space-y-1 min-w-0 pr-2">
-            <h2 className="text-base font-bold text-zinc-900 truncate">
+            <h2 id="inward-details-title" className="text-base font-bold text-zinc-900 truncate">
               Weighbridge Transaction
             </h2>
             <div className="flex items-center gap-2 flex-wrap">
@@ -102,28 +115,28 @@ export function TransactionDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="w-8 h-8 rounded-lg hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-zinc-600 transition cursor-pointer shrink-0 print:hidden"
+            className={iconButton('print:hidden')}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 text-xs">
+        <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 text-sm print:text-xs">
           {/* Section 1: Party & Material Spec */}
           <div className="px-5 py-4 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-600 print:text-zinc-400 mb-2">
               PARTY &amp; COMMODITY
             </h3>
 
             <div className="flex justify-between items-start py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">From Party:</span>
+              <span className="text-zinc-600 print:text-zinc-400 w-28 shrink-0 font-medium">From Party:</span>
               <div className="text-right flex-1 min-w-0">
                 <span className="font-semibold text-zinc-900 block truncate">
                   {party?.party_name || transaction.party_id}
                 </span>
                 {party?.party_code && (
-                  <span className="text-[10px] font-mono text-zinc-400 block">
+                  <span className="text-[10px] font-mono text-zinc-600 print:text-zinc-400 block">
                     {party.party_code}
                     {party.city ? ` • ${party.city}` : ''}
                   </span>
@@ -132,7 +145,7 @@ export function TransactionDetailModal({
             </div>
 
             <div className="flex justify-between items-start py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Quality Spec:</span>
+              <span className="text-zinc-600 print:text-zinc-400 w-28 shrink-0 font-medium">Quality Spec:</span>
               <div className="text-right flex-1 flex items-center justify-end gap-1.5">
                 <span className="font-semibold text-zinc-900">
                   {quality?.quality_name || transaction.quality_id}
@@ -146,14 +159,14 @@ export function TransactionDetailModal({
             </div>
 
             <div className="flex justify-between items-start py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Storage Bay:</span>
+              <span className="text-zinc-600 print:text-zinc-400 w-28 shrink-0 font-medium">Storage Bay:</span>
               <span className="font-medium text-zinc-800 text-right flex-1">
                 {savedPlace(transaction)}
               </span>
             </div>
 
             <div className="flex justify-between items-start py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Bill / Inv Ref:</span>
+              <span className="text-zinc-600 print:text-zinc-400 w-28 shrink-0 font-medium">Bill / Inv Ref:</span>
               <span className="font-mono font-semibold text-zinc-900 text-right flex-1">
                 {transaction.bill_number || '—'}
               </span>
@@ -162,7 +175,7 @@ export function TransactionDetailModal({
 
           {/* Section 2: Consignment Weight Calculation Desk */}
           <div className="px-5 py-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-600 print:text-zinc-400 mb-2 flex items-center gap-1.5">
               <Scale className="h-3.5 w-3.5 text-indigo-600" />
               <span>CONSIGNMENT</span>
             </h3>
@@ -182,7 +195,7 @@ export function TransactionDetailModal({
 
             {/* Inward Transport */}
             <div className="flex justify-between items-center py-0.5">
-              <span className="text-zinc-400 w-28 shrink-0 font-medium">Lorry no.:</span>
+              <span className="text-zinc-600 print:text-zinc-400 w-28 shrink-0 font-medium">Lorry no.:</span>
               <span className="font-mono font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200/70">
                 {transaction.vehicles_in?.lorry_number || transaction.vehicle_in_id || '—'}
               </span>
@@ -196,9 +209,9 @@ export function TransactionDetailModal({
           <button
             type="button"
             onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold transition cursor-pointer shadow-2xs"
+            className={button()}
           >
-            <Printer className="w-3.5 h-3.5 text-zinc-500" />
+            <Printer className="w-4 h-4" />
             <span>Print Chit</span>
           </button>
 
@@ -207,8 +220,9 @@ export function TransactionDetailModal({
               <button
                 type="button"
                 onClick={() => onDelete(transaction)}
-                className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                className={iconButton('hover:bg-red-50 hover:text-red-700')}
                 title="Delete Transaction"
+                aria-label="Delete Transaction"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -217,9 +231,9 @@ export function TransactionDetailModal({
             {canEnterWeights(user?.role) && <Link
               to={`/inventory/edit/${transaction.id}`}
               state={{ from: pathname + search }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold shadow-xs shadow-indigo-600/20 transition cursor-pointer"
+              className={button('main')}
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <Pencil className="w-4 h-4" />
               <span>Edit Entry</span>
             </Link>}
           </div>

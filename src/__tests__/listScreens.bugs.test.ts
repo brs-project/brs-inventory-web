@@ -305,7 +305,8 @@ describe('B29: the CSV files', () => {
   })
   it('Operations: the file name ends in .csv once', async () => {
     show('/inventory?tab=inward')
-    await waitFor(() => expect(bodyRows()).toHaveLength(1))
+    // The entry itself: the "Loading" line is one row too.
+    await waitFor(() => expect(table().textContent).toContain('ZZ01AA0001'))
     expect((await exportCsv())?.name.match(/\.csv/g)).toHaveLength(1)
   })
 })
