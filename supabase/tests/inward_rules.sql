@@ -11,6 +11,7 @@ create temp table _ir (n serial, test text, expected text, actual text, verdict 
 do $$
 declare
   out text[] := '{}'; ids jsonb := '{}'; e uuid; p uuid; buyer uuid; g uuid; h uuid; a uuid; b uuid; d uuid; c uuid; o uuid; r uuid; i int; x text; t record; got text; n int;
+  used constant text := '23505 This slip number was already used, maybe by a cancelled or deleted entry. Enter a different number.';
   low constant text := 'Stock cannot go below zero. This takes ';
 begin
   -- Hard stop, before anything is written. It is outside the block below, so nothing can swallow it.
@@ -42,11 +43,22 @@ begin
     for t in select * from (values
       -- Slip numbers
       ('slip: a new number is saved', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1.5, ''WB-ZZ-9'')', p, g), 'saved | 4.500 | 1.000'),
-      ('slip: a used number is refused', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-1'')', p, g), '23505 slip'),
-      ('slip: a cancelled entry keeps its number', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-4'')', p, g), '23505 slip'),
-      ('slip: small letters and spaces do not make it new', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, '' wb-zz-1 '')', p, g), '23505 slip'),
-      ('slip: an edit cannot take another entry''s number', 'operator', format('update public.inventory_transactions set invoice_no = ''WB-ZZ-1'' where id = %L', b), '23505 slip'),
+      ('slip: a used number is refused', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-1'')', p, g), used),
+      ('slip: a cancelled entry keeps its number', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-4'')', p, g), used),
+      ('slip: small letters and spaces do not make it new', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, '' wb-zz-1 '')', p, g), used),
+      ('slip: an edit cannot take another entry''s number', 'operator', format('update public.inventory_transactions set invoice_no = ''WB-ZZ-1'' where id = %L', b), used),
       ('slip: entries without a number are still allowed', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%1$L, %2$L, 1, null), (%1$L, %2$L, 1, ''''), (%1$L, %2$L, 1, '' '')', p, g), 'saved | 6.000 | 1.000'),
+      ('slip: a deleted entry''s number is not given out again', 'manager', format('delete from public.inventory_transactions where id = %L; insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-2'')', b, p, g), used),
+      ('slip: a deleted cancelled entry''s number neither', 'manager', format('delete from public.inventory_transactions where id = %L; insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''wb-zz-4'')', c, p, g), used),
+      ('slip: a number an entry was corrected away from neither', 'operator', format('update public.inventory_transactions set invoice_no = ''WB-ZZ-8'' where id = %L; insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%L, %L, 1, ''WB-ZZ-2'')', b, p, g), used),
+      ('slip: the same entry can go back to its own earlier number', 'operator', format('update public.inventory_transactions set invoice_no = ''WB-ZZ-8'' where id = %1$L; update public.inventory_transactions set invoice_no = ''WB-ZZ-2'' where id = %1$L', b), 'saved | 3.000 | 1.000'),
+      ('slip: two new entries with one number, saved together', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%1$L, %2$L, 1, ''WB-ZZ-9''), (%1$L, %2$L, 1, ''WB-ZZ-9'')', p, g), used),
+      ('slip: an outward entry turned into Inward cannot bring a used number', 'operator', format('update public.inventory_transactions set transaction_type = ''INWARD'', weight_mt = 1 where id = %L', o), used),
+      ('slip: a refused save does not use up its number', 'operator', format('do $x$ begin insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%1$L, %2$L, 0, ''WB-ZZ-9''); exception when check_violation then null; end $x$; insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt, invoice_no) values (%1$L, %2$L, 1, ''WB-ZZ-9'')', p, g), 'saved | 4.000 | 1.000'),
+      ('used numbers: an operator can read them', 'operator', 'select 1 from public.inward_slip_numbers where slip_no = ''WB-ZZ-4''', 'saved | 3.000 | 1.000'),
+      ('used numbers: nobody can remove one', 'manager', 'delete from public.inward_slip_numbers', '42501 permission denied for table inward_slip_numbers'),
+      ('used numbers: nobody can change one', 'manager', 'update public.inward_slip_numbers set slip_no = ''X''', '42501 permission denied for table inward_slip_numbers'),
+      ('used numbers: nobody can add one by hand', 'operator', 'insert into public.inward_slip_numbers (slip_no, inward_id) values (''X'', gen_random_uuid())', '42501 permission denied for table inward_slip_numbers'),
       -- Weight
       ('weight: 0 is refused', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt) values (%L, %L, 0)', p, g), '23514 weight'),
       ('weight: below 0 is refused', 'operator', format('insert into public.inventory_transactions (party_id, quality_grade_id, weight_mt) values (%L, %L, -1)', p, g), '23514 weight'),
@@ -93,8 +105,7 @@ begin
       exception
         when sqlstate 'ZZ998' then null;
         when others then
-          got := case when sqlstate = '23505' and sqlerrm like '%"inventory_transactions_inward_slip_key"' then '23505 slip'
-                      when sqlstate = '23514' and sqlerrm like '%"inventory_transactions_inward_weight_check"' then '23514 weight'
+          got := case when sqlstate = '23514' and sqlerrm like '%"inventory_transactions_inward_weight_check"' then '23514 weight'
                       when sqlstate = '23514' then sqlerrm else sqlstate || ' ' || sqlerrm end;
           if t.want like '%\%' and got like t.want then got := t.want; end if;
       end;
@@ -109,6 +120,16 @@ begin
     out := out || array['below zero already: a higher weight is saved', 'saved', got];
     begin update public.inventory_transactions set weight_mt = 2 where id = a; got := 'saved'; exception when others then got := sqlerrm; end;
     out := out || array['below zero already: a lower weight is refused', low || '1.000 MT of ZZ Grade A out, but only 0.000 MT is in stock.', got];
+    perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    execute 'select count(*)::text from public.inward_slip_numbers' into got;
+    execute 'reset role';
+    out := out || array['used numbers: someone with no role sees none', '0', got];
+    perform set_config('request.jwt.claims', '', true);
+    execute 'set local role anon';
+    begin execute 'select count(*)::text from public.inward_slip_numbers' into got; exception when others then got := sqlstate; end;
+    execute 'reset role';
+    out := out || array['used numbers: a visitor who is not signed in', '42501', got];
     raise exception 'undo' using errcode = 'ZZ999';
   exception when sqlstate 'ZZ999' then null;
   end;

@@ -23,7 +23,7 @@ says() { cat "$T"/$1.* | grep -c "$2"; }
 
 one() (
   g=$(grade); s="ZZT-$g"; for i in 1 2 3 4 5 6 7 8; do as "$OPR" "$(add "$g" "$s")" 0.2 > "$T/slip.$i" & done; wait
-  eq "8 people save one slip number: 1 saved, 7 refused by name, stock counts it once" "1 7 1.000 1.000" "$(oks slip) $(says slip inventory_transactions_inward_slip_key) $(stock "$g")"
+  eq "8 people save one slip number: 1 saved, 7 refused with the reason, stock counts it once" "1 7 1.000 1.000" "$(oks slip) $(says slip 'This slip number was already used') $(stock "$g")"
 )
 two() (
   g=$(grade); a=$(entry "$g" 5); as "$OPR" "$(send "$g" 4)" 1 > "$T/dc.1" & sleep 0.4; as "$OPR" "$(cancel "$a")" > "$T/dc.2"; wait
@@ -40,5 +40,9 @@ four() (
   g=$(grade); h=$(grade); n=0; for i in 1 2 3 4 5 6; do a=$(entry "$g" 1); b=$(entry "$h" 1); as "$OPR" "$(move "$a" "$h")" 0.1 > "$T/mv.$i" & as "$OPR" "$(move "$b" "$g")" 0.1 > "$T/mw.$i"; wait; done
   eq "two people move entries between the same grades, opposite ways, 6 times: nobody is blocked" "6 6 6.000 6.000 6.000 6.000" "$(oks mv) $(oks mw) $(stock "$g") $(stock "$h")"
 )
-for f in one two three four; do $f > "$T/out_$f" & done; wait
+five() (
+  g=$(grade); s="ZZD-$g"; a=$(entry "$g" 1 "$s"); as "$MGR" "delete from public.inventory_transactions where id='$a' returning 'ok'" 1 > "$T/ds.1" & sleep 0.4; as "$OPR" "$(add "$g" "$s")" > "$T/ds.2"; wait
+  eq "an entry is deleted while someone saves its number: the number stays used" "1 1 0.000 0.000" "$(oks ds) $(says ds 'This slip number was already used') $(stock "$g")"
+)
+for f in one two three four five; do $f > "$T/out_$f" & done; wait
 cat "$T"/out_*

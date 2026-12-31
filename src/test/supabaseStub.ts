@@ -6,7 +6,7 @@ export const rpcCalls: { name: string; args: unknown }[] = []
 /** table name (or "rpc:<name>") -> rows */
 export const fixtures: Record<string, unknown[]> = {}
 /** Tables whose reads fail, as if the connection dropped. */
-export const failReads = new Set<string>()
+export const failReads = new Map<string, { code?: string; message: string }>()
 /** The database refuses the next inserts or updates of a table, one error for each: table -> functions that return the error. */
 export const refuseWrites: Record<string, (() => { code: string; message: string; details?: string })[]> = {}
 let seq = 0
@@ -32,7 +32,7 @@ function builder(table: string) {
       return { data: st.single ? out : [out], error: null }
     }
     if (st.op === 'delete') return { data: null, error: null }
-    if (failReads.has(table)) return { data: null, error: { message: 'ZZSEED read failed' } }
+    if (failReads.has(table)) return { data: null, error: failReads.get(table) }
     const rows = fixtures[table] ?? []
     return { data: st.single ? rows[0] ?? null : rows, error: null, count: rows.length }
   }

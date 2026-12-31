@@ -158,7 +158,7 @@ describe('Inward slip numbers', () => {
   it('if the last number cannot be read, nothing is saved and the entry stays on screen', async () => {
     const { user, container } = await openAdd()
     await fillInwardBase(user, container)
-    failReads.add('inventory_transactions')
+    failReads.set('inventory_transactions', { message: 'ZZSEED read failed' })
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(container.textContent).toContain('Could not save.'))
     expect(savedSlips()).toEqual([])

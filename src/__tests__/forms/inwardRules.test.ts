@@ -9,7 +9,7 @@ import { databaseError } from '@lib/databaseError'
 import { getISTTodayDateString } from '@lib/dateUtils'
 import { nextSlipNumber } from '@lib/inwardSlip'
 import { IDS, renderApp, seedMasterData } from '../../test/harness'
-import { fixtures, refuseWrites, resetStub, rpcCalls, writesTo } from '../../test/supabaseStub'
+import { failReads, fixtures, refuseWrites, resetStub, rpcCalls, writesTo } from '../../test/supabaseStub'
 import { expectNoNetwork } from '../../test/net'
 import { fillInwardBase, saveInward } from '../../test/fill'
 
@@ -22,7 +22,8 @@ afterAll(() => expectNoNetwork(expect as never))
 
 const T = 'inventory_transactions'
 const slip = (n: number) => `WB-${getISTTodayDateString().replace(/-/g, '')}-${n}`
-const TAKEN = { code: '23505', message: 'duplicate key value violates unique constraint "inventory_transactions_inward_slip_key"', details: 'Key (upper(btrim(invoice_no::text)))=(WB-X) already exists.' }
+const USED = 'This slip number was already used, maybe by a cancelled or deleted entry. Enter a different number.'
+const TAKEN = { code: '23505', message: USED }
 const NO_WEIGHT = { code: '23514', message: 'new row for relation "inventory_transactions" violates check constraint "inventory_transactions_inward_weight_check"', details: 'Failing row contains (1b2c, 2026-12-31, ...).' }
 /** Someone else saves this number just before the database sees ours. */
 const takenBySomeoneElse = (n: number) => () => { fixtures[T] = [{ id: `x${n}`, invoice_no: slip(n) }]; return TAKEN }
@@ -67,6 +68,31 @@ describe('two people save at the same moment', () => {
   })
 })
 
+describe('numbers of deleted entries', () => {
+  const READ = 'inward_slip_numbers'
+  it('the next number comes after a deleted entry\u2019s, first time', async () => {
+    fixtures[T] = [{ id: 'x1', invoice_no: slip(1001) }]
+    fixtures[READ] = [{ slip_no: slip(1001) }, { slip_no: slip(1002) }]
+    const { user } = await openFilled()
+    await saveInward(user)
+    expect(tried()).toEqual([slip(1003)])
+  })
+  it('before the database rule is there, the saved entries are enough', async () => {
+    fixtures[T] = [{ id: 'x1', invoice_no: slip(1001) }]
+    failReads.set(READ, { code: 'PGRST205', message: 'Could not find the table' })
+    const { user } = await openFilled()
+    await saveInward(user)
+    expect(tried()).toEqual([slip(1002)])
+  })
+  it('if the used numbers cannot be read, nothing is saved', async () => {
+    failReads.set(READ, { message: 'connection lost' })
+    const { user, container } = await openFilled()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(container.textContent).toContain('Could not save. The next slip number could not be read.'))
+    expect(tried()).toEqual([])
+  })
+})
+
 describe('editing a saved entry', () => {
   it('a refusal is shown once, and the form stays', async () => {
     const error = vi.spyOn(toast, 'error')
@@ -88,7 +114,7 @@ describe('editing a saved entry', () => {
 
 describe('plain reasons', () => {
   it.each([
-    [TAKEN, 'This slip number is already used by another entry, which may be cancelled. Enter a different number.'],
+    [TAKEN, USED],
     [NO_WEIGHT, 'The weight must be more than 0.'],
     [{ code: '23514', message: 'Stock cannot go below zero. This takes 10.000 MT of HMS1 out, but only 3.000 MT is in stock.' }, 'Stock cannot go below zero. This takes 10.000 MT of HMS1 out, but only 3.000 MT is in stock.'],
   ])('%#', (error, words) => {

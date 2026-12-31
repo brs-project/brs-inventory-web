@@ -1,8 +1,8 @@
-const SLIP_KEY = 'inventory_transactions_inward_slip_key'
+/** The database's own words (inward_slip_number in 20261231070000). */
+const SLIP_USED = 'This slip number was already used'
 
 /** Rules whose own message is database wording. The other rules already answer in plain words. */
 const PLAIN: Record<string, string> = {
-  [SLIP_KEY]: 'This slip number is already used by another entry, which may be cancelled. Enter a different number.',
   inventory_transactions_inward_weight_check: 'The weight must be more than 0.',
 }
 
@@ -13,6 +13,6 @@ export const plainReason = (message: string): string | undefined => Object.entri
 export const databaseError = (error: { message: string; code?: string }): Error =>
   Object.assign(new Error(error.message), error, { message: plainReason(error.message) ?? error.message })
 
-/** Someone else saved this slip number first. Nothing of ours was saved. */
+/** Another entry has this slip number. Nothing of ours was saved. */
 export const isSlipNumberTaken = (error: unknown): boolean =>
-  error instanceof Error && (error as { code?: string }).code === '23505' && error.message === PLAIN[SLIP_KEY]
+  error instanceof Error && (error as { code?: string }).code === '23505' && error.message.startsWith(SLIP_USED)
