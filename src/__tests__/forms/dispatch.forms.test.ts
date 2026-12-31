@@ -95,19 +95,19 @@ describe('Dispatch: no rate wording or field for any role', () => {
 })
 
 describe('Dispatch: labels, bill-number labels and keyboard order today', () => {
-  it('add: controls in DOM order, data-seq rises with the DOM (Date is first)', async () => {
+  it('add: controls in DOM order, data-seq rises with the DOM (the optional Inward picker, then Date)', async () => {
     const { container } = await openAdd('admin')
     const names = Array.from(container.querySelectorAll<HTMLElement>('input, select, textarea, button')).filter((e) => e.getAttribute('type') !== 'hidden').map((e) => e.getAttribute('name') || (e.textContent || '').trim())
-    expect(names).toEqual(['dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'Clear', 'Save'])
+    expect(names).toEqual(['inwardLorry', 'dispatchDate', 'partyId', 'lorryNo', 'qualityGradeId', 'billWtMt', 'transporterId', 'outwardBillNo', 'Clear', 'Save'])
     const seqs = Array.from(container.querySelectorAll<HTMLElement>('[data-seq]')).map((e) => Number(e.dataset.seq))
-    expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(seqs).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
   })
   const ADD_FIELDS = ['Date', 'Buyer', 'Lorry no.', 'Grade', 'Weight on bill (MT)', 'Transporter', 'Dispatch bill no.']
   it.each(WRITERS)('add, %s: Consignment, Weights, Bill and delivery; no Rates section', async (role) => {
     const { container } = await openAdd(role)
     expect(Array.from(container.querySelectorAll('form h2')).map((h) => h.textContent)).toEqual(['Consignment', 'Weights', 'Bill and delivery'])
-    expect(Array.from(container.querySelectorAll('form label')).map((l) => l.textContent)).toEqual(ADD_FIELDS)
+    expect(Array.from(container.querySelectorAll('form label')).map((l) => l.textContent)).toEqual(['Lorry from Inward', ...ADD_FIELDS])
   })
   it.each(['Enter', 'Tab'])('add: %s visits every field in the visible order, starting from Date', async (key) => {
     const user = userEvent.setup()

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Loader2, Printer, X } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
 import { FormSection } from '@components/inventory/transaction-form/FormSection'
@@ -10,7 +11,11 @@ import supabase from '@/services/supabaseClient'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { availableMt, overDispatchMessage } from '@lib/dispatchGuard'
 import { fetchStockSummary } from '@/services/stockService'
+import { fetchLorriesFromInward } from '@/services/inwardLorryService'
+import { lorryKey, type InwardLorry } from '@lib/lorryFromInward'
 import { FIELD_LABELS } from '@lib/fieldLabels'
+import { NOT_AVAILABLE } from '@lib/payables'
+import { OWN_VEHICLE } from '@lib/transporterText'
 
 interface FormDataState {
   dispatchDate: string
@@ -55,6 +60,15 @@ export function AddDispatch() {
   const invalidateAutofill = useInvalidatePartyAutofill()
   const formRef = useRef<HTMLFormElement>(null)
   const lorryInteractedRef = useRef(false)
+  // Kept fresh, because lorries come in and go out while this page stays open.
+  const inwardLorries = useQuery({
+    queryKey: ['lorries-from-inward'],
+    queryFn: fetchLorriesFromInward,
+    staleTime: 0,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  })
+  const [picked, setPicked] = useState<InwardLorry | null>(null)
 
   useEffect(() => {
     async function load() {
@@ -108,10 +122,35 @@ export function AddDispatch() {
     return b.length > 0 ? b : parties
   }, [parties])
 
+  // The picked lorry stays listed until this form is saved or cleared.
+  const lorryList = useMemo(() => {
+    const list = inwardLorries.data ?? []
+    return picked && !list.some((l) => l.id === picked.id) ? [picked, ...list] : list
+  }, [inwardLorries.data, picked])
+  const activeTransporter = (l: InwardLorry) => transporters.find((t) => t.id === l.transporterId)?.id ?? ''
+
   const set = (k: keyof FormDataState, v: string) => {
     touchedRef.current.add(k)
     setForm((f) => ({ ...f, [k]: v }))
     if (serverError) setServerError(null)
+  }
+  /** Copies the lorry number and transporter of an Inward entry. That entry itself is never changed. */
+  const pickLorry = (id: string) => {
+    const next = lorryList.find((l) => l.id === id) ?? null
+    setServerError(null)
+    if (next) {
+      // Set even for an own vehicle, so the buyer's last transporter does not fill in over it.
+      touchedRef.current.add('transporterId')
+      setForm((f) => ({ ...f, lorryNo: next.lorryNo, transporterId: activeTransporter(next) }))
+    } else if (picked) {
+      touchedRef.current.delete('transporterId')
+      setForm((f) => ({
+        ...f,
+        lorryNo: f.lorryNo === picked.lorryNo ? '' : f.lorryNo,
+        transporterId: f.transporterId === activeTransporter(picked) ? '' : f.transporterId,
+      }))
+    }
+    setPicked(next)
   }
   const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
 
@@ -125,6 +164,14 @@ export function AddDispatch() {
   const availMt = form.qualityGradeId && form.qualityGradeId in stockKg ? availableMt(stockKg[form.qualityGradeId]) : null
   if (!errors.billWtMt && availMt != null && wt > availMt) errors.billWtMt = overDispatchMessage(availMt)
   if (form.dispatchDate > todayIST()) errors.dispatchDate = 'Date cannot be in the future.'
+  const otherLorry = !!picked && !!form.lorryNo.trim() && lorryKey(form.lorryNo) !== lorryKey(picked.lorryNo)
+  const transporterNote = !picked
+    ? undefined
+    : otherLorry
+    ? 'This is not the lorry picked above. Check the transporter.'
+    : picked.transporterId && !activeTransporter(picked) && !form.transporterId
+    ? `${picked.transporterName ?? 'The saved transporter'} is not an active transporter. Pick the right one.`
+    : undefined
   const err = (k: keyof FormDataState) => (touched[k] ? errors[k] : undefined)
 
   const focusSeq = (n: number) => formRef.current?.querySelector<HTMLElement>(`[data-seq="${n}"]`)?.focus()
@@ -132,8 +179,8 @@ export function AddDispatch() {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return
     const el = e.target as HTMLElement
-    const seq = Number(el.getAttribute('data-seq'))
-    if (!seq) return
+    const seq = Number(el.getAttribute('data-seq') ?? -1) // the Inward picker is 0: optional, so typing starts at Date
+    if (seq < 0) return
     e.preventDefault()
     const max = 7
     if (seq >= max) {
@@ -173,6 +220,8 @@ export function AddDispatch() {
         return
       }
       invalidateAutofill()
+      setPicked(null)
+      void inwardLorries.refetch()
       setStockKg((s) => ({ ...s, [form.qualityGradeId]: Math.max(0, (s[form.qualityGradeId] ?? 0) - Math.round(wt * 1000)) }))
       touchedRef.current = new Set()
       setSaved(data)
@@ -245,6 +294,37 @@ export function AddDispatch() {
           onKeyDown={handleKeyDown}
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
         >
+          <Field
+            label="Lorry from Inward"
+            htmlFor="dispatch-inward-lorry"
+            help={
+              inwardLorries.isError
+                ? 'The Inward lorries could not be loaded. Type the number below.'
+                : inwardLorries.isPending
+                ? 'Loading…'
+                : lorryList.length === 0
+                ? 'No lorry waiting from today or yesterday. Type the number below.'
+                : 'Optional. Fills in the lorry number and transporter. The Inward entry is not changed.'
+            }
+          >
+            <select
+              id="dispatch-inward-lorry"
+              data-seq="0"
+              name="inwardLorry"
+              value={picked?.id ?? ''}
+              disabled={lorryList.length === 0}
+              onChange={(e) => pickLorry(e.target.value)}
+              className={`${inputCls} tabular-nums disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
+            >
+              <option value="">Pick a lorry that came in today or yesterday</option>
+              {lorryList.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {[l.lorryNo, formatISTDate(l.date), l.transporterId ? l.transporterName ?? NOT_AVAILABLE : OWN_VEHICLE].join(' · ')}
+                </option>
+              ))}
+            </select>
+          </Field>
+
           {/* 1. Consignment */}
           <FormSection variant="plain" className="space-y-2.5" title="Consignment">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
@@ -366,7 +446,7 @@ export function AddDispatch() {
           {/* 3. Bill and delivery */}
           <FormSection variant="plain" className="space-y-2.5" title="Bill and delivery">
             <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
-              <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter">
+              <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter" error={transporterNote}>
                 <select
                   id="dispatch-transporter"
                   data-seq="6"
@@ -402,6 +482,8 @@ export function AddDispatch() {
               type="button"
               onClick={() => {
                 setForm(emptyForm())
+                setPicked(null)
+                touchedRef.current = new Set()
                 setTouched({})
                 lorryInteractedRef.current = false
                 setServerError(null)
