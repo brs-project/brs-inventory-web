@@ -8,8 +8,10 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '@hooks/useAuth'
 import { cn } from '@lib/utils'
+import { errorText } from '@lib/errorText'
 import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { PageHeader } from '@components/ui/PageHeader'
+import { ErrorState } from '@components/ui/ErrorState'
 import { StatusDot } from '@components/ui/StatusDot'
 import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
@@ -80,6 +82,7 @@ export function UserManagement() {
   const { user: currentUser } = useAuth()
   const [users, setUsers] = useState<UserProfileItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<'ALL' | UserRole>('ALL')
 
@@ -100,13 +103,12 @@ export function UserManagement() {
   // Load Users from Supabase / UserService
   const loadUsers = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const data = await fetchUsers()
       setUsers(data)
-    } catch (err: any) {
-      toast.error('Failed to load user accounts', {
-        description: err.message || 'Please check network connection',
-      })
+    } catch (err: unknown) {
+      setLoadError(errorText(err, 'Check the connection and try again.'))
     } finally {
       setLoading(false)
     }
@@ -368,6 +370,8 @@ export function UserManagement() {
               <div key={i} className="h-10 animate-pulse rounded-md bg-zinc-100" />
             ))}
           </div>
+        ) : loadError ? (
+          <ErrorState title="Could not load the users" error={loadError} onRetry={() => void loadUsers()} />
         ) : filteredUsers.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm text-zinc-700">{searchTerm ? 'No users match.' : 'No users yet.'}</p>

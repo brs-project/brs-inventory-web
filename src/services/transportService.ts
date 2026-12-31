@@ -91,8 +91,8 @@ export async function fetchTransports(): Promise<TransportWithParty[]> {
       .from('transports')
       .select('*, parties:transporter_id(name, code, phone)')
       .order('vehicle_number', { ascending: true }),
-    fetchRateMap('transport'),
-    fetchRateMap('trip'),
+    fetchRateMap('transport', true),
+    fetchRateMap('trip', true),
   ])
 
   if (error) {

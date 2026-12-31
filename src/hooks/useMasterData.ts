@@ -182,7 +182,8 @@ export function useParties() {
 // ============================================================================
 // 2. QUALITIES / COMMODITY GRADES HOOK (LIVE SUPABASE INTEGRATION)
 // ============================================================================
-export function useQualities() {
+/** `ratesMustLoad`: for screens that show the default rate, a failed rate read is a failed load. */
+export function useQualities(ratesMustLoad = false) {
   const [qualities, setQualities] = useState<QualityGradeWithStock[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -195,7 +196,7 @@ export function useQualities() {
     setError(null)
     setLoadFailed(false)
     try {
-      const data = await fetchQualityGrades()
+      const data = await fetchQualityGrades(ratesMustLoad)
       setQualities(data)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch commodity grades'
@@ -205,7 +206,7 @@ export function useQualities() {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [ratesMustLoad])
 
   useEffect(() => {
     loadQualities()
