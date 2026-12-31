@@ -10,6 +10,7 @@ import {
   ArrowDown,
 } from 'lucide-react'
 import { useAuth } from '@hooks/useAuth'
+import { canEnterWeights } from '@lib/permissions'
 import { savedPlace } from '@lib/inwardSlip'
 import type { InventoryTransaction } from '@types'
 
@@ -213,14 +214,14 @@ export function TransactionDetailModal({
               </button>
             )}
 
-            <Link
+            {canEnterWeights(user?.role) && <Link
               to={`/inventory/edit/${transaction.id}`}
               state={{ from: pathname + search }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold shadow-xs shadow-indigo-600/20 transition cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Edit Entry</span>
-            </Link>
+            </Link>}
           </div>
         </div>
       </div>

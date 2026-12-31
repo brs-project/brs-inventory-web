@@ -41,5 +41,6 @@ export function slipFromEntry(e: InventoryTransaction): SavedWeighbridgeRecord {
     deductionMt: null,
     netWeightMt: e.inward_weight,
     netWeightKg: Math.round(e.inward_weight * 1000),
+    cancelled: e.status === 'cancelled',
   }
 }
