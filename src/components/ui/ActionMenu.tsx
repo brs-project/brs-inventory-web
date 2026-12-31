@@ -48,9 +48,9 @@ export function ActionMenu({ label, children, className, items }: { label?: stri
           className="fixed z-[45] min-w-[170px] rounded-lg border border-slate-300 bg-white p-1 shadow-lg print:hidden">
           {items.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { close(); i.onSelect() }}
-              className={cn('block w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 focus:outline-none', i.danger ? 'text-red-700' : 'text-slate-800')}>
+              className={cn('block w-full cursor-pointer rounded-md px-3 py-3 text-left text-sm hover:bg-slate-100 md:py-2 focus:bg-slate-100 focus:outline-none', i.danger ? 'text-red-700' : 'text-slate-800')}>
               {i.label}
-              {i.hint && <span className="block text-xs text-slate-500">{i.hint}</span>}
+              {i.hint && <span className="block text-xs text-slate-600">{i.hint}</span>}
             </button>
           ))}
         </div>,

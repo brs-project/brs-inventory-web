@@ -40,8 +40,8 @@ describe('FormSection', () => {
   const html = (props: object) => renderToStaticMarkup(createElement(FormSection, { title: 'T', ...props } as FormSectionProps, 'body'))
   it('defaults to the boxed card that Inward edit uses', () => {
     expect(html({})).toBe(html({ variant: 'card' }))
-    expect(html({})).toContain('bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden')
-    expect(html({})).toContain('<h3')
+    expect(html({})).toMatch(/rounded-xl border border-slate-200 bg-white/)
+    expect(html({})).toContain('<h2')
   })
   it('plain has no box of its own', () => {
     expect(html({ variant: 'plain' })).not.toMatch(/rounded-xl|shadow/)

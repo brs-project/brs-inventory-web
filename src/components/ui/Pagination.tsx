@@ -8,6 +8,8 @@ interface PaginationProps {
   pageSize: number
   total: number
   onPage: (page: number) => void
+  /** What is counted. */
+  noun?: string
 }
 
 /** The page numbers to offer: the ends, and the ones around the current page. 0 stands for a gap. */
@@ -19,7 +21,7 @@ const offered = (page: number, pages: number) => {
 }
 
 /** "Showing 1–25 of 104 results" and the pages. A phone shows Back, Next and the page it is on. */
-export function Pagination({ page, pageSize, total, onPage }: PaginationProps) {
+export function Pagination({ page, pageSize, total, onPage, noun = 'results' }: PaginationProps) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const step = (to: number, title: string, Icon: typeof ChevronLeft, extra?: string) => (
     <button type="button" title={title} aria-label={title} disabled={to < 1 || to > pages || to === page} onClick={() => onPage(to)} className={button('outline', cn('w-11 px-0 md:w-9', extra))}>
@@ -29,7 +31,7 @@ export function Pagination({ page, pageSize, total, onPage }: PaginationProps) {
   return (
     <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 print:hidden">
       <span className="text-sm tabular-nums text-slate-600">
-        Showing {total > 0 ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, total)} of {total} results
+        Showing {total > 0 ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, total)} of {total} {noun}
       </span>
       <div className="flex items-center gap-1.5">
         {step(page === 1 ? 0 : 1, 'First page', ChevronsLeft, 'hidden md:inline-flex')}

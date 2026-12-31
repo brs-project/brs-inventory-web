@@ -1,4 +1,5 @@
 import { cn } from '@lib/utils'
+import { button } from './styles'
 
 export interface ErrorStateProps {
   error?: string | Error | null
@@ -11,7 +12,7 @@ export interface ErrorStateProps {
 export function ErrorState({ error, onRetry, title = 'Could not load this', className }: ErrorStateProps) {
   const message = typeof error === 'string' ? error : error?.message
   return (
-    <div role="alert" className={cn('flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-white px-4 py-3', className)}>
+    <div role="alert" className={cn('flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-white px-4 py-3', className)}>
       <div className="min-w-0">
         <p className="text-sm font-medium text-slate-900">{title}</p>
         {message && <p className="mt-0.5 text-sm text-slate-600">{message}</p>}
@@ -20,7 +21,7 @@ export function ErrorState({ error, onRetry, title = 'Could not load this', clas
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-[38px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
+          className={button()}
         >
           Retry
         </button>

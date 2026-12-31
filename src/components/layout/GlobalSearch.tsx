@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, X, Package, Truck, ArrowRight, Users, Sparkles } from 'lucide-react'
+import { Dialog } from '@components/ui/Dialog'
+import { SearchBox } from '@components/ui/SearchBox'
 import { useParties, useQualities } from '@hooks/useMasterData'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
@@ -17,14 +18,10 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
   const { transactions } = useInventory()
   const { dispatches } = useDispatch()
   const [query, setQuery] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (open) {
-      setQuery('')
-      setTimeout(() => inputRef.current?.focus(), 50)
-    }
+    if (open) setQuery('')
   }, [open])
 
   // Aggregate results across all datasets
@@ -78,210 +75,85 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps): React.JSX.El
     }
   }, [query, parties, transactions, dispatches, qualities])
 
-  if (!open) return null
-
   const handleSelect = (url: string) => {
     navigate(url)
     onClose()
   }
 
+  const groups: { title: string; hits: Hit[] }[] = !results ? [] : [
+    {
+      title: 'Inward',
+      hits: results.transactions.map((t) => ({
+        id: t.id,
+        code: t.bill_number || NOT_AVAILABLE,
+        name: `${t.parties?.party_name || NOT_AVAILABLE} · ${t.qualities?.quality_name || NOT_AVAILABLE}`,
+        note: `Lorry: ${t.lorry_number || NOT_AVAILABLE} · Inward: ${t.inward_weight.toFixed(3)} MT`,
+        url: `/inventory/list?open=${t.id}`,
+      })),
+    },
+    {
+      title: 'Dispatch',
+      hits: results.dispatches.map((d) => ({
+        id: d.id,
+        code: d.dispatch_bill_number || NOT_AVAILABLE,
+        name: `${d.parties?.party_name || NOT_AVAILABLE} · ${d.qualities?.quality_name || NOT_AVAILABLE}`,
+        note: `Lorry: ${d.lorry_number || NOT_AVAILABLE} · Dispatch: ${d.bill_weight.toFixed(3)} MT`,
+        url: `/dispatch/list?open=${d.id}`,
+      })),
+    },
+    {
+      title: 'Parties & Suppliers',
+      hits: results.parties.map((p) => ({
+        id: p.id,
+        code: p.party_code,
+        name: p.party_name,
+        note: [p.city, p.state].filter(Boolean).join(', '),
+        url: `/master?${new URLSearchParams({ tab: 'parties', search: p.party_name })}`,
+      })),
+    },
+    {
+      title: 'Qualities & Grades',
+      hits: results.qualities.map((ql) => ({
+        id: ql.id,
+        code: ql.quality_code || '',
+        name: ql.quality_name || '',
+        note: ql.description ?? '',
+        url: `/master?${new URLSearchParams({ tab: 'grades', search: ql.quality_name || '' })}`,
+      })),
+    },
+  ]
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-slate-900/60 backdrop-blur-xs select-none animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[80vh]"
-      >
-        {/* Search Input Bar */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
-          <Search className="h-5 w-5 text-slate-400 shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Search parties, transactions, qualities, vehicles..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 bg-transparent text-sm sm:text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 transition cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-          <kbd className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-200/70 border border-slate-300 font-mono text-[10px] font-bold text-slate-600">
-            ESC
-          </kbd>
-        </div>
-
-        {/* Results Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-          {!results && (
-            <div className="py-12 text-center text-slate-400 space-y-1">
-              <p className="font-semibold text-slate-500">Quick Search across System Records</p>
-              <p className="text-[11px]">Type bill numbers, supplier names, grades, or lorry plates.</p>
-            </div>
-          )}
-
-          {results && results.totalCount === 0 && (
-            <div className="py-12 text-center text-slate-400 space-y-1">
-              <p className="font-bold text-slate-600 text-sm">No results for &ldquo;{query}&rdquo;</p>
-              <p className="text-[11px]">Check the spelling or try broader search terms.</p>
-            </div>
-          )}
-
-          {results && results.totalCount > 0 && (
-            <>
-              {/* Transactions Section */}
-              {results.transactions.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
-                    <Package className="h-3.5 w-3.5" />
-                    <span>Inward ({results.transactions.length})</span>
-                  </div>
-                  <div className="space-y-1">
-                    {results.transactions.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => handleSelect(`/inventory/list?open=${t.id}`)}
-                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-blue-600 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">
-                            {t.bill_number || NOT_AVAILABLE}
-                          </span>
-                          <div>
-                            <span className="font-bold text-slate-900 block">
-                              {t.parties?.party_name || NOT_AVAILABLE} &bull; {t.qualities?.quality_name || NOT_AVAILABLE}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              Lorry: {t.lorry_number || NOT_AVAILABLE} | Inward: {t.inward_weight.toFixed(3)} MT
-                            </span>
-                          </div>
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Dispatches Section */}
-              {results.dispatches.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
-                    <Truck className="h-3.5 w-3.5" />
-                    <span>Dispatch ({results.dispatches.length})</span>
-                  </div>
-                  <div className="space-y-1">
-                    {results.dispatches.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => handleSelect(`/dispatch/list?open=${d.id}`)}
-                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-blue-600 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">
-                            {d.dispatch_bill_number || NOT_AVAILABLE}
-                          </span>
-                          <div>
-                            <span className="font-bold text-slate-900 block">
-                              {d.parties?.party_name || NOT_AVAILABLE} &bull; {d.qualities?.quality_name || NOT_AVAILABLE}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              Lorry: {d.lorry_number || NOT_AVAILABLE} | Dispatch: {d.bill_weight.toFixed(3)} MT
-                            </span>
-                          </div>
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Parties Section */}
-              {results.parties.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
-                    <Users className="h-3.5 w-3.5" />
-                    <span>Parties &amp; Suppliers ({results.parties.length})</span>
-                  </div>
-                  <div className="space-y-1">
-                    {results.parties.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleSelect(`/master?${new URLSearchParams({ tab: 'parties', search: p.party_name })}`)}
-                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-slate-700 px-2 py-0.5 rounded-md bg-slate-100">
-                            {p.party_code}
-                          </span>
-                          <div>
-                            <span className="font-bold text-slate-900 block">{p.party_name}</span>
-                            <span className="text-[11px] text-slate-500">{[p.city, p.state].filter(Boolean).join(', ')}</span>
-                          </div>
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Qualities Section */}
-              {results.qualities.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase tracking-wider text-[10px] px-2">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Qualities &amp; Grades ({results.qualities.length})</span>
-                  </div>
-                  <div className="space-y-1">
-                    {results.qualities.map((ql) => (
-                      <button
-                        key={ql.id}
-                        type="button"
-                        onClick={() => handleSelect(`/master?${new URLSearchParams({ tab: 'grades', search: ql.quality_name || '' })}`)}
-                        className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-blue-50/70 border border-transparent hover:border-blue-100 transition text-left cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-purple-700 px-2 py-0.5 rounded-md bg-purple-50">
-                            {(ql.quality_code || "")}
-                          </span>
-                          <div>
-                            <span className="font-bold text-slate-900 block">{(ql.quality_name || "")}</span>
-                            <span className="text-[11px] text-slate-500">{ql.description}</span>
-                          </div>
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Footer Navigation Hints */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-          <div className="flex items-center gap-3">
-            <span>Click to select</span>
-            <span>&bull;</span>
-            <span>ESC to close</span>
+    <Dialog open={open} title="Search" wide onClose={onClose}>
+      <SearchBox placeholder="Search parties, transactions, qualities, vehicles..." value={query} onChange={setQuery} className="sm:w-full" />
+      <div className="min-h-40 space-y-4" aria-live="polite">
+        {!results && <p className="py-10 text-center text-sm text-slate-600">Type bill numbers, supplier names, grades, or lorry plates.</p>}
+        {results?.totalCount === 0 && (
+          <div className="py-10 text-center text-sm text-slate-600">
+            <p className="font-medium text-slate-900">No results for &ldquo;{query}&rdquo;</p>
+            <p className="mt-1">Check the spelling or try broader search terms.</p>
           </div>
-          <span className="font-bold text-blue-600">BRS Spotlight Search</span>
-        </div>
+        )}
+        {groups.filter((g) => g.hits.length > 0).map((g) => (
+          <section key={g.title}>
+            <h3 className="mb-1 px-2 text-[13px] font-medium text-slate-600">{g.title} ({g.hits.length})</h3>
+            {g.hits.map((hit) => (
+              <button key={hit.id} type="button" onClick={() => handleSelect(hit.url)} className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg p-2 text-left text-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                <span className="min-w-0">
+                  <span className="block font-medium text-slate-900">{hit.name}</span>
+                  <span className="block text-[13px] text-slate-600">{hit.note}</span>
+                </span>
+                <span className="shrink-0 font-id text-[13px] text-slate-700">{hit.code}</span>
+              </button>
+            ))}
+          </section>
+        ))}
       </div>
-    </div>
+    </Dialog>
   )
 }
+
+/** One line in the results. */
+interface Hit { id: string; code: string; name: string; note: string; url: string }
 
 export default GlobalSearch

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { PageNotice, primaryBtn } from '@components/common/PageNotice'
+import { PageNotice } from '@components/common/PageNotice'
+import { button } from '@components/ui/styles'
 import { useAuthStore } from '@store/authStore'
 
 interface ProtectedRouteProps {
@@ -29,7 +30,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
         fullScreen
         title="Your account is switched off"
         actions={
-          <button type="button" onClick={() => clearUser()} className={primaryBtn}>
+          <button type="button" onClick={() => clearUser()} className={button('main')}>
             Sign out
           </button>
         }
@@ -49,7 +50,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           code="403"
           title="You do not have access to this page"
           actions={
-            <Link to="/dashboard" className={primaryBtn}>
+            <Link to="/dashboard" className={button('main')}>
               Go to dashboard
             </Link>
           }
