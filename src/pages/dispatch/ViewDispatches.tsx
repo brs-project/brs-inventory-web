@@ -2,7 +2,7 @@ import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Search, X, Download } from 'lucide-react'
+import { Plus, Download } from 'lucide-react'
 import { DispatchTable } from '@components/dispatch/DispatchTable'
 import { DispatchDetailModal } from '@components/dispatch/DispatchDetailModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
@@ -10,6 +10,8 @@ import { useDispatch } from '@hooks/useDispatch'
 import { useTransporters } from '@hooks/useMasterData'
 import { useListAddress } from '@hooks/useListAddress'
 import { ErrorState } from '@components/ui/ErrorState'
+import { SearchBox } from '@components/ui/SearchBox'
+import { button } from '@components/ui/styles'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
@@ -117,7 +119,7 @@ export function ViewDispatches() {
   }
 
   return (
-    <div className="pb-12 select-none print:pb-0">
+    <div>
       <div className="space-y-4">
         {/* Print-only header */}
         <div className="hidden print:block mb-4 text-center">
@@ -127,30 +129,28 @@ export function ViewDispatches() {
           </p>
         </div>
 
-        <PageHeader title="Dispatch entries" className="print:hidden" />
+        <PageHeader
+          title="Dispatch entries"
+          subtitle="Lorries sent out, with buyer, grade and weight."
+          className="print:hidden"
+          actions={
+            <>
+              <button type="button" onClick={handleExportCSV} disabled={!!loadError} className={button()}>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Export CSV
+              </button>
+              {canEnterWeights(user?.role) && (
+                <Link to="/dispatch/add" className={button('main')}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add dispatch
+                </Link>
+              )}
+            </>
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search lorry, buyer, bill no."
-              className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-8 text-sm focus:border-indigo-500 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <SearchBox inputRef={searchInputRef} value={searchQuery} onChange={setSearchQuery} placeholder="Search lorry, buyer, bill no." />
           <DateRangePicker
             compact
             label="Dispatch date"
@@ -159,35 +159,10 @@ export function ViewDispatches() {
             onClear={() => change({ dateFrom: undefined, dateTo: undefined })}
           />
           {(searchQuery || filters.dateFrom || filters.dateTo) && (
-            <button
-              type="button"
-              onClick={() => change({ search: '', dateFrom: undefined, dateTo: undefined })}
-              className="text-sm text-indigo-600 hover:underline"
-            >
+            <button type="button" onClick={() => change({ search: '', dateFrom: undefined, dateTo: undefined })} className={button('outline')}>
               Clear
             </button>
           )}
-
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              disabled={!!loadError}
-              className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-4 w-4 text-slate-500" />
-              Export CSV
-            </button>
-            {canEnterWeights(user?.role) && (
-              <Link
-                to="/dispatch/add"
-                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-              >
-                <Plus className="h-4 w-4" />
-                Add dispatch
-              </Link>
-            )}
-          </div>
         </div>
 
         {filters.transporterId && (
@@ -195,7 +170,7 @@ export function ViewDispatches() {
             <span>
               Transporter: <span className="font-medium text-slate-900">{transporterName || 'Selected transporter'}</span>
             </span>
-            <button type="button" onClick={clearTransporterFilter} className="text-indigo-700 hover:underline">
+            <button type="button" onClick={clearTransporterFilter} className="cursor-pointer font-medium text-primary hover:underline">
               Clear
             </button>
           </div>

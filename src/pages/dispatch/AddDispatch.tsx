@@ -17,6 +17,9 @@ import { FIELD_LABELS } from '@lib/fieldLabels'
 import { NOT_AVAILABLE } from '@lib/payables'
 import { errorText } from '@lib/errorText'
 import { ErrorState } from '@components/ui/ErrorState'
+import { LoadingState } from '@components/ui/LoadingState'
+import { button, card, iconButton, input } from '@components/ui/styles'
+import { cn } from '@lib/utils'
 import { OWN_VEHICLE } from '@lib/transporterText'
 
 interface FormDataState {
@@ -44,8 +47,6 @@ const emptyForm = (): FormDataState => ({
   purchaseRef: '',
 })
 
-const inputCls =
-  'h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
 
 export function AddDispatch() {
   const [parties, setParties] = useState<any[]>([])
@@ -253,13 +254,13 @@ export function AddDispatch() {
   const weightKg = wt > 0 ? Math.round(wt * 1000) : 0
 
   return (
-    <div className="mx-auto max-w-4xl space-y-3 pb-4">
+    <div className="space-y-4 pb-4">
       <PageHeader
         className="print:hidden"
         title="Add dispatch"
         subtitle="Record outward vehicle dispatch, buyer, grade, and bill weight."
         actions={
-          <Link to="/inventory?tab=dispatch" className="text-[13px] font-medium text-primary hover:underline">
+          <Link to="/inventory?tab=dispatch" className={button()}>
             All dispatches
           </Link>
         }
@@ -280,12 +281,12 @@ export function AddDispatch() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-700"
+              className={button()}
             >
               <Printer className="h-4 w-4" />
               Print slip
             </button>
-            <button type="button" onClick={() => setSaved(null)} aria-label="Dismiss" className="text-emerald-700 hover:text-emerald-900">
+            <button type="button" onClick={() => setSaved(null)} aria-label="Dismiss" className={iconButton()}>
               <X className="h-4 w-4" />
             </button>
           </span>
@@ -293,13 +294,12 @@ export function AddDispatch() {
       )}
 
       {serverError && (
-        <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 print:hidden">{serverError}</p>
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 print:hidden">{serverError}</p>
       )}
 
       {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-sm text-slate-500 print:hidden">
-          <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-primary" />
-          Loading…
+        <div className={cn(card, 'print:hidden')}>
+          <LoadingState />
         </div>
       ) : loadError ? (
         <ErrorState title="Could not load the lists for this form" error={loadError} onRetry={() => void load()} />
@@ -308,7 +308,7 @@ export function AddDispatch() {
           ref={formRef}
           onSubmit={handleSubmit}
           onKeyDown={handleKeyDown}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 print:hidden"
+          className={cn(card, 'space-y-4 p-4 print:hidden')}
         >
           <Field
             label="Lorry from Inward"
@@ -330,7 +330,7 @@ export function AddDispatch() {
               value={picked?.id ?? ''}
               disabled={lorryList.length === 0}
               onChange={(e) => pickLorry(e.target.value)}
-              className={`${inputCls} tabular-nums disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
+              className={input(false, 'cursor-pointer tabular-nums disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600')}
             >
               <option value="">Pick a lorry that came in today or yesterday</option>
               {lorryList.map((l) => (
@@ -342,8 +342,8 @@ export function AddDispatch() {
           </Field>
 
           {/* 1. Consignment */}
-          <FormSection variant="plain" className="space-y-2.5" title="Consignment">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+          <FormSection variant="plain" title="Consignment">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
               <Field
                 label={FIELD_LABELS.date}
                 labelRight={
@@ -353,28 +353,30 @@ export function AddDispatch() {
                     </span>
                   ) : null
                 }
-                error={err('dispatchDate')}
+                htmlFor="dispatch-dispatchDate" error={err('dispatchDate')}
               >
                 <input
                   data-seq="1"
+                  id="dispatch-dispatchDate"
                   name="dispatchDate"
                   type="date"
                   max={todayIST()}
                   value={form.dispatchDate}
                   onChange={(e) => set('dispatchDate', e.target.value)}
                   onBlur={() => touch('dispatchDate')}
-                  className={`${inputCls} font-mono tabular-nums`}
+                  className={input(!!err('dispatchDate'), 'font-id tabular-nums')}
                 />
               </Field>
 
-              <Field label={FIELD_LABELS.buyer} error={err('partyId')}>
+              <Field label={FIELD_LABELS.buyer} htmlFor="dispatch-partyId" error={err('partyId')}>
                 <select
                   data-seq="2"
+                  id="dispatch-partyId"
                   name="partyId"
                   value={form.partyId}
                   onChange={(e) => set('partyId', e.target.value)}
                   onBlur={() => touch('partyId')}
-                  className={inputCls}
+                  className={input(!!err('partyId'), 'cursor-pointer')}
                 >
                   <option value="">Pick a buyer</option>
                   {buyers.map((p) => (
@@ -386,9 +388,10 @@ export function AddDispatch() {
                 </select>
               </Field>
 
-              <Field label={FIELD_LABELS.lorryNo} error={err('lorryNo')}>
+              <Field label={FIELD_LABELS.lorryNo} htmlFor="dispatch-lorryNo" error={err('lorryNo')}>
                 <input
                   data-seq="3"
+                  id="dispatch-lorryNo"
                   name="lorryNo"
                   value={form.lorryNo}
                   onPointerDown={() => {
@@ -403,18 +406,19 @@ export function AddDispatch() {
                   }}
                   placeholder="MH12AB1234"
                   autoComplete="off"
-                  className={`${inputCls} font-mono uppercase tracking-wide`}
+                  className={input(!!err('lorryNo'), 'font-id uppercase tracking-wide')}
                 />
               </Field>
 
-              <Field label={FIELD_LABELS.grade} error={err('qualityGradeId')}>
+              <Field label={FIELD_LABELS.grade} htmlFor="dispatch-qualityGradeId" error={err('qualityGradeId')}>
                 <select
                   data-seq="4"
+                  id="dispatch-qualityGradeId"
                   name="qualityGradeId"
                   value={form.qualityGradeId}
                   onChange={(e) => set('qualityGradeId', e.target.value)}
                   onBlur={() => touch('qualityGradeId')}
-                  className={inputCls}
+                  className={input(!!err('qualityGradeId'), 'cursor-pointer')}
                 >
                   <option value="">Pick a grade</option>
                   {grades.map((g) => (
@@ -428,8 +432,8 @@ export function AddDispatch() {
           </FormSection>
 
           {/* 2. Weights */}
-          <FormSection variant="plain" className="space-y-2.5" title="Weights">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+          <FormSection variant="plain" title="Weights">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
               <Field
                 help={availMt != null ? `In stock for this grade: ${availMt.toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT` : undefined}
                 label={FIELD_LABELS.weightOnBill}
@@ -440,10 +444,11 @@ export function AddDispatch() {
                     </span>
                   ) : null
                 }
-                error={err('billWtMt')}
+                htmlFor="dispatch-billWtMt" error={err('billWtMt')}
               >
                 <input
                   data-seq="5"
+                  id="dispatch-billWtMt"
                   name="billWtMt"
                   type="number"
                   inputMode="decimal"
@@ -452,16 +457,15 @@ export function AddDispatch() {
                   value={form.billWtMt}
                   onChange={(e) => set('billWtMt', e.target.value)}
                   onBlur={() => touch('billWtMt')}
-                  placeholder="0.000"
-                  className={`${inputCls} text-right font-mono tabular-nums`}
+                  className={input(!!err('billWtMt'), 'text-right font-mono tabular-nums')}
                 />
               </Field>
             </div>
           </FormSection>
 
           {/* 3. Bill and delivery */}
-          <FormSection variant="plain" className="space-y-2.5" title="Bill and delivery">
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2.5 md:grid-cols-2">
+          <FormSection variant="plain" title="Bill and delivery">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
               <Field label={FIELD_LABELS.transporter} htmlFor="dispatch-transporter" error={transporterNote}>
                 <select
                   id="dispatch-transporter"
@@ -469,7 +473,7 @@ export function AddDispatch() {
                   name="transporterId"
                   value={form.transporterId}
                   onChange={(e) => set('transporterId', e.target.value)}
-                  className={inputCls}
+                  className={input(false, 'cursor-pointer')}
                 >
                   <option value="">Own vehicle</option>
                   {transporters.map((t) => (
@@ -481,13 +485,14 @@ export function AddDispatch() {
                 </select>
               </Field>
 
-              <Field label={FIELD_LABELS.dispatchBillNo}>
+              <Field label={FIELD_LABELS.dispatchBillNo} htmlFor="dispatch-bill-no">
                 <input
                   data-seq="7"
+                  id="dispatch-bill-no"
                   name="outwardBillNo"
                   value={form.outwardBillNo}
                   onChange={(e) => set('outwardBillNo', e.target.value)}
-                  className={`${inputCls} font-mono tabular-nums`}
+                  className={input(false, 'font-id tabular-nums')}
                 />
               </Field>
 
@@ -499,13 +504,13 @@ export function AddDispatch() {
                   maxLength={64}
                   value={form.purchaseRef}
                   onChange={(e) => set('purchaseRef', e.target.value)}
-                  className={`${inputCls} font-mono tabular-nums`}
+                  className={input(false, 'font-id tabular-nums')}
                 />
               </Field>
             </div>
           </FormSection>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
             <button
               type="button"
               onClick={() => {
@@ -517,14 +522,14 @@ export function AddDispatch() {
                 setServerError(null)
                 focusSeq(1)
               }}
-              className="mr-auto h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className={button('outline', 'mr-auto')}
             >
               Clear
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+              className={button('main', 'md:px-6')}
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               Save
