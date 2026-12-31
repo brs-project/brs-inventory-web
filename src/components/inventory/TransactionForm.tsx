@@ -8,6 +8,7 @@ import { Sparkles, Trash2, RotateCcw } from 'lucide-react'
 import { PartyFormModal } from '@components/master/PartyFormModal'
 import { QualityFormModal } from '@components/master/QualityFormModal'
 import { useParties, useQualities, useVehicles } from '@hooks/useMasterData'
+import { ErrorState } from '@components/ui/ErrorState'
 import { useInventory, type TransactionInput } from '@hooks/useInventory'
 import type { Party, Quality } from '@types'
 
@@ -63,8 +64,8 @@ export function TransactionForm({
   transactionId,
   isEditing = false,
 }: TransactionFormProps) {
-  const { parties, createParty, getNextPartyCode } = useParties()
-  const { qualities, createQuality, getNextQualityCode } = useQualities()
+  const { parties, createParty, getNextPartyCode, loadFailed: partiesFailed, refetch: reloadParties } = useParties()
+  const { qualities, createQuality, getNextQualityCode, loadFailed: gradesFailed, refetch: reloadGrades } = useQualities()
   const { vehicles } = useVehicles()
   const { createTransaction, updateTransaction, isSaving, getNextBillNumber } = useInventory()
 
@@ -333,6 +334,20 @@ export function TransactionForm({
   const handleSaveAsCompleted = () => {
     setValue('status', 'completed', { shouldValidate: true })
     handleSubmit(handleFormSubmit)()
+  }
+
+  // No form, so no Save, until the lists are there. What was typed is kept, and is back after Retry.
+  if (partiesFailed || gradesFailed) {
+    return (
+      <ErrorState
+        title="Could not load the lists for this form"
+        error="Check the connection and try again. What you typed is kept."
+        onRetry={() => {
+          if (partiesFailed) void reloadParties()
+          if (gradesFailed) void reloadGrades()
+        }}
+      />
+    )
   }
 
   return (
