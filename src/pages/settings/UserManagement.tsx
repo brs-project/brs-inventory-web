@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner'
 import { useAuth } from '@hooks/useAuth'
 import { cn } from '@lib/utils'
+import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
 import { PageHeader } from '@components/ui/PageHeader'
 import { StatusDot } from '@components/ui/StatusDot'
 import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
@@ -149,8 +150,10 @@ export function UserManagement() {
   const activeAdmins = users.filter((u) => u.role === 'ADMIN' && u.is_active).length
   const isLastAdmin = (u: UserProfileItem) => u.role === 'ADMIN' && u.is_active && activeAdmins <= 1
 
-  // Handle Role Change
-  const handleRoleChange = async (targetUser: UserProfileItem, newRole: UserRole) => {
+  // Picking a role only asks. The change is saved after a yes.
+  const [roleChange, setRoleChange] = useState<{ user: UserProfileItem; role: UserRole } | null>(null)
+  const [isChangingRole, setIsChangingRole] = useState(false)
+  const handleRoleChange = (targetUser: UserProfileItem, newRole: UserRole) => {
     if (isLastAdmin(targetUser) && newRole !== 'ADMIN') {
       toast.error('This is the only admin. Make someone else admin first.')
       return
@@ -161,7 +164,13 @@ export function UserManagement() {
       })
       return
     }
+    setRoleChange({ user: targetUser, role: newRole })
+  }
 
+  const confirmRoleChange = async () => {
+    if (!roleChange) return
+    const { user: targetUser, role: newRole } = roleChange
+    setIsChangingRole(true)
     try {
       await updateUserRole(targetUser.id, newRole, currentUser?.id)
       toast.success(`Role updated for ${targetUser.full_name}`, {
@@ -172,6 +181,9 @@ export function UserManagement() {
       toast.error('Failed to update role', {
         description: err.message || 'An unexpected error occurred',
       })
+    } finally {
+      setIsChangingRole(false)
+      setRoleChange(null)
     }
   }
 
@@ -296,6 +308,15 @@ export function UserManagement() {
 
   return (
     <div className="space-y-4 pb-12">
+      <ConfirmDialog
+        open={!!roleChange}
+        busy={isChangingRole}
+        title="Change this person's role?"
+        message={roleChange ? `${roleChange.user.full_name} (${roleChange.user.email}) is ${roleChange.user.role} and will become ${roleChange.role}. This changes what they can see and do.` : ''}
+        confirmLabel="Change role"
+        onConfirm={() => void confirmRoleChange()}
+        onCancel={() => setRoleChange(null)}
+      />
       <PageHeader
         title="Users"
         subtitle="Who can sign in, and what they can do."
