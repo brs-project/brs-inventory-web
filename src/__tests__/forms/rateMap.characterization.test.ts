@@ -64,7 +64,7 @@ describe('Bill-number map, keyed by COLUMN', () => {
   })
   it('Dispatch edit: Purchase ref. (billNumber) -> purchase_bill_no; Dispatch bill no. (dispatchBillNumber) -> outward_bill_no', () => {
     expect(edit).toContain('bill_number: billNumber.trim()')
-    expect(edit).toContain('dispatch_bill_number: dispatchBillNumber.trim() || nextSuggestedDB')
+    expect(edit).toContain("dispatch_bill_number: dispatchBillNumber.trim() || (isEdit ? '' : nextSuggestedDB)")
     expect(svc).toContain("formData.purchaseBillNo ?? formData.purchase_bill_no ?? formData.bill_number")
     expect(svc).toContain('formData.outwardBillNo || formData.outward_bill_no || formData.dispatch_bill_number')
   })

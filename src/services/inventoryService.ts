@@ -262,7 +262,7 @@ export async function createInventoryTransaction(
   const transaction_date =
     payload.transactionDate ||
     (payload.transaction_date instanceof Date
-      ? payload.transaction_date.toISOString().split('T')[0]
+      ? getISTTodayDateString(payload.transaction_date)
       : payload.transaction_date) ||
     new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -455,7 +455,7 @@ export async function updateInventoryTransaction(
     updateData.transaction_date =
       payload.transactionDate ||
       (payload.transaction_date instanceof Date
-        ? payload.transaction_date.toISOString().split('T')[0]
+        ? getISTTodayDateString(payload.transaction_date)
         : payload.transaction_date);
   }
   if (payload.invoiceNo || payload.bill_number || payload.invoice_no) {

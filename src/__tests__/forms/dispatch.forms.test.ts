@@ -140,7 +140,7 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
     const { container } = await openEdit('admin')
     const labels = Array.from(container.querySelectorAll('label')).map((l) => (l.textContent || '').replace(/\s+/g, ' ').trim())
     expect(labels.filter((l) => ['Purchase ref.', 'Dispatch bill no. *'].includes(l))).toEqual(['Purchase ref.', 'Dispatch bill no. *'])
-    expect(labels).toEqual(['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status'])
+    expect(labels).toEqual(['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Status'])
     expect(container.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0)
     expect((container.querySelector('label[for=dispatch-transporter]') as HTMLElement).textContent).toContain('Transporter')
   })
@@ -157,7 +157,7 @@ describe('Dispatch: labels, bill-number labels and keyboard order today', () => 
   it('edit: Tab visits every field in the visible order', async () => {
     const user = userEvent.setup()
     const { container } = await openEdit('operator')
-    const order = ['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Remarks', 'Status']
+    const order = ['Date *', 'Party name *', 'Lorry no. *', 'Quality *', 'Bill wt (MT) *', 'Transporter', 'Purchase ref.', 'Dispatch bill no. *', 'Status']
     const seen: string[] = []
     ;(container.querySelector('section button') as HTMLElement).focus()
     for (let i = 0; i < 40 && seen[seen.length - 1] !== 'Status'; i++) {

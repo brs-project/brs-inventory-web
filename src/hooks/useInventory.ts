@@ -25,9 +25,9 @@ export interface TransactionInput {
   inward_weight: number
   inwardWeight?: number
   weightMt?: number
-  godown_weight: number
+  godown_weight?: number
   vehicle_out_id?: string
-  outward_weight: number
+  outward_weight?: number
   remarks?: string
   status: 'draft' | 'completed' | 'cancelled'
   transactionType?: string

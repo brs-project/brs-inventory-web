@@ -21,7 +21,6 @@ export interface DispatchPreviewData {
   party_id: string
   bill_number?: string
   transporter: string
-  remarks?: string
 }
 
 export interface DispatchPreviewPanelProps {

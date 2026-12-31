@@ -9,8 +9,8 @@ import {
   AlertCircle,
   FileText,
   Clock,
-  User,
 } from 'lucide-react'
+import { ErrorState } from '@components/ui/ErrorState'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DispatchEntryForm } from '@components/dispatch/DispatchEntryForm'
 import { useDispatch } from '@hooks/useDispatch'
@@ -18,7 +18,7 @@ import { useDispatch } from '@hooks/useDispatch'
 export function EditDispatch() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getDispatchById } = useDispatch()
+  const { getDispatchById, isLoading, error, refetch } = useDispatch()
 
   const dispatch = useMemo(() => {
     if (!id) return undefined
@@ -33,6 +33,12 @@ export function EditDispatch() {
     navigate('/dispatch/list')
   }
 
+  if (!dispatch && isLoading) {
+    return <p role="status" className="py-16 text-center text-sm text-slate-600">Loading the dispatch…</p>
+  }
+  if (!dispatch && error) {
+    return <ErrorState title="Could not load this dispatch" error={error} onRetry={refetch} className="mx-auto my-16 max-w-xl" />
+  }
   if (!dispatch) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4 select-none">
@@ -122,10 +128,6 @@ export function EditDispatch() {
           </span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1">
-            <User className="h-3.5 w-3.5 text-slate-400" />
-            Created by: {dispatch.created_by}
-          </span>
           <span className="flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-slate-400" />
             Last updated: {formattedUpdated}

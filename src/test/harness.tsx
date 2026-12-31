@@ -36,12 +36,13 @@ export function seedMasterData() {
   fixtures['inventory_stocks'] = [{ quality_grade_id: IDS.grade, current_stock_kg: 50000, current_stock_mt: 50 }]
 }
 
-export function renderApp(ui: ReactElement, role: Role) {
+/** `at` is the address the screen opens on. */
+export function renderApp(ui: ReactElement, role: Role, at = '/') {
   signInAs(role)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   )
 }

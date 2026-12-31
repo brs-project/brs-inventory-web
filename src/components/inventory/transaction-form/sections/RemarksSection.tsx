@@ -1,6 +1,6 @@
 import { type UseFormRegister, type FieldErrors } from 'react-hook-form'
 import { FormSection } from '../FormSection'
-import type { TransactionFormData } from '../../TransactionForm'
+import type { TransactionFormDataWithUnstored as TransactionFormData } from '../../TransactionForm'
 
 export interface RemarksSectionProps {
   register: UseFormRegister<TransactionFormData>

@@ -2,14 +2,15 @@ import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, AlertCircle, FileText, Clock, User, Pencil } from 'lucide-react'
+import { ArrowLeft, AlertCircle, FileText, Clock, Pencil } from 'lucide-react'
 import { TransactionForm } from '@components/inventory/TransactionForm'
+import { ErrorState } from '@components/ui/ErrorState'
 import { useInventory } from '@hooks/useInventory'
 
 export function EditTransaction() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getTransactionById } = useInventory()
+  const { getTransactionById, isLoading, error, refetch } = useInventory()
 
   const transaction = useMemo(() => {
     if (!id) return undefined
@@ -22,14 +23,9 @@ export function EditTransaction() {
       transaction_date: new Date(transaction.transaction_date),
       party_id: transaction.party_id,
       quality_id: transaction.quality_id,
-      godown_id: transaction.godown_id || '',
       vehicle_in_id: transaction.vehicles_in?.lorry_number || transaction.vehicle_in_id || '',
       bill_number: transaction.bill_number,
       inward_weight: transaction.inward_weight,
-      godown_weight: transaction.godown_weight,
-      vehicle_out_id: transaction.vehicles_out?.lorry_number || transaction.vehicle_out_id || '',
-      outward_weight: transaction.outward_weight,
-      remarks: transaction.remarks || '',
       status: transaction.status === 'draft' ? 'draft' as const : 'completed' as const,   // cancelled never reaches the form
     }
   }, [transaction])
@@ -38,6 +34,12 @@ export function EditTransaction() {
     navigate('/inventory/list')
   }
 
+  if (!transaction && isLoading) {
+    return <p role="status" className="py-16 text-center text-sm text-slate-600">Loading the entry…</p>
+  }
+  if (!transaction && error) {
+    return <ErrorState title="Could not load this entry" error={error} onRetry={refetch} className="mx-auto my-16 max-w-xl" />
+  }
   if (!transaction) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4 select-none">
@@ -87,7 +89,7 @@ export function EditTransaction() {
               <span>Edit Transaction &mdash; {transaction.bill_number}</span>
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Modify weighbridge recordings, storage yard assignment, or dispatch details
+              Correct the date, supplier, grade, lorry, weight or bill number
             </p>
           </div>
 
@@ -126,10 +128,6 @@ export function EditTransaction() {
           </span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1">
-            <User className="h-3.5 w-3.5 text-slate-400" />
-            Created by: {transaction.created_by}
-          </span>
           <span className="flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-slate-400" />
             Last updated: {formatISTDateTime(transaction.updated_at)}

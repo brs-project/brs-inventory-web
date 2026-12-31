@@ -7,18 +7,16 @@ import { format } from 'date-fns'
 import { Sparkles, Trash2, RotateCcw } from 'lucide-react'
 import { PartyFormModal } from '@components/master/PartyFormModal'
 import { QualityFormModal } from '@components/master/QualityFormModal'
-import { useParties, useQualities, useGodowns, useVehicles } from '@hooks/useMasterData'
+import { useParties, useQualities, useVehicles } from '@hooks/useMasterData'
 import { useInventory, type TransactionInput } from '@hooks/useInventory'
 import type { Party, Quality } from '@types'
 
 import { TransactionFormLayout } from './transaction-form/TransactionFormLayout'
 import { BasicInfoSection } from './transaction-form/sections/BasicInfoSection'
-import { InwardSection } from './transaction-form/sections/InwardSection'
-import { OutwardSection } from './transaction-form/sections/OutwardSection'
-import { RemarksSection } from './transaction-form/sections/RemarksSection'
 import { TransactionPreview } from './transaction-form/preview/TransactionPreview'
 import { FormActions } from './transaction-form/FormActions'
 
+/** Only what the database stores. Remarks, godown and outward details have no column, so they are not asked for. */
 export const transactionFormSchema = z.object({
   transaction_date: z.date({
     error: 'Date is required',
@@ -31,18 +29,22 @@ export const transactionFormSchema = z.object({
   }),
   party_id: z.string().min(1, 'From Party is required'),
   quality_id: z.string().min(1, 'Quality grade is required'),
-  godown_id: z.string().optional(),
   vehicle_in_id: z.string().optional(),
   bill_number: z.string().optional(),
   inward_weight: z.number().min(0, 'Inward weight must be positive').optional(),
-  godown_weight: z.number().min(0, 'Godown weight must be positive').optional(),
-  vehicle_out_id: z.string().optional(),
-  outward_weight: z.number().min(0, 'Outward weight must be positive').optional(),
-  remarks: z.string().max(500, 'Maximum 500 characters').optional(),
   status: z.enum(['draft', 'completed']),
 })
 
 export type TransactionFormData = z.infer<typeof transactionFormSchema>
+
+/** Adds the fields with no database column. Only the unused godown, outward and remarks sections still refer to them. */
+export type TransactionFormDataWithUnstored = TransactionFormData & {
+  godown_id?: string
+  godown_weight?: number
+  vehicle_out_id?: string
+  outward_weight?: number
+  remarks?: string
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -63,7 +65,6 @@ export function TransactionForm({
 }: TransactionFormProps) {
   const { parties, createParty, getNextPartyCode } = useParties()
   const { qualities, createQuality, getNextQualityCode } = useQualities()
-  const { godowns } = useGodowns()
   const { vehicles } = useVehicles()
   const { createTransaction, updateTransaction, isSaving, getNextBillNumber } = useInventory()
 
@@ -93,14 +94,9 @@ export function TransactionForm({
       transaction_date: initialValues?.transaction_date || new Date(),
       party_id: initialValues?.party_id || '',
       quality_id: initialValues?.quality_id || '',
-      godown_id: initialValues?.godown_id || '',
       vehicle_in_id: initialValues?.vehicle_in_id || '',
-      bill_number: initialValues?.bill_number || getNextBillNumber(),
+      bill_number: initialValues?.bill_number || (isEditing ? '' : getNextBillNumber()),
       inward_weight: initialValues?.inward_weight ?? 0,
-      godown_weight: initialValues?.godown_weight ?? 0,
-      vehicle_out_id: initialValues?.vehicle_out_id || '',
-      outward_weight: initialValues?.outward_weight ?? 0,
-      remarks: initialValues?.remarks || '',
       status: initialValues?.status || 'completed',
     },
   })
@@ -112,7 +108,7 @@ export function TransactionForm({
         const saved = localStorage.getItem(DRAFT_STORAGE_KEY)
         if (saved) {
           const parsed = JSON.parse(saved)
-          if (parsed && (parsed.party_id || parsed.inward_weight > 0 || parsed.remarks)) {
+          if (parsed && (parsed.party_id || parsed.inward_weight > 0)) {
             setHasDraftAvailable(true)
             setDraftSavedAt(
               parsed.savedAt
@@ -133,7 +129,7 @@ export function TransactionForm({
 
     const interval = setInterval(() => {
       const vals = getValues()
-      if (vals.party_id || vals.quality_id || vals.inward_weight || vals.remarks) {
+      if (vals.party_id || vals.quality_id || vals.inward_weight) {
         try {
           const draftPayload = {
             ...vals,
@@ -188,14 +184,9 @@ export function TransactionForm({
         transaction_date: initialValues.transaction_date || new Date(),
         party_id: initialValues.party_id || '',
         quality_id: initialValues.quality_id || '',
-        godown_id: initialValues.godown_id || '',
         vehicle_in_id: initialValues.vehicle_in_id || '',
         bill_number: initialValues.bill_number || '',
         inward_weight: initialValues.inward_weight ?? 0,
-        godown_weight: initialValues.godown_weight ?? 0,
-        vehicle_out_id: initialValues.vehicle_out_id || '',
-        outward_weight: initialValues.outward_weight ?? 0,
-        remarks: initialValues.remarks || '',
         status: initialValues.status || 'completed',
       })
     }
@@ -205,28 +196,12 @@ export function TransactionForm({
   const watchedDate = watch('transaction_date')
   const watchedPartyId = watch('party_id')
   const watchedQualityId = watch('quality_id')
-  const watchedGodownId = watch('godown_id')
   const watchedBillNumber = watch('bill_number')
   const watchedVehicleInId = watch('vehicle_in_id')
-  const watchedVehicleOutId = watch('vehicle_out_id')
   const watchedInward = watch('inward_weight')
-  const watchedGodown = watch('godown_weight')
-  const watchedOutward = watch('outward_weight')
-  const watchedRemarks = watch('remarks')
   const watchedStatus = watch('status')
 
-  // Real-time computed values: True Yard Loading Math
   const inwardNum = Number(watchedInward) || 0
-  const godownNum = Number(watchedGodown) || 0
-  const outwardNum = Number(watchedOutward) || 0
-
-  const computedTotalWeight = useMemo(() => {
-    return Math.round((inwardNum + godownNum) * 1000) / 1000
-  }, [inwardNum, godownNum])
-
-  const computedDispatchVariance = useMemo(() => {
-    return Math.round((outwardNum - computedTotalWeight) * 1000) / 1000
-  }, [outwardNum, computedTotalWeight])
 
   // Dropdown Options mapping
   const partyOptions = useMemo(() => {
@@ -251,25 +226,14 @@ export function TransactionForm({
       }))
   }, [qualities])
 
-  const godownOptions = useMemo(() => {
-    return godowns
-      .filter((g) => g.is_active)
-      .map((g) => ({
-        value: g.id,
-        label: g.godown_name,
-        sublabel: g.godown_code,
-        badge: g.capacity_mt ? `${g.capacity_mt.toLocaleString()} MT` : undefined,
-      }))
-  }, [godowns])
-
   const vehicleOptions = useMemo(() => {
     return vehicles
       .filter((v) => v.is_active)
       .map((v) => ({
         value: v.lorry_number,
         label: v.lorry_number,
-        sublabel: v.owner_name || 'Fleet',
-        badge: v.vehicle_type || 'Truck',
+        sublabel: v.owner_name || undefined,
+        badge: v.vehicle_type || undefined,
       }))
   }, [vehicles])
 
@@ -280,7 +244,7 @@ export function TransactionForm({
       ? data.transaction_date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
       : new Date(data.transaction_date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-    if (transDateStr > today || new Date(data.transaction_date) > new Date(today)) {
+    if (transDateStr > today) {
       toast.error('Future dates are not allowed. Please select today or a past date.');
       return;
     }
@@ -317,11 +281,10 @@ export function TransactionForm({
       party_id: partyId,
       quality_id: qualityGradeId,
       qualityGradeId: qualityGradeId,
-      bill_number: data.bill_number?.trim() || getNextBillNumber(),
+      // An edited entry keeps having no number until someone types one.
+      bill_number: data.bill_number?.trim() || (isEditing ? undefined : getNextBillNumber()),
       inward_weight: weightMt,
       weightMt: weightMt,
-      godown_weight: Number(data.godown_weight) || 0,
-      outward_weight: Number(data.outward_weight) || 0,
     }
 
     console.log('[AddTransaction / TransactionForm] Exact form submission payload:', input)
@@ -354,14 +317,9 @@ export function TransactionForm({
       transaction_date: new Date(),
       party_id: '',
       quality_id: '',
-      godown_id: '',
       vehicle_in_id: '',
       bill_number: getNextBillNumber(),
       inward_weight: 0,
-      godown_weight: 0,
-      vehicle_out_id: '',
-      outward_weight: 0,
-      remarks: '',
       status: 'completed',
     })
   }
@@ -422,7 +380,6 @@ export function TransactionForm({
         <TransactionFormLayout
           formContent={
             <>
-              {/* Step 1: Consignment Source & Inward Receipt */}
               <BasicInfoSection
                 control={control}
                 register={register}
@@ -434,45 +391,16 @@ export function TransactionForm({
                 qualityOptions={qualityOptions}
                 vehicleOptions={vehicleOptions}
                 isSaving={isSaving}
+                isEditing={isEditing}
                 onOpenPartyModal={() => setPartyModalOpen(true)}
                 onOpenQualityModal={() => setQualityModalOpen(true)}
-              />
-
-              {/* Step 2: Additional Yard Loading (Our Godown Stock) */}
-              <InwardSection
-                control={control}
-                errors={errors}
-                inwardNum={inwardNum}
-                godownNum={godownNum}
-                totalWeight={computedTotalWeight}
-                godownOptions={godownOptions}
-                isSaving={isSaving}
-              />
-
-              {/* Step 3: Outward Dispatch & Gate Reconciliation */}
-              <OutwardSection
-                control={control}
-                errors={errors}
-                outwardNum={outwardNum}
-                totalWeight={computedTotalWeight}
-                dispatchVariance={computedDispatchVariance}
-                vehicleOptions={vehicleOptions}
-                isSaving={isSaving}
-              />
-
-              {/* Step 4: Remarks & Audit Notes */}
-              <RemarksSection
-                register={register}
-                errors={errors}
-                remarksValue={watchedRemarks}
-                isSaving={isSaving}
               />
 
               {/* Bottom Action Buttons */}
               <FormActions
                 isSaving={isSaving}
                 isEditing={isEditing}
-                onClear={handleClearForm}
+                onClear={isEditing ? undefined : handleClearForm}
                 onSaveDraft={handleSaveAsDraft}
                 onSaveCompleted={handleSaveAsCompleted}
               />
@@ -485,17 +413,10 @@ export function TransactionForm({
               status={watchedStatus}
               partyId={watchedPartyId}
               qualityId={watchedQualityId}
-              godownId={watchedGodownId}
               vehicleInId={watchedVehicleInId}
-              vehicleOutId={watchedVehicleOutId}
               inwardWeight={inwardNum}
-              godownWeight={godownNum}
-              outwardWeight={outwardNum}
-              totalWeight={computedTotalWeight}
-              dispatchVariance={computedDispatchVariance}
               parties={parties}
               qualities={qualities}
-              godowns={godowns}
               isMobileOpen={isMobilePreviewOpen}
               onToggleMobile={() => setIsMobilePreviewOpen(!isMobilePreviewOpen)}
             />
