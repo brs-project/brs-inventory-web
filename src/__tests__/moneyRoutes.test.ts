@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { ALL_ROLES, seedMasterData, signInAs, type Role } from '../test/harness'
 import { useAuthStore } from '@store/authStore'
-import { resetStub, rpcCalls, writes } from '../test/supabaseStub'
+import { fixtures, resetStub, rpcCalls, writes } from '../test/supabaseStub'
 import { expectNoNetwork } from '../test/net'
 
 vi.mock('@/services/supabaseClient', async () => (await import('../test/supabaseStub')).moduleMock)
@@ -43,7 +43,12 @@ function openApp(role: Role, path: string) {
   render(createElement(App))
 }
 
-beforeEach(() => { resetStub(); seedMasterData() })
+beforeEach(() => {
+  resetStub()
+  seedMasterData()
+  // The real function answers with one object, not a list. The app keeps it, so the next test opens the page with it.
+  fixtures['rpc:get_stock_reconciliation'] = { as_at: '2026-01-01', rows: [], totals: {} } as unknown as unknown[]
+})
 afterEach(() => { cleanup(); expect(writes).toEqual([]) })
 afterAll(() => expectNoNetwork(expect))
 
@@ -70,5 +75,23 @@ describe('Money pages in the real app', () => {
         expect(screen.queryByText('You do not have access to this page')).toBeNull()
       })
     }
+  }
+  // Typing /reports: the first report the role may open. A role with no report is still turned away.
+  const LANDING: Record<Role, string | null> = {
+    admin: '/reports/sauda', manager: '/reports/stock-reconciliation', auditor: '/reports/stock-reconciliation',
+    accountant: null, operator: null, viewer: null,
+  }
+  for (const role of ALL_ROLES) {
+    it(`${role} typing /reports ${LANDING[role] ? `lands on ${LANDING[role]}` : 'is turned away'}`, async () => {
+      openApp(role, '/reports')
+      if (LANDING[role]) {
+        await waitFor(() => expect(document.querySelector('main h1')).toBeTruthy(), { timeout: 10_000 })
+        expect(screen.queryByText('You do not have access to this page')).toBeNull()
+        expect(window.location.pathname).toBe(LANDING[role])
+      } else {
+        expect(await screen.findByText('You do not have access to this page', {}, { timeout: 10_000 })).toBeTruthy()
+        expect(rpcCalls.map((c) => c.name).filter((n) => MONEY.test(n))).toEqual([])
+      }
+    })
   }
 })

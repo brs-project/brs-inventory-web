@@ -9,6 +9,7 @@ import { PageSkeleton } from '@components/ui/Skeleton'
 import { ErrorBoundary } from '@components/common/ErrorBoundary'
 import { useAuthStore } from '@store/authStore'
 import { lazyPage } from '@lib/lazyPage'
+import { reportsHome } from '@lib/navConfig'
 import { MONEY_ROLES, WEIGHT_ROLES, BILLING_EDIT_ROLES, STOCK_REPORT_ROLES } from '@lib/permissions'
 import { restoreSession } from '@/services/authService'
 import { supabase } from '@/services/supabaseClient'
@@ -53,6 +54,12 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+/** /reports opens the first report the signed-in person may see. */
+function ReportsHome() {
+  const role = useAuthStore((s) => s.user?.role)
+  return <Navigate to={reportsHome(role)} replace />
+}
 
 function AppRoutes() {
   const location = useLocation()
@@ -109,7 +116,7 @@ function AppRoutes() {
           <Route path="/billing/edit/:id" element={<ProtectedRoute allowedRoles={BILLING_EDIT_ROLES}><EditBillEntry /></ProtectedRoute>} />
 
           {/* Reports Routes */}
-          <Route path="/reports" element={<Navigate to="/reports/sauda" replace />} />
+          <Route path="/reports" element={<ReportsHome />} />
           <Route path="/reports/sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
           <Route path="/reports/item-wise-sauda" element={<ProtectedRoute allowedRoles={['admin']}><SaudaRateReport /></ProtectedRoute>} />
           <Route path="/reports/rate-diff-qty" element={<ProtectedRoute allowedRoles={['admin']}><RateVarianceReport /></ProtectedRoute>} />

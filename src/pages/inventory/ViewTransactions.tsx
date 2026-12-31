@@ -100,8 +100,7 @@ export function ViewTransactions() {
     try {
       await deleteTransaction(deletingTxn.id)
       setDeleteDialogOpen(false)
-      setDeletingTxn(null)
-      toast.success('Transaction deleted successfully')
+      setDeletingTxn(null) // useInventory has already said it is deleted
     } finally {
       setIsDeleting(false)
     }

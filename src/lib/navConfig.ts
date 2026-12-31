@@ -138,6 +138,11 @@ export function visibleNavGroups(roleRaw: string | null | undefined): NavGroup[]
   )
 }
 
+/** Where /reports leads: the first report in the menu this role may open. With none, the Agreed rate report, whose own guard says no. */
+export function reportsHome(roleRaw: string | null | undefined): string {
+  return visibleNavGroups(roleRaw).find((g) => g.id === 'reports')?.items[0].to ?? '/reports/sauda'
+}
+
 /** Is this item the page being viewed? */
 export function isNavItemActive(item: NavItem, pathname: string, search: string): boolean {
   const params = new URLSearchParams(search)

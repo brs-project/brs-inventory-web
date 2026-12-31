@@ -246,7 +246,7 @@ export function useInventory() {
     try {
       await apiDeleteTxn(id)
       setTransactions((prev) => prev.filter((t) => t.id !== id && t.bill_number !== id))
-      toast.success('Transaction deleted from database')
+      toast.success('Inward entry deleted')
       return true
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete transaction'
