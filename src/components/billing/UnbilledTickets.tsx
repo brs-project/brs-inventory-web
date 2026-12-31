@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { createBillFromTicket, fetchUnbilledTickets, type UnbilledTicket } from '@/services/billTicketService'
+import { button, input } from '@components/ui/styles'
 import { formatISTDate } from '@lib/dateUtils'
 import { toRateOrNull } from '@lib/agreedRate'
 
@@ -66,14 +67,14 @@ export function UnbilledTickets({ canCreate, onCreated }: UnbilledTicketsProps) 
   const row = 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm text-slate-700'
 
   return (
-    <section aria-label="Entries without a bill" className="overflow-hidden rounded-lg border border-amber-200 bg-white print:hidden">
+    <section aria-label="Entries without a bill" className="overflow-hidden rounded-xl border border-amber-300 bg-white print:hidden">
       {error && <p role="alert" className="px-4 py-2 text-sm text-red-700">{error}</p>}
       {tickets.length > 0 && (
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full cursor-pointer items-center gap-2 bg-amber-50 px-4 py-2 text-left text-sm font-medium text-amber-900 hover:bg-amber-100"
+          className="flex w-full cursor-pointer items-center gap-2 bg-amber-50 px-4 py-3 text-left text-sm font-medium text-amber-900 hover:bg-amber-100"
         >
           <span>
             {ready.length || 'No'} {ready.length === 1 ? 'load' : 'loads'} waiting for a bill
@@ -100,14 +101,14 @@ export function UnbilledTickets({ canCreate, onCreated }: UnbilledTicketsProps) 
                       aria-label={`Invoice rate (₹/kg) for ${t.invoice_no || t.lorry_number || 'this entry'}`}
                       value={rates[t.id] ?? ''}
                       onChange={(e) => setRates((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                      className="h-9 w-28 rounded-lg border border-slate-300 px-2 text-sm"
+                      className={input(false, 'h-11 w-28 text-right tabular-nums md:h-9')}
                     />
-                    <span className="text-slate-500">₹/kg</span>
+                    <span className="text-slate-600">₹/kg</span>
                     <button
                       type="button"
                       disabled={busyId !== null}
                       onClick={() => void create(t)}
-                      className="h-9 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                      className={button()}
                     >
                       Create bill
                     </button>

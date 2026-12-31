@@ -5,6 +5,7 @@ import { formatCurrency } from '@lib/billCalculations'
 import { NOT_RATED, PAYMENT_LOCK_NOTE, billBalance, isLockedByPayment, isUnrated } from '@lib/agreedRate'
 import { BILL_STATE, billState } from '@lib/billStatus'
 import { StatusText } from '@components/ui/StatusDot'
+import { button, iconButton } from '@components/ui/styles'
 import { PaymentPanel } from './PaymentPanel'
 import type { BillEntry } from '@types'
 
@@ -45,7 +46,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
     returnFocus.current = document.activeElement as HTMLElement | null
     closeRef.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -82,7 +83,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
         role="dialog"
         aria-modal="true"
         aria-labelledby="bill-drawer-title"
-        className="relative z-50 flex h-full w-full max-w-[440px] flex-col border-l border-zinc-200 bg-white"
+        className="relative z-50 flex h-full w-full sm:max-w-[440px] flex-col border-l border-zinc-200 bg-white"
       >
         <header className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4">
           <div className="min-w-0">
@@ -98,7 +99,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
+            className={iconButton('-mr-2 -mt-1')}
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -148,7 +149,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
               <Row label="Lorry no." value={<span className="font-id">{entry.lorry_number}</span>} />
               {entry.remarks && <Row label="Remarks" value={entry.remarks} />}
             </dl>
-            <p className="mt-2 text-xs text-zinc-500">Recorded {formatISTDateTime(entry.created_at)}</p>
+            <p className="mt-2 text-[13px] text-zinc-600">Recorded {formatISTDateTime(entry.created_at)}</p>
           </section>
         </div>
 
@@ -164,7 +165,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onDelete(entry)
                 }}
-                className="h-[38px] rounded-lg px-3 text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600/40"
+                className={button('outline', 'border-red-300 text-red-700 hover:bg-red-50')}
               >
                 Delete
               </button>
@@ -178,7 +179,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onEdit(entry)
                 }}
-                className="h-[38px] rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/40"
+                className={button()}
               >
                 Edit rates
               </button>
@@ -190,7 +191,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   onClose()
                   onMarkAsPaid(entry)
                 }}
-                className="h-[38px] rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                className={button('main')}
               >
                 Record payment
               </button>

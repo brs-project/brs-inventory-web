@@ -83,7 +83,7 @@ describe('B16: search', () => {
   it('a party opens the parties list on that party, with no made-up place', async () => {
     fixtures['parties'] = [{ id: IDS.party, code: 'ZZS1', name: 'ZZSEED Metals Pvt Ltd', types: ['SELLER'], is_active: true, city: null, state: null }]
     await find('zzs1')
-    const hit = await screen.findByRole('button', { name: /^ZZS1/ })
+    const hit = await screen.findByRole('button', { name: /ZZS1/ })
     expect(hit.textContent).not.toMatch(/HQ|India/)
     fireEvent.click(hit)
     expect(at).toBe('/master?tab=parties&search=ZZSEED+Metals+Pvt+Ltd')

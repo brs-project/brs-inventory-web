@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
+import { button } from '@components/ui/styles'
 import { savedTitle, type BillSavedError } from '../../lib/billSavedError'
 
 export interface BillSavedNoticeProps {
@@ -7,13 +8,11 @@ export interface BillSavedNoticeProps {
   onAddAnother: () => void
 }
 
-const button =
-  'inline-flex h-[38px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50'
 
 /** Shown in place of the form when the bill exists but a later step failed, so the same bill cannot be sent twice. */
 export function BillSavedNotice({ error, onAddAnother }: BillSavedNoticeProps) {
   return (
-    <div role="alert" className="mx-auto max-w-3xl rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-slate-800">
+    <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-slate-800">
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
         <div className="min-w-0 space-y-2">
@@ -30,13 +29,13 @@ export function BillSavedNotice({ error, onAddAnother }: BillSavedNoticeProps) {
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link to={`/billing/edit/${error.billId}`} className={button}>
+        <Link to={`/billing/edit/${error.billId}`} className={button()}>
           Open this bill
         </Link>
-        <Link to="/billing/list" className={button}>
+        <Link to="/billing/list" className={button()}>
           All bills
         </Link>
-        <button type="button" onClick={onAddAnother} className={button}>
+        <button type="button" onClick={onAddAnother} className={button()}>
           Add a different bill
         </button>
       </div>

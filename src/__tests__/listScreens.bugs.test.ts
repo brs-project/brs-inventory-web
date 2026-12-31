@@ -271,7 +271,7 @@ describe('B24: search and dates stay when you come back', () => {
     // The screen's own way back keeps them too.
     fireEvent.click(within(table()).getByTitle(edit))
     await waitFor(() => expect(address()).toContain('/edit/'))
-    fireEvent.click((await screen.findAllByRole('button', { name: /^(Back|Cancel|Go back)/ }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel$/ }))
     await waitFor(() => expect(address()).toContain(`search=${no}-2`))
     fireEvent.click(screen.getByRole('button', { name: /^Clear$/ }))
     await waitFor(() => expect(bodyRows()).toHaveLength(3))

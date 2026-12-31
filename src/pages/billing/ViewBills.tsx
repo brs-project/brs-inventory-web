@@ -3,7 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { ActionMenu } from '@components/ui/ActionMenu'
+import { LoadingState } from '@components/ui/LoadingState'
 import { PageHeader } from '@components/ui/PageHeader'
+import { Tabs } from '@components/ui/Tabs'
+import { button } from '@components/ui/styles'
 import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
 import { canEditBilling } from '@lib/permissions'
@@ -19,7 +22,6 @@ import { exportToExcel } from '@lib/exportExcel'
 import { payBlock } from '@lib/agreedRate'
 import { billState, isOpenBill, statesFor, type BillState } from '@lib/billStatus'
 import { exportToCSV } from '@lib/exportCSV'
-import { cn } from '@lib/utils'
 import type { BillEntry, BillFilters as BillFiltersType } from '@types'
 
 /** Bills: everything not fully paid on the Open tab, every bill on the All tab. */
@@ -97,13 +99,14 @@ export function ViewBills() {
 
   return (
     <>
-      <div className="space-y-3 pb-12">
+      <div className="space-y-4">
         <PageHeader
           title="Bills"
+          subtitle="What is still to pay or receive on each bill."
           actions={
             <div className="flex items-center gap-2 print:hidden">
               <ActionMenu
-                className="inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                className={button()}
                 items={[
                   { label: 'Export CSV', hint: 'The bills in this list', onSelect: exportCSV },
                   ...(canEdit ? [{ label: 'Export unpaid for bank', hint: 'Bills in this list that we must pay', onSelect: exportForBank }] : []),
@@ -116,7 +119,7 @@ export function ViewBills() {
                 <button
                   type="button"
                   onClick={() => navigate('/billing/add')}
-                  className="h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+                  className={button('main')}
                 >
                   Add bill
                 </button>
@@ -125,34 +128,23 @@ export function ViewBills() {
           }
         />
 
-        <div className="flex items-center gap-5 border-b border-slate-200" role="tablist" aria-label="Bills">
-          {([['open', 'Open', open.length], ['all', 'All', found.length]] as const).map(([id, label, n]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => changeTab(id)}
-              className={cn(
-                '-mb-px cursor-pointer whitespace-nowrap border-b-2 pb-2 pt-1 text-sm',
-                tab === id ? 'border-primary font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
-              )}
-            >
-              {label}{count(n)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Bills"
+          active={tab}
+          onChange={changeTab}
+          tabs={[{ id: 'open', label: `Open${count(open.length)}` }, { id: 'all', label: `All${count(found.length)}` }]}
+        />
 
         <UnbilledTickets key={deletions} canCreate={canEdit} onCreated={() => { toast.success('Bill created.'); void refetch() }} />
 
         <BillFilters filters={filters} onFiltersChange={setFilters} states={statesFor(tab, isAdmin)} state={state} onStateChange={setState} />
 
         {isLoading ? (
-          <p role="status" className="py-10 text-sm text-slate-600">Loading…</p>
+          <LoadingState />
         ) : loadFailed ? (
           <div role="alert" className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-sm text-red-700">
             The bills could not be loaded. Check the connection.
-            <button type="button" onClick={() => void refetch()} className="ml-2 cursor-pointer font-medium underline">Try again</button>
+            <button type="button" onClick={() => void refetch()} className={button('outline', 'ml-2')}>Try again</button>
           </div>
         ) : (
           <BillTable

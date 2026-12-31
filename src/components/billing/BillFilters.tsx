@@ -1,5 +1,6 @@
-import { Search, X } from 'lucide-react'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
+import { SearchBox } from '@components/ui/SearchBox'
+import { button, input } from '@components/ui/styles'
 import { BILL_STATE, type BillState } from '@lib/billStatus'
 import type { BillFilters as BillFiltersType } from '@types'
 
@@ -16,21 +17,17 @@ export function BillFilters({ filters, onFiltersChange, states, state, onStateCh
   const hasAny = !!(filters.search || filters.date_from || filters.date_to || state)
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
-      <div className="relative min-w-[220px] flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={filters.search ?? ''}
-          onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
-          placeholder="Search supplier, lorry, grade, bill no. or UTR"
-          className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
-        />
-      </div>
+      <SearchBox
+        value={filters.search ?? ''}
+        onChange={(search) => onFiltersChange({ ...filters, search })}
+        placeholder="Search supplier, lorry, grade, bill no. or UTR"
+        className="sm:w-96"
+      />
       <select
         aria-label="Status"
         value={state}
         onChange={(e) => onStateChange(e.target.value as BillState | '')}
-        className="h-9 cursor-pointer rounded-md border border-slate-300 bg-white px-2 text-sm focus:border-indigo-500 focus:outline-none"
+        className={input(false, 'h-11 w-auto cursor-pointer md:h-9')}
       >
         <option value="">Any status</option>
         {states.map((s) => <option key={s} value={s}>{BILL_STATE[s].label}</option>)}
@@ -48,9 +45,8 @@ export function BillFilters({ filters, onFiltersChange, states, state, onStateCh
         <button
           type="button"
           onClick={() => { onFiltersChange({}); onStateChange('') }}
-          className="inline-flex cursor-pointer items-center gap-1 text-sm text-indigo-600 hover:underline"
+          className={button()}
         >
-          <X className="h-3.5 w-3.5" />
           Clear
         </button>
       )}

@@ -622,7 +622,7 @@ describe('money to pay and money to receive are never netted', () => {
     for (const leave of ['Cancel', /^Back to/, 'Save changes']) {
       await editFrom(start)
       if (leave === 'Save changes') db.bill = (db.bill as never as Record<string, unknown>[]).find((b) => b.id === 'REC-NEW')! // read back as one row
-      fireEvent.click(screen.getByRole('button', { name: leave }))
+      fireEvent.click(screen.getByRole(leave instanceof RegExp ? 'link' : 'button', { name: leave }))
       await waitFor(() => expect(where()).toBe(start))
       if (leave === 'Save changes') expect(db.calls.some((c) => c.op === 'update')).toBe(true)
       cleanup()
