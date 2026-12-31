@@ -87,6 +87,12 @@ export function getISTTodayDateString(date: Date = new Date()): string {
   }
 }
 
+/** The day in India, as YYYY-MM-DD. A plain date stays as it is. */
+export function indiaDay(input: string | Date): string {
+  if (typeof input === 'string' && !input.includes('T')) return input.slice(0, 10);
+  return getISTTodayDateString(new Date(input));
+}
+
 /**
  * Formats time in IST (e.g. "04:39 PM").
  */

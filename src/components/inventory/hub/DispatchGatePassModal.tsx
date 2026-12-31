@@ -11,6 +11,7 @@ export interface DispatchGatePassItem {
   party_name: string
   bill_no: string
   transporter_name?: string
+  cancelled?: boolean
 }
 
 export interface DispatchGatePassModalProps {
@@ -61,6 +62,7 @@ export function DispatchGatePassModal({ open, onClose, item }: DispatchGatePassM
           <SlipSheet
             id="printable-dispatch-slip"
             title="Dispatch slip"
+            mark={item.cancelled ? 'CANCELLED' : undefined}
             number={item.bill_no}
             stamp={formatISTDate(item.dispatch_date)}
             rows={[

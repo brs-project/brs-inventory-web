@@ -1,6 +1,9 @@
 import { format } from 'date-fns'
 import { invoiceAmount } from './billCalculations'
 import { NOT_RATED, amountDue, billBalance, isUnrated, signedLeft, sumLeft } from './agreedRate'
+import { formatISTDate } from './dateUtils'
+import { NOT_AVAILABLE } from './payables'
+import { transporterText } from './transporterText'
 import type { ExcelExportConfig } from './exportExcel'
 import type { PDFExportConfig } from './exportPDF'
 import type {
@@ -51,16 +54,45 @@ export function prepareTransactionExportRows(transactions: InventoryTransaction[
   }))
 }
 
+/** The Inward entries file: the columns of the screen, only what is stored. */
+export function getTransactionCSVData(transactions: InventoryTransaction[]) {
+  const word = { completed: 'Received', draft: 'Draft', cancelled: 'Cancelled' } as const
+  return {
+    headers: [
+      { key: 'date', label: 'Date' },
+      { key: 'supplier', label: 'Supplier' },
+      { key: 'grade', label: 'Grade' },
+      { key: 'bill_no', label: 'Bill no.' },
+      { key: 'lorry_no', label: 'Lorry no.' },
+      { key: 'weight', label: 'Weight in (MT)' },
+      { key: 'status', label: 'Status' },
+    ],
+    data: transactions.map((t) => ({
+      date: formatISTDate(t.transaction_date),
+      supplier: t.parties?.party_name || NOT_AVAILABLE,
+      grade: t.qualities?.quality_name || NOT_AVAILABLE,
+      bill_no: t.bill_number || '—',
+      lorry_no: t.lorry_number || '—',
+      weight: (t.inward_weight || 0).toFixed(3),
+      status: word[t.status],
+    })),
+    filename: 'Inventory_Transactions',
+  }
+}
+
 export function getTransactionsExcelConfig(
   transactions: InventoryTransaction[],
   summary?: { totalInward: number; totalOutward: number; totalVariance: number; netStock: number }
 ): ExcelExportConfig {
   const data = prepareTransactionExportRows(transactions)
+  // Without a summary from the caller, weights count received entries only, and say so.
+  const counted = transactions.filter((t) => t.status === 'completed')
+  const only = summary ? '' : ' (completed only)'
 
-  const totalIn = summary?.totalInward ?? transactions.reduce((s, t) => s + (t.inward_weight || 0), 0)
-  const totalOut = summary?.totalOutward ?? transactions.reduce((s, t) => s + (t.outward_weight || 0), 0)
-  const totalVar = summary?.totalVariance ?? transactions.reduce((s, t) => s + (t.weight_variance || 0), 0)
-  const totalNet = summary?.netStock ?? transactions.reduce((s, t) => s + (t.net_stock || 0), 0)
+  const totalIn = summary?.totalInward ?? counted.reduce((s, t) => s + (t.inward_weight || 0), 0)
+  const totalOut = summary?.totalOutward ?? counted.reduce((s, t) => s + (t.outward_weight || 0), 0)
+  const totalVar = summary?.totalVariance ?? counted.reduce((s, t) => s + (t.weight_variance || 0), 0)
+  const totalNet = summary?.netStock ?? counted.reduce((s, t) => s + (t.net_stock || 0), 0)
 
   return {
     filename: 'Inventory_Transactions_Report',
@@ -85,8 +117,8 @@ export function getTransactionsExcelConfig(
     ],
     summaryData: [
       { label: 'Total Records', value: `${transactions.length}` },
-      { label: 'Total Inward', value: `${totalIn.toFixed(3)} MT` },
-      { label: 'Total Outward', value: `${totalOut.toFixed(3)} MT` },
+      { label: `Total Inward${only}`, value: `${totalIn.toFixed(3)} MT` },
+      { label: `Total Outward${only}`, value: `${totalOut.toFixed(3)} MT` },
       { label: 'Total Variance', value: `${totalVar.toFixed(3)} MT` },
       { label: 'Net Stock Position', value: `${totalNet.toFixed(3)} MT` },
     ],
@@ -107,11 +139,14 @@ export function getTransactionsPDFConfig(
   filterDescription?: string
 ): PDFExportConfig {
   const data = prepareTransactionExportRows(transactions)
+  // Without a summary from the caller, weights count received entries only, and say so.
+  const counted = transactions.filter((t) => t.status === 'completed')
+  const only = summary ? '' : ' (completed only)'
 
-  const totalIn = summary?.totalInward ?? transactions.reduce((s, t) => s + (t.inward_weight || 0), 0)
-  const totalOut = summary?.totalOutward ?? transactions.reduce((s, t) => s + (t.outward_weight || 0), 0)
-  const totalVar = summary?.totalVariance ?? transactions.reduce((s, t) => s + (t.weight_variance || 0), 0)
-  const totalNet = summary?.netStock ?? transactions.reduce((s, t) => s + (t.net_stock || 0), 0)
+  const totalIn = summary?.totalInward ?? counted.reduce((s, t) => s + (t.inward_weight || 0), 0)
+  const totalOut = summary?.totalOutward ?? counted.reduce((s, t) => s + (t.outward_weight || 0), 0)
+  const totalVar = summary?.totalVariance ?? counted.reduce((s, t) => s + (t.weight_variance || 0), 0)
+  const totalNet = summary?.netStock ?? counted.reduce((s, t) => s + (t.net_stock || 0), 0)
 
   return {
     filename: 'Inventory_Transactions_Report',
@@ -134,8 +169,8 @@ export function getTransactionsPDFConfig(
     ],
     summaryItems: [
       { label: 'Total Records', value: `${transactions.length}` },
-      { label: 'Total Inward', value: `${totalIn.toFixed(3)} MT` },
-      { label: 'Total Outward', value: `${totalOut.toFixed(3)} MT` },
+      { label: `Total Inward${only}`, value: `${totalIn.toFixed(3)} MT` },
+      { label: `Total Outward${only}`, value: `${totalOut.toFixed(3)} MT` },
       { label: 'Variance', value: `${totalVar.toFixed(3)} MT` },
       { label: 'Net Stock', value: `${totalNet.toFixed(3)} MT` },
     ],
@@ -544,26 +579,15 @@ export function getVehicleReportPDFConfig(
 
 export function prepareDispatchExportRows(dispatches: DispatchEntry[]) {
   return dispatches.map((d) => {
-    let dateStr = d.dispatch_date
-    try {
-      const dt = new Date(d.dispatch_date)
-      if (!isNaN(dt.getTime())) {
-        dateStr = format(dt, 'dd/MM/yyyy')
-      }
-    } catch {
-      // ignore
-    }
-
     return {
-      date: dateStr,
+      date: formatISTDate(d.dispatch_date),
       quality_name: d.qualities?.quality_name || d.quality_id,
       lorry_number: d.lorry_number,
       bill_weight: d.bill_weight,
       party_name: d.parties?.party_name || d.party_id,
       bill_number: d.bill_number || '—',
-      transporter: d.transporter,
+      transporter: transporterText(d),
       dispatch_bill_number: d.dispatch_bill_number,
-      remarks: d.remarks || '—',
       status: d.status.toUpperCase(),
     }
   })
@@ -577,7 +601,7 @@ export function getDispatchExcelConfig(
   const data = prepareDispatchExportRows(dispatches)
   const totalWeight =
     summary?.totalBillWeight ??
-    dispatches.reduce((sum, d) => sum + (d.bill_weight || 0), 0)
+    dispatches.filter((d) => d.status === 'dispatched').reduce((sum, d) => sum + (d.bill_weight || 0), 0)
 
   const dateFrom = filters?.dateFrom
     ? format(new Date(filters.dateFrom), 'dd/MM/yyyy')
@@ -597,15 +621,14 @@ export function getDispatchExcelConfig(
       { key: 'lorry_number', label: 'LORRY No', width: 16 },
       { key: 'bill_weight', label: 'Bill Wt (MT)', width: 14, type: 'weight' },
       { key: 'party_name', label: 'Party Name', width: 22 },
-      { key: 'bill_number', label: 'Bill No', width: 14 },
+      { key: 'bill_number', label: 'Ref bill no.', width: 14 },
       { key: 'transporter', label: 'Transporter', width: 22 },
-      { key: 'dispatch_bill_number', label: 'BILL NO', width: 14 },
-      { key: 'remarks', label: 'Remarks', width: 25 },
+      { key: 'dispatch_bill_number', label: 'Bill no.', width: 14 },
       { key: 'status', label: 'Status', width: 12 },
     ],
     summaryData: [
       { label: 'Total Dispatches', value: `${dispatches.length}` },
-      { label: 'Total Bill Weight', value: `${totalWeight.toFixed(3)} MT` },
+      { label: 'Total Bill Weight (dispatched only)', value: `${totalWeight.toFixed(3)} MT` },
       { label: 'Unique Parties', value: `${summary?.uniqueParties ?? '—'}` },
       { label: 'Unique Lorries', value: `${summary?.uniqueLorries ?? '—'}` },
       { label: 'Unique Transporters', value: `${summary?.uniqueTransporters ?? '—'}` },
@@ -626,7 +649,7 @@ export function getDispatchPDFConfig(
   const data = prepareDispatchExportRows(dispatches)
   const totalWeight =
     summary?.totalBillWeight ??
-    dispatches.reduce((sum, d) => sum + (d.bill_weight || 0), 0)
+    dispatches.filter((d) => d.status === 'dispatched').reduce((sum, d) => sum + (d.bill_weight || 0), 0)
 
   const dateFrom = filters?.dateFrom
     ? format(new Date(filters.dateFrom), 'dd/MM/yyyy')
@@ -646,15 +669,14 @@ export function getDispatchPDFConfig(
       { header: 'LORRY No', dataKey: 'lorry_number', width: 30 },
       { header: 'Bill Wt (MT)', dataKey: 'bill_weight', width: 24, type: 'weight', align: 'right' },
       { header: 'Party Name', dataKey: 'party_name', width: 40 },
-      { header: 'Bill No', dataKey: 'bill_number', width: 22 },
+      { header: 'Ref bill no.', dataKey: 'bill_number', width: 22 },
       { header: 'Transporter', dataKey: 'transporter', width: 38 },
-      { header: 'BILL NO', dataKey: 'dispatch_bill_number', width: 22 },
+      { header: 'Bill no.', dataKey: 'dispatch_bill_number', width: 22 },
       { header: 'Status', dataKey: 'status', width: 20, align: 'center' },
-      { header: 'Remarks', dataKey: 'remarks', width: 32 },
     ],
     summaryItems: [
       { label: 'Total Dispatches', value: `${dispatches.length}` },
-      { label: 'Total Bill Wt', value: `${totalWeight.toFixed(3)} MT` },
+      { label: 'Total Bill Wt (dispatched only)', value: `${totalWeight.toFixed(3)} MT` },
       { label: 'Period', value: `${dateFrom} - ${dateTo}` },
     ],
     totalsRow: {
@@ -666,17 +688,17 @@ export function getDispatchPDFConfig(
 }
 
 export function getDispatchCSVData(dispatches: DispatchEntry[]) {
-  const rows = prepareDispatchExportRows(dispatches)
+  const word = { dispatched: 'Dispatched', draft: 'Draft', cancelled: 'Cancelled' } as const
+  const rows = dispatches.map((d) => ({ ...prepareDispatchExportRows([d])[0], bill_weight: (d.bill_weight || 0).toFixed(3), status: word[d.status] }))
   const headers = [
-    { key: 'date', label: 'DATE' },
-    { key: 'quality_name', label: 'Quality' },
-    { key: 'lorry_number', label: 'LORRY No' },
-    { key: 'bill_weight', label: 'Bill Wt' },
-    { key: 'party_name', label: 'Party Name' },
-    { key: 'bill_number', label: 'Bill No' },
+    { key: 'date', label: 'Date' },
+    { key: 'quality_name', label: 'Grade' },
+    { key: 'lorry_number', label: 'Lorry no.' },
+    { key: 'bill_weight', label: 'Weight (MT)' },
+    { key: 'party_name', label: 'Buyer' },
+    { key: 'bill_number', label: 'Ref bill no.' },
     { key: 'transporter', label: 'Transporter' },
-    { key: 'dispatch_bill_number', label: 'BILL NO' },
-    { key: 'remarks', label: 'Remarks' },
+    { key: 'dispatch_bill_number', label: 'Bill no.' },
     { key: 'status', label: 'Status' },
   ]
   return { headers, data: rows, filename: `Dispatch_Sheet_${format(new Date(), 'yyyyMMdd')}` }

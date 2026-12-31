@@ -1,6 +1,6 @@
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, Link } from 'react-router-dom'
 import { format } from 'date-fns'
 import {
   ChevronRight,
@@ -18,6 +18,9 @@ import { useDispatch } from '@hooks/useDispatch'
 export function EditDispatch() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  // The list says where it was, with its search and dates.
+  const { state } = useLocation()
+  const backTo = (state as { from?: string } | null)?.from ?? '/dispatch/list'
   const { getDispatchById, isLoading, error, refetch } = useDispatch()
 
   const dispatch = useMemo(() => {
@@ -26,11 +29,11 @@ export function EditDispatch() {
   }, [id, getDispatchById])
 
   const handleSuccess = () => {
-    navigate('/dispatch/list')
+    navigate(backTo)
   }
 
   const handleCancel = () => {
-    navigate('/dispatch/list')
+    navigate(backTo)
   }
 
   if (!dispatch && isLoading) {
@@ -51,7 +54,7 @@ export function EditDispatch() {
         </p>
         <div className="pt-2">
           <Link
-            to="/dispatch/list"
+            to={backTo}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -84,7 +87,7 @@ export function EditDispatch() {
           <span>Home</span>
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-        <Link to="/dispatch/list" className="hover:text-indigo-600 transition">
+        <Link to={backTo} className="hover:text-indigo-600 transition">
           Dispatch
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-slate-400" />

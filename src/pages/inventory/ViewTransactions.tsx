@@ -1,6 +1,6 @@
 import { PageHeader } from '@components/ui/PageHeader'
 import { useState, useMemo } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Plus, Download } from 'lucide-react'
 import { TransactionFilters } from '@components/inventory/TransactionFilters'
@@ -12,6 +12,9 @@ import { StockAdjustDialog } from '@components/inventory/StockAdjustDialog'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useInventory, type TransactionFilters as FilterType } from '@hooks/useInventory'
 import { useTransporters } from '@hooks/useMasterData'
+import { useListAddress } from '@hooks/useListAddress'
+import { indiaDay } from '@lib/dateUtils'
+import { ErrorState } from '@components/ui/ErrorState'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { exportToExcel } from '@lib/exportExcel'
@@ -20,7 +23,7 @@ import { exportToCSV } from '@lib/exportCSV'
 import {
   getTransactionsExcelConfig,
   getTransactionsPDFConfig,
-  prepareTransactionExportRows,
+  getTransactionCSVData,
 } from '@lib/reportConfigs'
 import type { InventoryTransaction } from '@types'
 
@@ -37,22 +40,20 @@ export function ViewTransactions() {
   const {
     transactions,
     isLoading,
+    loadError,
+    refetch,
     getFilteredTransactions,
     deleteTransaction,
   } = useInventory()
 
-  // Deep link from Master Data > Transporters: /inventory/list?transporter_id=<id>
-  const [searchParams, setSearchParams] = useSearchParams()
+  // Search, dates and transporter live in the address: /inventory/list?search=…&from=…&to=…&transporter_id=…
+  const { value: address, change } = useListAddress()
   const { transporters } = useTransporters()
-  const [filters, setFilters] = useState<FilterType>(() => {
-    const id = searchParams.get('transporter_id')
-    return id ? { transporterId: id } : {}
-  })
+  const filters = useMemo<FilterType>(() => ({ ...address }), [address])
+  const setFilters = (f: FilterType) =>
+    change({ search: f.search, dateFrom: f.dateFrom && indiaDay(f.dateFrom), dateTo: f.dateTo && indiaDay(f.dateTo), transporterId: f.transporterId })
   const transporterName = transporters.find((t) => t.id === filters.transporterId)?.name
-  const clearTransporterFilter = () => {
-    setFilters((f) => ({ ...f, transporterId: undefined }))
-    setSearchParams({}, { replace: true })
-  }
+  const clearTransporterFilter = () => change({ transporterId: undefined })
   const [selectedTxn, setSelectedTxn] = useState<InventoryTransaction | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
 
@@ -64,25 +65,6 @@ export function ViewTransactions() {
   const filteredData = useMemo(() => {
     return getFilteredTransactions(filters)
   }, [getFilteredTransactions, filters, transactions])
-
-  // Summary stats for filtered dataset
-  const filteredStats = useMemo(() => {
-    const totalCount = filteredData.length
-    const totalInward = filteredData.reduce((sum, t) => sum + (t.inward_weight || 0), 0)
-    const totalGodown = filteredData.reduce((sum, t) => sum + (t.godown_weight || 0), 0)
-    const totalVariance = filteredData.reduce((sum, t) => sum + (t.weight_variance || 0), 0)
-    const totalOutward = filteredData.reduce((sum, t) => sum + (t.outward_weight || 0), 0)
-    const netStock = filteredData.reduce((sum, t) => sum + (t.net_stock || 0), 0)
-
-    return {
-      totalCount,
-      totalInward: Math.round(totalInward * 1000) / 1000,
-      totalGodown: Math.round(totalGodown * 1000) / 1000,
-      totalVariance: Math.round(totalVariance * 1000) / 1000,
-      totalOutward: Math.round(totalOutward * 1000) / 1000,
-      netStock: Math.round(netStock * 1000) / 1000,
-    }
-  }, [filteredData])
 
   const handleOpenDetail = (txn: InventoryTransaction) => {
     setSelectedTxn(txn)
@@ -101,6 +83,8 @@ export function ViewTransactions() {
       await deleteTransaction(deletingTxn.id)
       setDeleteDialogOpen(false)
       setDeletingTxn(null) // useInventory has already said it is deleted
+    } catch {
+      // useInventory has already said why. The box stays open, so it can be tried again.
     } finally {
       setIsDeleting(false)
     }
@@ -118,11 +102,12 @@ export function ViewTransactions() {
     }
 
     if (type === 'Excel') {
-      exportToExcel(getTransactionsExcelConfig(filteredData, filteredStats))
+      exportToExcel(getTransactionsExcelConfig(filteredData))
     } else if (type === 'PDF') {
-      exportToPDF(getTransactionsPDFConfig(filteredData, filteredStats))
+      exportToPDF(getTransactionsPDFConfig(filteredData))
     } else if (type === 'CSV') {
-      exportToCSV(prepareTransactionExportRows(filteredData), 'Inventory_Transactions')
+      const { headers, data, filename } = getTransactionCSVData(filteredData)
+      exportToCSV(data, filename, headers)
     }
   }
 
@@ -135,7 +120,8 @@ export function ViewTransactions() {
         <button
           type="button"
           onClick={() => handleExport('CSV')}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          disabled={!!loadError}
+          className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
         >
           <Download className="h-4 w-4 text-slate-500" />
           Export CSV
@@ -181,6 +167,9 @@ export function ViewTransactions() {
       {/* ─────────────────────────────────────────────────────────────
           SECTION 4: REDESIGNED TANSTACK DATA TABLE
           ───────────────────────────────────────────────────────────── */}
+      {loadError ? (
+        <ErrorState title="Could not load the inward entries" error={loadError} onRetry={refetch} />
+      ) : (
       <TransactionTable
         data={filteredData}
         isLoading={isLoading}
@@ -191,6 +180,7 @@ export function ViewTransactions() {
         onDispatchNext={user?.role === 'admin' ? dispatchNext : undefined}
         onResetFilters={() => setFilters({})}
       />
+      )}
 
       {/* ─────────────────────────────────────────────────────────────
           SECTION 8: SLIDE-IN TRANSACTION DETAIL DRAWER

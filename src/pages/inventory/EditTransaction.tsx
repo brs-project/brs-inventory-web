@@ -1,6 +1,6 @@
 import { formatISTDateTime } from '@lib/dateUtils'
 import { useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, Link } from 'react-router-dom'
 import { format } from 'date-fns'
 import { ArrowLeft, AlertCircle, FileText, Clock, Pencil } from 'lucide-react'
 import { TransactionForm } from '@components/inventory/TransactionForm'
@@ -10,6 +10,9 @@ import { useInventory } from '@hooks/useInventory'
 export function EditTransaction() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  // The list says where it was, with its search and dates.
+  const { state } = useLocation()
+  const backTo = (state as { from?: string } | null)?.from ?? '/inventory/list'
   const { getTransactionById, isLoading, error, refetch } = useInventory()
 
   const transaction = useMemo(() => {
@@ -31,7 +34,7 @@ export function EditTransaction() {
   }, [transaction])
 
   const handleSuccess = () => {
-    navigate('/inventory/list')
+    navigate(backTo)
   }
 
   if (!transaction && isLoading) {
@@ -52,7 +55,7 @@ export function EditTransaction() {
         </p>
         <div className="pt-2">
           <Link
-            to="/inventory/list"
+            to={backTo}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -70,7 +73,7 @@ export function EditTransaction() {
         {/* Top meta row: Back Link & Date */}
         <div className="flex items-center justify-between text-xs sm:text-sm">
           <Link
-            to="/inventory/list"
+            to={backTo}
             className="inline-flex items-center gap-1 text-slate-500 hover:text-blue-600 font-medium transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -95,7 +98,7 @@ export function EditTransaction() {
 
           <button
             type="button"
-            onClick={() => navigate('/inventory/list')}
+            onClick={() => navigate(backTo)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition shadow-2xs shrink-0 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4 text-slate-500" />

@@ -6,6 +6,8 @@ import {
   updateInventoryTransaction as apiUpdateTxn,
   deleteInventoryTransaction as apiDeleteTxn,
 } from '@/services/inventoryService'
+import { errorText } from '@lib/errorText'
+import { indiaDay } from '@lib/dateUtils'
 import type { InventoryTransaction } from '@types'
 
 export interface TransactionInput {
@@ -53,16 +55,20 @@ export function useInventory() {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Set only when the list itself could not be read, never by a save or delete that failed. */
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadTransactions = useCallback(async () => {
     setIsLoading(true)
     setError(null)
+    setLoadError(null)
     try {
       const data = await fetchInventoryTransactions()
       setTransactions(data)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to fetch inventory transactions'
+      const msg = errorText(err, 'Failed to fetch inventory transactions')
       setError(msg)
+      setLoadError(msg)
       toast.error(msg)
     } finally {
       setIsLoading(false)
@@ -115,19 +121,8 @@ export function useInventory() {
           if (!matches) return false
         }
 
-        if (filters.dateFrom) {
-          const from = new Date(filters.dateFrom)
-          from.setHours(0, 0, 0, 0)
-          const txnDate = new Date(t.transaction_date)
-          if (txnDate < from) return false
-        }
-
-        if (filters.dateTo) {
-          const to = new Date(filters.dateTo)
-          to.setHours(23, 59, 59, 999)
-          const txnDate = new Date(t.transaction_date)
-          if (txnDate > to) return false
-        }
+        if (filters.dateFrom && indiaDay(t.transaction_date) < indiaDay(filters.dateFrom)) return false
+        if (filters.dateTo && indiaDay(t.transaction_date) > indiaDay(filters.dateTo)) return false
 
         if (filters.partyIds && filters.partyIds.length > 0) {
           if (!filters.partyIds.includes(t.party_id)) return false
@@ -231,7 +226,7 @@ export function useInventory() {
       toast.success(`Transaction ${updated.bill_number} updated successfully`)
       return updated
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update transaction'
+      const msg = errorText(err, 'Failed to update transaction')
       setError(msg)
       toast.error(msg)
       throw err
@@ -249,7 +244,7 @@ export function useInventory() {
       toast.success('Inward entry deleted')
       return true
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete transaction'
+      const msg = errorText(err, 'Failed to delete transaction')
       setError(msg)
       toast.error(msg)
       throw err
@@ -258,18 +253,20 @@ export function useInventory() {
     }
   }
 
+  /** Weights count received entries only: drafts and cancelled entries are not stock. */
   const stats = useMemo(() => {
     const totalCount = transactions.length
-    const totalInward = transactions.reduce((sum, t) => sum + (t.inward_weight || 0), 0)
-    const totalGodown = transactions.reduce((sum, t) => sum + (t.godown_weight || 0), 0)
-    const totalVehicleLoad = transactions.reduce(
+    const received = transactions.filter((t) => t.status === 'completed')
+    const totalInward = received.reduce((sum, t) => sum + (t.inward_weight || 0), 0)
+    const totalGodown = received.reduce((sum, t) => sum + (t.godown_weight || 0), 0)
+    const totalVehicleLoad = received.reduce(
       (sum, t) => sum + (t.total_weight !== undefined ? t.total_weight : t.inward_weight || 0),
       0
     )
-    const totalOutward = transactions.reduce((sum, t) => sum + (t.outward_weight || 0), 0)
-    const totalVariance = transactions.reduce((sum, t) => sum + (t.weight_variance || 0), 0)
-    const totalDispatchVariance = transactions.reduce((sum, t) => sum + (t.dispatch_variance || 0), 0)
-    const netStock = transactions.reduce((sum, t) => sum + (t.net_stock || 0), 0)
+    const totalOutward = received.reduce((sum, t) => sum + (t.outward_weight || 0), 0)
+    const totalVariance = received.reduce((sum, t) => sum + (t.weight_variance || 0), 0)
+    const totalDispatchVariance = received.reduce((sum, t) => sum + (t.dispatch_variance || 0), 0)
+    const netStock = received.reduce((sum, t) => sum + (t.net_stock || 0), 0)
 
     return {
       totalCount,
@@ -289,6 +286,7 @@ export function useInventory() {
     isLoading,
     isSaving,
     error,
+    loadError,
     refetch: loadTransactions,
     getNextBillNumber,
     getTransactionById,

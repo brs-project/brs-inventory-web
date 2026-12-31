@@ -1,13 +1,14 @@
 import { formatISTDate } from '@lib/dateUtils'
 import { StatusText } from '@components/ui/StatusDot'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   useReactTable,
   getCoreRowModel,
   getSortedRowModel,
   getPaginationRowModel,
   type ColumnDef,
+  type PaginationState,
   type SortingState,
   type VisibilityState,
   flexRender,
@@ -29,6 +30,7 @@ import {
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { cn } from '@lib/utils'
+import { rowNumber } from '@lib/rowNumber'
 import type { InventoryTransaction } from '@types'
 
 const LOCAL_STORAGE_VISIBILITY_KEY = 'inventory_table_column_visibility_v3'
@@ -57,6 +59,8 @@ export function TransactionTable({
   onResetFilters,
 }: TransactionTableProps) {
   const { user } = useAuth()
+  const { pathname, search } = useLocation()
+  const here = pathname + search
   const canDelete = user?.role === 'admin' || user?.role === 'manager'
   const canEdit = canEnterWeights(user?.role)
 
@@ -75,7 +79,8 @@ export function TransactionTable({
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'transaction_date', desc: true },
   ])
-  const [pageSize, setPageSize] = useState<number>(25)
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 })
+  const { pageSize } = pagination
   const groupByDate = false
 
   // Column popover toggle
@@ -104,11 +109,12 @@ export function TransactionTable({
     }
   }, [colMenuOpen])
 
-  // Aggregate totals
+  // Totals count received entries only. Drafts and cancelled entries stay in the list but are not stock.
   const totals = useMemo(() => {
-    const inward = data.reduce((sum, r) => sum + (r.inward_weight || 0), 0)
-    const godown = data.reduce((sum, r) => sum + (r.godown_weight || 0), 0)
-    const totalLoad = data.reduce(
+    const received = data.filter((r) => r.status === 'completed')
+    const inward = received.reduce((sum, r) => sum + (r.inward_weight || 0), 0)
+    const godown = received.reduce((sum, r) => sum + (r.godown_weight || 0), 0)
+    const totalLoad = received.reduce(
       (sum, r) =>
         sum +
         (r.total_weight !== undefined
@@ -116,18 +122,19 @@ export function TransactionTable({
           : (r.inward_weight || 0) + (r.godown_weight || 0)),
       0
     )
-    const outward = data.reduce((sum, r) => sum + (r.outward_weight || 0), 0)
-    const variance = data.reduce((sum, r) => sum + (r.weight_variance || 0), 0)
-    const dispatchVariance = data.reduce(
+    const outward = received.reduce((sum, r) => sum + (r.outward_weight || 0), 0)
+    const variance = received.reduce((sum, r) => sum + (r.weight_variance || 0), 0)
+    const dispatchVariance = received.reduce(
       (sum, r) =>
         sum +
         (r.dispatch_variance ??
           ((r.outward_weight || 0) - ((r.inward_weight || 0) + (r.godown_weight || 0)))),
       0
     )
-    const netStock = data.reduce((sum, r) => sum + (r.net_stock || 0), 0)
+    const netStock = received.reduce((sum, r) => sum + (r.net_stock || 0), 0)
 
     return {
+      received: received.length,
       inward: Math.round(inward * 1000) / 1000,
       godown: Math.round(godown * 1000) / 1000,
       totalLoad: Math.round(totalLoad * 1000) / 1000,
@@ -187,9 +194,9 @@ export function TransactionTable({
       {
         id: 'index',
         header: '#',
-        cell: ({ row }) => (
+        cell: ({ row, table }) => (
           <span className="text-slate-400 font-mono text-xs text-center block w-full">
-            {row.index + 1}
+            {rowNumber(table, row.id)}
           </span>
         ),
         enableSorting: false,
@@ -435,6 +442,7 @@ export function TransactionTable({
               {canEdit && (
               <Link
                 to={`/inventory/edit/${txn.id}`}
+            state={{ from: here }}
                 title="Edit transaction"
                 className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors duration-100 cursor-pointer"
               >
@@ -458,7 +466,7 @@ export function TransactionTable({
         size: 100,
       },
     ],
-    [canDelete, canEdit, onViewDetail, onDeleteTxn, onAdjustStock, onDispatchNext, user?.role, dupIds]
+    [canDelete, canEdit, onViewDetail, onDeleteTxn, onAdjustStock, onDispatchNext, user?.role, dupIds, here]
   )
 
   const table = useReactTable({
@@ -467,12 +475,10 @@ export function TransactionTable({
     state: {
       sorting,
       columnVisibility,
-      pagination: {
-        pageIndex: 0,
-        pageSize,
-      },
+      pagination,
     },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
     onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -537,9 +543,7 @@ export function TransactionTable({
               <select
                 value={pageSize}
                 onChange={(e) => {
-                  const newSize = Number(e.target.value)
-                  setPageSize(newSize)
-                  table.setPageSize(newSize)
+                  setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })
                 }}
                 className="h-8 px-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer"
               >
@@ -723,7 +727,7 @@ export function TransactionTable({
               <tfoot className="bg-slate-50 border-t border-slate-300 text-xs font-bold text-slate-800">
                 <tr className="h-11">
                   <td colSpan={Math.max(1, visibleLeafColumns.findIndex((c) => ['inward_weight','godown_weight','weight_variance','outward_weight','net_stock'].includes(c.id)))} className="py-2.5 px-2 text-sm font-semibold text-slate-700">
-                    Total ({data.length} {data.length === 1 ? 'entry' : 'entries'})
+                    Total, completed only ({totals.received} of {data.length} {data.length === 1 ? 'entry' : 'entries'})
                   </td>
 
                   {visibleLeafColumns.slice(Math.max(1, visibleLeafColumns.findIndex((c) => ['inward_weight','godown_weight','weight_variance','outward_weight','net_stock'].includes(c.id)))).map((col) => {
@@ -947,6 +951,7 @@ export function TransactionTable({
                       {canEdit && (
                       <Link
                         to={`/inventory/edit/${txn.id}`}
+            state={{ from: here }}
                         className="w-7 h-7 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center"
                       >
                         <Pencil className="w-3.5 h-3.5" />

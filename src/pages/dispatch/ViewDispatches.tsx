@@ -1,13 +1,15 @@
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useState, useMemo, useRef, useEffect } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Plus, Search, X, Download } from 'lucide-react'
 import { DispatchTable } from '@components/dispatch/DispatchTable'
 import { DispatchDetailModal } from '@components/dispatch/DispatchDetailModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useDispatch } from '@hooks/useDispatch'
 import { useTransporters } from '@hooks/useMasterData'
+import { useListAddress } from '@hooks/useListAddress'
+import { ErrorState } from '@components/ui/ErrorState'
 import { useAuth } from '@hooks/useAuth'
 import { canEnterWeights } from '@lib/permissions'
 import { exportToCSV } from '@lib/exportCSV'
@@ -18,23 +20,20 @@ export function ViewDispatches() {
   const { user } = useAuth()
   const {
     isLoading,
+    loadError,
+    refetch,
     getDispatches,
     deleteDispatch,
   } = useDispatch()
 
-  // Deep link from Master Data > Transporters: /dispatch/list?transporter_id=<id>
-  const [searchParams, setSearchParams] = useSearchParams()
+  // Search, dates and transporter live in the address: /dispatch/list?search=…&from=…&to=…&transporter_id=…
+  const { value: address, change } = useListAddress()
   const { transporters } = useTransporters()
-  const [filters, setFilters] = useState<FilterType>(() => {
-    const id = searchParams.get('transporter_id')
-    return id ? { transporterId: id } : {}
-  })
+  const { search: searchQuery, dateFrom, dateTo, transporterId } = address
+  const filters = useMemo<FilterType>(() => ({ dateFrom, dateTo, transporterId }), [dateFrom, dateTo, transporterId])
+  const setSearchQuery = (search: string) => change({ search })
   const transporterName = transporters.find((t) => t.id === filters.transporterId)?.name
-  const clearTransporterFilter = () => {
-    setFilters((f) => ({ ...f, transporterId: undefined }))
-    setSearchParams({}, { replace: true })
-  }
-  const [searchQuery, setSearchQuery] = useState('')
+  const clearTransporterFilter = () => change({ transporterId: undefined })
   const [selectedDispatch, setSelectedDispatch] = useState<DispatchEntry | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
 
@@ -156,16 +155,13 @@ export function ViewDispatches() {
             compact
             label="Dispatch date"
             value={filters.dateFrom && filters.dateTo ? { from: filters.dateFrom, to: filters.dateTo } : null}
-            onChange={(r) => setFilters((f) => ({ ...f, dateFrom: r.from, dateTo: r.to }))}
-            onClear={() => setFilters((f) => ({ ...f, dateFrom: undefined, dateTo: undefined }))}
+            onChange={(r) => change({ dateFrom: r.from, dateTo: r.to })}
+            onClear={() => change({ dateFrom: undefined, dateTo: undefined })}
           />
           {(searchQuery || filters.dateFrom || filters.dateTo) && (
             <button
               type="button"
-              onClick={() => {
-                setSearchQuery('')
-                setFilters((f) => ({ ...f, dateFrom: undefined, dateTo: undefined }))
-              }}
+              onClick={() => change({ search: '', dateFrom: undefined, dateTo: undefined })}
               className="text-sm text-indigo-600 hover:underline"
             >
               Clear
@@ -176,7 +172,8 @@ export function ViewDispatches() {
             <button
               type="button"
               onClick={handleExportCSV}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+              disabled={!!loadError}
+              className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
             >
               <Download className="h-4 w-4 text-slate-500" />
               Export CSV
@@ -205,12 +202,16 @@ export function ViewDispatches() {
         )}
 
         {/* SECTION 4: HIGH-DENSITY DISPATCH LEDGER TABLE */}
+        {loadError ? (
+          <ErrorState title="Could not load the dispatches" error={loadError} onRetry={refetch} />
+        ) : (
         <DispatchTable
           data={finalFilteredData}
           isLoading={isLoading}
           onViewDetail={handleOpenDetail}
           onDeleteDispatch={handleOpenDelete}
         />
+        )}
 
         {/* SECTION 5: DISPATCH DETAIL MODAL */}
         <DispatchDetailModal

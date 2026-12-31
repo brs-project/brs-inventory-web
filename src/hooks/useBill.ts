@@ -1,3 +1,4 @@
+import { indiaDay } from '@lib/dateUtils'
 import { useState, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 import {
@@ -109,15 +110,13 @@ export function useBill() {
       }
 
       if (filters.date_from) {
-        const from = new Date(filters.date_from)
-        from.setHours(0, 0, 0, 0)
-        result = result.filter((e) => new Date(e.bill_date) >= from)
+        const from = indiaDay(filters.date_from)
+        result = result.filter((e) => indiaDay(e.bill_date) >= from)
       }
 
       if (filters.date_to) {
-        const to = new Date(filters.date_to)
-        to.setHours(23, 59, 59, 999)
-        result = result.filter((e) => new Date(e.bill_date) <= to)
+        const to = indiaDay(filters.date_to)
+        result = result.filter((e) => indiaDay(e.bill_date) <= to)
       }
 
       return result
