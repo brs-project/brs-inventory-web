@@ -11,7 +11,8 @@ export function savedPlace(e: Pick<InventoryTransaction, 'bill_to' | 'bill_to_ta
 /** Next slip number of a day (WB-YYYYMMDD-n), one above the highest already used. The first is 1001. */
 export function nextSlipNumber(ymd: string, used: Array<string | null | undefined>): string {
   const prefix = slipPrefix(ymd)
-  const serials = used.filter((s): s is string => !!s?.startsWith(prefix)).map((s) => s.slice(prefix.length)).filter((s) => /^\d+$/.test(s)).map(Number)
+  // The database treats small letters, and spaces at the ends, as the same number.
+  const serials = used.map((s) => (s ?? '').trim().toUpperCase()).filter((s) => s.startsWith(prefix)).map((s) => s.slice(prefix.length)).filter((s) => /^\d+$/.test(s)).map(Number)
   return `${prefix}${Math.max(1000, ...serials) + 1}`
 }
 export const slipPrefix = (ymd: string) => `WB-${ymd.replace(/-/g, '')}-`
