@@ -2,7 +2,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 import { useState, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { agreedRateField, agreedRateProblem, agreedRateToSend, invoiceRateField, invoiceRateProblem, mayAutofillAgreedRate } from '@lib/billFormRules'
-import { NOT_RATED, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
+import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -281,6 +281,12 @@ export function BillEntryForm({
     }
     autoFilled.current = { actual: contractRate.actual_rate, bill: contractRate.over_billing_rate }
   }, [contractRate, getValues, setValue, autofillAgreed])
+  // A new bill changed to a firm or date with no contract: the earlier contract's agreed rate does not apply.
+  useEffect(() => {
+    if (noContract && !initialData && autofillAgreed && autoFilled.current && getValues('actual_rate') === autoFilled.current.actual) {
+      setValue('actual_rate', '' as any, { shouldValidate: true })
+    }
+  }, [noContract, initialData, autofillAgreed, getValues, setValue])
 
   // Find party object
   const matchedParty = useMemo(() => {
@@ -307,17 +313,9 @@ export function BillEntryForm({
     }
   }
 
-  // Auto-populate default rate when quality is selected (admin only)
+  // The grade's default rate is shown in the list only. It is not an agreed rate, so it never fills that field.
   const handleQualitySelect = (id: string) => {
     setValue('quality_id', id, { shouldValidate: true, shouldDirty: true })
-    const q = qualities.find((item) => item.id === id)
-    // Only a blank field is filled, and only with a real default: no default must not become a rate of 0.
-    if (autofillAgreed && q && toRateOrNull(watchedActualRate) === null && Number(q.default_rate_per_kg) > 0) {
-      setValue('actual_rate', Number(q.default_rate_per_kg), {
-        shouldValidate: true,
-        shouldDirty: true,
-      })
-    }
   }
 
   // Live calculations
