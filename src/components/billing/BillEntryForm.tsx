@@ -16,7 +16,9 @@ import { BillDatePicker } from './form/BillDatePicker'
 import { DraftRestoreBanner } from './form/DraftRestoreBanner'
 import { cn } from '@lib/utils'
 import { errorText } from '@lib/errorText'
+import { ConfirmDialog } from '@components/ui/Dialog'
 import { ErrorState } from '@components/ui/ErrorState'
+import { button, card, input } from '@components/ui/styles'
 import type { BillEntry } from '@types'
 import { fetchRateMap } from '@/services/masterRatesService'
 import { usePartyRateLookup } from '@/hooks/usePartyRates'
@@ -442,13 +444,9 @@ export function BillEntryForm({
     toast.info('Form cleared')
   }
 
-  const lab = 'mb-1 block text-sm font-medium text-slate-700'
-  const inp = (bad?: boolean) =>
-    cn(
-      'h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 focus:border-indigo-600',
-      bad ? 'border-red-600' : 'border-slate-300'
-    )
-  const err = (m?: string) => (m ? <p className="mt-1 text-sm text-red-600">{m}</p> : null)
+  const lab = 'mb-1 block text-sm font-medium text-slate-800'
+  const inp = input
+  const err = (m?: string) => (m ? <p className="mt-1 text-[13px] text-red-700">{m}</p> : null)
   const IN2 = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const diff = Math.abs(calculation.rate_difference)
   const amount = Math.abs(calculation.rtgs_amount)
@@ -460,11 +458,11 @@ export function BillEntryForm({
   }
 
   return (
-    <div className="space-y-4 select-none">
+    <div className="space-y-4">
       {hasDraft && !initialData && <DraftRestoreBanner onRestore={restoreDraft} onDiscard={discardDraft} />}
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,640px)_360px]">
-        <form id={formId} onSubmit={handleSubmit(onFormSubmit)} className="space-y-5 rounded-xl border border-slate-200 bg-white shadow-xs p-5" noValidate>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <form id={formId} onSubmit={handleSubmit(onFormSubmit)} className={cn(card, 'space-y-4 p-4')} noValidate>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Controller
               control={control}
@@ -480,12 +478,13 @@ export function BillEntryForm({
           </div>
 
           <div>
-            <label className={lab}>Supplier</label>
+            <label className={lab} htmlFor={`${formId}-party`}>Supplier</label>
             <Controller
               control={control}
               name="party_id"
               render={({ field }) => (
                 <SearchableSelect
+                  id={`${formId}-party`}
                   options={partyOptions}
                   value={field.value}
                   onChange={(val) => handlePartySelect(val)}
@@ -495,17 +494,18 @@ export function BillEntryForm({
                 />
               )}
             />
-            {matchedParty?.gstin && <p className="mt-1 text-sm text-slate-600">GSTIN <span className="font-id">{matchedParty.gstin}</span></p>}
+            {matchedParty?.gstin && <p className="mt-1 text-[13px] text-slate-600">GSTIN <span className="font-id">{matchedParty.gstin}</span></p>}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className={lab}>Grade</label>
+              <label className={lab} htmlFor={`${formId}-grade`}>Grade</label>
               <Controller
                 control={control}
                 name="quality_id"
                 render={({ field }) => (
                   <SearchableSelect
+                    id={`${formId}-grade`}
                     options={qualityOptions}
                     value={field.value}
                     onChange={(val) => {
@@ -520,12 +520,13 @@ export function BillEntryForm({
               />
             </div>
             <div>
-              <label className={lab}>Lorry no.</label>
+              <label className={lab} htmlFor={`${formId}-lorry`}>Lorry no.</label>
               <Controller
                 control={control}
                 name="lorry_number"
                 render={({ field }) => (
                   <SearchableSelect
+                    id={`${formId}-lorry`}
                     options={vehicleOptions}
                     value={field.value}
                     onChange={(val) => field.onChange(val.toUpperCase())}
@@ -548,7 +549,6 @@ export function BillEntryForm({
                 step="0.001"
                 min="0.001"
                 inputMode="decimal"
-                placeholder="0.000"
                 value={typeof watchedQty === 'number' && !isNaN(watchedQty) ? watchedQty : ''}
                 onChange={(e) => {
                   const val = e.target.value === '' ? ('' as any) : parseFloat(e.target.value)
@@ -557,7 +557,7 @@ export function BillEntryForm({
                 aria-invalid={!!errors.quantity_mt}
                 className={cn(inp(!!errors.quantity_mt), 'text-right tabular-nums')}
               />
-              {numQty > 0 && <p className="mt-1 text-sm tabular-nums text-slate-600">{IN2(numQty * 1000).replace('.00', '')} kg</p>}
+              {numQty > 0 && <p className="mt-1 text-[13px] tabular-nums text-slate-600">{IN2(numQty * 1000).replace('.00', '')} kg</p>}
               {err(errors.quantity_mt?.message)}
             </div>
             <div>
@@ -568,7 +568,6 @@ export function BillEntryForm({
                 step="0.01"
                 min="0"
                 inputMode="decimal"
-                placeholder="0.00"
                 value={typeof watchedBillRate === 'number' && !isNaN(watchedBillRate) ? watchedBillRate : ''}
                 onChange={(e) =>
                   setValue('bill_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
@@ -576,12 +575,12 @@ export function BillEntryForm({
                 aria-invalid={!!errors.bill_rate}
                 className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums')}
               />
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-[13px] text-slate-600">
                 {editingNoInvoice ? 'Not entered yet. Leave blank until you have the bill.' : "Rate on the supplier's bill"}
               </p>
               {err(errors.bill_rate?.message)}
               {noContract && !errors.bill_rate && (
-                <p className="mt-1 text-xs text-slate-500">No rate contract found for this date.</p>
+                <p className="mt-1 text-[13px] text-slate-600">No rate contract found for this date.</p>
               )}
             </div>
             {isAdmin && (
@@ -593,7 +592,6 @@ export function BillEntryForm({
                   step="0.01"
                   min="0"
                   inputMode="decimal"
-                  placeholder="0.00"
                   value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
                   onChange={(e) =>
                     setValue('actual_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
@@ -601,7 +599,7 @@ export function BillEntryForm({
                   aria-invalid={!!errors.actual_rate}
                   className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
                 />
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="mt-1 text-[13px] text-slate-600">
                   {editingUnrated ? `${NOT_RATED} yet. Leave blank to keep it that way.` : 'Rate you agreed on'}
                 </p>
                 {err(errors.actual_rate?.message)}
@@ -621,12 +619,12 @@ export function BillEntryForm({
                   type="button"
                   onClick={() => setClearDialogOpen(true)}
                   disabled={isSubmitting}
-                  className="text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
+                  className={button()}
                 >
                   Clear
                 </button>
               )}
-              {lastDraftSaved && !initialData && <span className="text-sm text-slate-500">Draft saved {lastDraftSaved}</span>}
+              {lastDraftSaved && !initialData && <span className="text-[13px] text-slate-600">Draft saved {lastDraftSaved}</span>}
             </div>
             <div className="flex items-center gap-2">
               {onCancel && (
@@ -634,7 +632,7 @@ export function BillEntryForm({
                   type="button"
                   onClick={onCancel}
                   disabled={isSubmitting}
-                  className="h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  className={button()}
                 >
                   Cancel
                 </button>
@@ -642,7 +640,7 @@ export function BillEntryForm({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex h-[38px] items-center gap-2 rounded-md bg-indigo-600 px-5 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:opacity-60"
+                className={button('main')}
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {initialData ? 'Save changes' : 'Save bill'}
@@ -651,7 +649,7 @@ export function BillEntryForm({
           </div>
         </form>
 
-        <aside aria-label="Calculation" className="rounded-xl border border-slate-200 bg-white shadow-xs p-5 xl:sticky xl:top-4">
+        <aside aria-label="Calculation" className={cn(card, 'p-4 xl:sticky xl:top-4')}>
           <h3 className="text-sm font-semibold text-slate-900">Calculation</h3>
           {isAdmin ? (
             hasNumbers ? (
@@ -686,22 +684,14 @@ export function BillEntryForm({
         </aside>
       </div>
 
-      {clearDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Clear form">
-          <div className="w-full max-w-[420px] rounded-xl border border-slate-200 bg-white shadow-xs p-5 shadow-lg">
-            <h4 className="text-lg font-semibold text-slate-900">Clear this form?</h4>
-            <p className="mt-1 text-sm text-slate-600">Everything you typed will be removed.</p>
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setClearDialogOpen(false)} className="h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer">
-                Cancel
-              </button>
-              <button type="button" onClick={handleResetForm} className="h-[38px] rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 cursor-pointer">
-                Clear form
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={clearDialogOpen}
+        title="Clear this form?"
+        message="Everything you typed will be removed."
+        confirmLabel="Clear form"
+        onConfirm={handleResetForm}
+        onCancel={() => setClearDialogOpen(false)}
+      />
     </div>
   )
 }

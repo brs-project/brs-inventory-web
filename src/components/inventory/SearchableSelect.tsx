@@ -219,7 +219,7 @@ export function SearchableSelect({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         className={cn(
-          'w-full h-10 flex items-center justify-between gap-2 px-3 text-sm rounded-lg border bg-white transition-colors duration-150 text-left cursor-pointer focus:outline-none',
+          'w-full h-11 md:h-10 flex items-center justify-between gap-2 px-3 text-sm rounded-lg border bg-white transition-colors duration-150 text-left cursor-pointer focus:outline-none',
           error
             ? 'border-red-300 bg-red-50/20 focus:ring-2 focus:ring-red-500/20 focus:border-red-500'
             : isOpen
@@ -231,11 +231,11 @@ export function SearchableSelect({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {selectedOption ? (
             <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold text-slate-900 truncate">
+              <span className="font-medium text-slate-900 truncate">
                 {selectedOption.label}
               </span>
               {selectedOption.sublabel && (
-                <span className="text-xs text-slate-500 truncate">
+                <span className="text-xs text-slate-600 truncate">
                   ({selectedOption.sublabel})
                 </span>
               )}
@@ -248,7 +248,7 @@ export function SearchableSelect({
           ) : value ? (
             /* Custom typed value */
             <div className="flex items-center gap-1.5 truncate">
-              <span className="font-mono font-bold text-slate-900 text-xs sm:text-sm tracking-wider">
+              <span className="font-id font-medium text-slate-900 text-sm">
                 {value}
               </span>
               <span className="text-[10px] bg-blue-100 text-blue-700 font-semibold px-1.5 py-0.2 rounded">
@@ -256,11 +256,11 @@ export function SearchableSelect({
               </span>
             </div>
           ) : (
-            <span className="text-slate-400 truncate">{placeholder}</span>
+            <span className="text-slate-500 truncate">{placeholder}</span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0 text-slate-400">
+        <div className="flex items-center gap-1 shrink-0 text-slate-500">
           {value && !disabled && (
             <span
               role="button"
@@ -283,7 +283,7 @@ export function SearchableSelect({
 
       {/* Popover Dropdown */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-72">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-72">
           {/* Search Box Header */}
           <div className="p-2.5 border-b border-slate-100 bg-slate-50/70 shrink-0">
             <div className="relative">
@@ -298,7 +298,7 @@ export function SearchableSelect({
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
-                className="w-full pl-8.5 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-200 bg-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+                className="w-full pl-8.5 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-200 bg-white placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
               />
             </div>
           </div>
@@ -324,9 +324,9 @@ export function SearchableSelect({
                     onMouseEnter={enterSkips ? undefined : () => setHighlightedIndex(index)}
                     onMouseMove={enterSkips ? () => setHighlightedIndex(index) : undefined}
                     className={cn(
-                      'flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition select-none',
+                      'flex items-center justify-between px-3 py-2 rounded-xl text-sm cursor-pointer transition select-none',
                       isSelected
-                        ? 'bg-blue-50/80 text-blue-900 font-semibold'
+                        ? 'bg-blue-50 text-blue-900 font-medium'
                         : isHighlighted
                         ? 'bg-slate-100/90 text-slate-900'
                         : 'text-slate-700 hover:bg-slate-50'
@@ -335,7 +335,7 @@ export function SearchableSelect({
                     <div className="flex items-center gap-2 truncate pr-2">
                       <span className="truncate">{opt.label}</span>
                       {opt.sublabel && (
-                        <span className="text-[11px] text-slate-400 truncate">
+                        <span className="text-xs text-slate-600 truncate">
                           {opt.sublabel}
                         </span>
                       )}
@@ -353,7 +353,7 @@ export function SearchableSelect({
                 )
               })
             ) : !showCustomOption ? (
-              <li className="py-6 text-center text-xs text-slate-400">
+              <li className="py-6 text-center text-sm text-slate-600">
                 No matching options found
               </li>
             ) : null}
@@ -366,7 +366,7 @@ export function SearchableSelect({
                 onClick={handleSelectCustom}
                 onMouseEnter={() => setHighlightedIndex(filteredOptions.length)}
                 className={cn(
-                  'flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition select-none text-blue-600 border border-dashed border-blue-200 bg-blue-50/40',
+                  'flex items-center gap-2 px-3 py-2 rounded-xl text-sm cursor-pointer transition select-none text-blue-600 border border-dashed border-blue-200 bg-blue-50/40',
                   highlightedIndex === filteredOptions.length && 'bg-blue-100/60 font-semibold'
                 )}
               >
@@ -400,7 +400,7 @@ export function SearchableSelect({
 
       {/* Error Message */}
       {error && (
-        <p className="mt-1 text-xs text-red-600 font-medium animate-in fade-in duration-150">
+        <p className="mt-1 text-xs text-red-700 animate-in fade-in duration-150">
           {error}
         </p>
       )}

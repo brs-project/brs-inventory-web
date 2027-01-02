@@ -13,6 +13,7 @@ import { PayeePaymentDialog, ReversePaymentDialog } from '@components/reports/pa
 import { btn, Chip, field, filterBar, headRow, Kpi, linkBtn, Notice, primaryBtn, SearchBox, sub, tableBox, td, tdr, th, thr, Unknown, useAddress } from '@components/reports/payables/parts'
 import { exportToCSV } from '@lib/exportCSV'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
+import { CardTable } from '@components/ui/CardTable'
 import { cn } from '@lib/utils'
 import { basisText, count, oneOf, pastDate, rupees, tonnes, TRANSPORT_CSV, transportCsv, TRIP_CSV, tripCsv, tripStateText, uuidOrNull } from '@lib/payables'
 import { downloadStatement } from '@lib/transportStatement'
@@ -41,23 +42,23 @@ export function TransportPaymentsReport() {
 
   const filters = (
     <div role="search" aria-label="Report filters" className={filterBar}>
-      <div className="w-60">
-        <p className="mb-1 text-xs text-slate-500">Transporter</p>
+      <div className="w-full sm:w-60">
+        <p className="mb-1 text-sm font-medium text-slate-800">Transporter</p>
         <SearchableSelect options={options} value={transporter ?? 'all'} onChange={(v) => a.set({ transporter: v === 'all' ? null : v, view: null })} placeholder="All transporters" searchPlaceholder="Search transporter" />
       </div>
       <DateRangePicker label="Trip dates" value={from ? { from, to } : null} onChange={(r) => a.set({ from: r.from, to: r.to })} onClear={() => a.set({ from: null, to: null })} />
       {!transporter && (
         <>
-          <label className="text-xs text-slate-500">
+          <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
             Direction
-            <select className={cn(field, 'mt-1 block')} value={q.direction ?? ''} onChange={(e) => a.set({ dir: e.target.value })}>
+            <select className={cn(field, 'mt-1 block font-normal sm:w-auto')} value={q.direction ?? ''} onChange={(e) => a.set({ dir: e.target.value })}>
               <option value="">Both</option><option value="Inward">Inward</option><option value="Dispatch">Dispatch</option>
             </select>
           </label>
           {!needsWork && (
-            <label className="text-xs text-slate-500">
+            <label className="w-full text-sm font-medium text-slate-800 sm:w-auto">
               Status
-              <select className={cn(field, 'mt-1 block')} value={q.status ?? ''} onChange={(e) => a.set({ status: e.target.value })}>
+              <select className={cn(field, 'mt-1 block font-normal sm:w-auto')} value={q.status ?? ''} onChange={(e) => a.set({ status: e.target.value })}>
                 <option value="">All</option><option value="PENDING">Pending</option><option value="PART">Part paid</option><option value="PAID">Paid</option>
               </select>
             </label>
@@ -116,7 +117,7 @@ function Summary({ q, enabled, filters, onOpen, onMissing, onPay }: { q: Transpo
             </div>
             <Attention s={s} onShow={onMissing} />
             {s.rows.length === 0 ? <EmptyState title="No freight to show" description="No trip in these filters has freight that we pay and a transporter." /> : <TransporterTable s={s} from={q.from} onOpen={onOpen} dim={report.isPlaceholderData} />}
-            <p className="text-xs text-slate-500">{HOW}</p>
+            <p className="text-[13px] text-slate-600">{HOW}</p>
           </>
         )}
     </>
@@ -133,7 +134,7 @@ function Attention({ s, onShow }: { s: TransportSummary; onShow: () => void }) {
           {s.missing.trips > 0 && <span>{count(s.missing.trips, 'trip')} ({tonnes(s.missing.mt)} MT) with no freight entered.</span>}
           {s.unassigned.trips > 0 && <span>{count(s.unassigned.trips, 'trip')} we pay for, {rupees(s.unassigned.open_balance)}, with no transporter.</span>}
           <span>Not in the totals.</span>
-          <button type="button" onClick={onShow} className={cn(linkBtn, 'no-print')}>Show these trips</button>
+          <button type="button" onClick={onShow} className={cn(btn, 'no-print')}>Show these trips</button>
         </Notice>
       )}
       {s.not_ours.trips > 0 && <p className="text-sm text-slate-600">{count(s.not_ours.trips, 'trip')} ({tonnes(s.not_ours.mt)} MT) paid by the supplier or customer {s.not_ours.trips === 1 ? 'is' : 'are'} not counted.</p>}
@@ -166,7 +167,7 @@ function TransporterTable({ s, from, onOpen, dim }: { s: TransportSummary; from:
   )
   return (
     <div className={cn(tableBox, dim && 'opacity-60')}>
-      <table className="w-full text-sm">
+      <CardTable>
         <thead className={headRow}>
           <tr>
             <th scope="col" className={th}>Transporter</th>
@@ -175,19 +176,19 @@ function TransporterTable({ s, from, onOpen, dim }: { s: TransportSummary; from:
         </thead>
         <tbody className="divide-y divide-slate-100">
           {s.rows.map((r) => (
-            <tr key={r.transporter_id} className="hover:bg-slate-50/60">
-              <td className={cn(td, 'min-w-40')}><button type="button" onClick={() => onOpen(r.transporter_id)} className={cn(linkBtn, 'print-keep')}>{r.transporter}</button></td>
+            <tr key={r.transporter_id} className="group hover:bg-slate-50">
+              <td className={cn(td, 'sticky left-0 z-10 min-w-40 bg-white group-hover:bg-slate-50 print:static')}><button type="button" onClick={() => onOpen(r.transporter_id)} className={cn(linkBtn, 'print-keep')}>{r.transporter}</button></td>
               {money(r, r.avg_per_mt === null ? '—' : rupees(r.avg_per_mt))}
             </tr>
           ))}
         </tbody>
         <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold"><tr><td className={td}>All {count(t.transporters, 'transporter')}</td>{money(t, t.mt > 0 ? rupees(t.freight / t.mt) : '—')}</tr></tfoot>
-      </table>
+      </CardTable>
     </div>
   )
 }
 
-const TONE: Record<TripState, 'warn' | 'plain' | 'recover' | 'pay' | 'ok'> = { NO_FREIGHT: 'warn', NO_TRANSPORTER: 'warn', NOT_OURS: 'plain', PENDING: 'recover', PART: 'pay', PAID: 'ok' }
+const TONE: Record<TripState, 'warn' | 'plain' | 'recover' | 'pay' | 'ok'> = { NO_FREIGHT: 'warn', NO_TRANSPORTER: 'warn', NOT_OURS: 'plain', PENDING: 'warn', PART: 'warn', PAID: 'ok' }
 
 /** One transporter's trips and payments, or (id null) the trips that still need a transporter or freight. */
 function Trips({ id, q, enabled, filters, onBack, onPay, onChanged }: { id: string | null; q: TransportQuery; enabled: boolean; filters: ReactNode; onBack: () => void; onPay: (p: { id: string; name: string }) => void; onChanged: () => void }) {
@@ -231,7 +232,7 @@ function Trips({ id, q, enabled, filters, onBack, onPay, onChanged }: { id: stri
             {id === null && <p className="text-sm text-slate-600">To set a transporter, edit the entry in Operations. Freight is entered here.</p>}
             {trips.length === 0 ? <EmptyState title="No trips" description={id ? 'This transporter has no trips in these dates.' : 'Every trip in these filters has a transporter and freight.'} /> : <TripTable trips={trips} onFreight={setFreightOf} />}
             {l.payments.length > 0 && <Payments list={l.payments} onReverse={setReversing} />}
-            <p className="text-xs text-slate-500">{HOW}</p>
+            <p className="text-[13px] text-slate-600">{HOW}</p>
           </>
         )}
       {freightOf && <FreightDialog trip={freightOf} onClose={() => setFreightOf(null)} onSaved={onChanged} />}
@@ -243,12 +244,12 @@ function Trips({ id, q, enabled, filters, onBack, onPay, onChanged }: { id: stri
 function TripTable({ trips, onFreight }: { trips: TripRow[]; onFreight: (t: TripRow) => void }) {
   return (
     <div className={tableBox}>
-      <table className="w-full text-sm">
+      <CardTable>
         <thead className={headRow}>
           <tr>
             {['Date', 'Lorry', 'Party', 'Status'].map((x) => <th key={x} scope="col" className={th}>{x}</th>)}
             {['MT', 'Freight', 'Hamali', 'Weighment', 'Advance', 'Paid', 'Balance'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
-            <th scope="col" className={cn(th, 'no-print')}><span className="sr-only">Freight</span></th>
+            <th scope="col" data-card="actions" className={cn(th, 'no-print sticky right-0 bg-slate-50')}><span className="sr-only">Freight</span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -256,7 +257,7 @@ function TripTable({ trips, onFreight }: { trips: TripRow[]; onFreight: (t: Trip
             // Somebody else pays: no money of ours. Nothing entered: one cell says so, never 0.
             const money = (n: number | null) => (t.payer !== 'US' || n === null ? '—' : rupees(n))
             return (
-              <tr key={`${t.direction}-${t.trip_id}`} className="hover:bg-slate-50/60">
+              <tr key={`${t.direction}-${t.trip_id}`} className="group hover:bg-slate-50">
                 <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{formatISTDate(t.date)}<span className={sub}>{t.direction}</span></td>
                 <td className={cn(td, 'font-id whitespace-nowrap')}>{t.lorry_no ?? '—'}</td>
                 <td className={cn(td, 'min-w-40')}>{t.party ?? '—'}<span className={sub}>{t.grade ?? 'No grade'}</span></td>
@@ -272,12 +273,12 @@ function TripTable({ trips, onFreight }: { trips: TripRow[]; onFreight: (t: Trip
                     <td className={cn(tdr, 'font-semibold')}>{money(t.open_balance)}{(t.open_balance ?? 0) > 0 && <span className={cn(sub, t.age_days > 30 && 'text-red-700')}>{count(t.age_days, 'day')}</span>}</td>
                   </>
                 )}
-                <td className={cn(td, 'no-print whitespace-nowrap')}><button type="button" onClick={() => onFreight(t)} aria-label={`${t.freight_id ? 'Edit' : 'Enter'} freight for ${t.lorry_no ?? 'this trip'}`} className={linkBtn}>{t.freight_id ? 'Edit' : 'Enter'}</button></td>
+                <td className={cn(td, 'no-print sticky right-0 whitespace-nowrap bg-white group-hover:bg-slate-50')}><button type="button" onClick={() => onFreight(t)} aria-label={`${t.freight_id ? 'Edit' : 'Enter'} freight for ${t.lorry_no ?? 'this trip'}`} className={btn}>{t.freight_id ? 'Edit' : 'Enter'}</button></td>
               </tr>
             )
           })}
         </tbody>
-      </table>
+      </CardTable>
     </div>
   )
 }
@@ -287,16 +288,16 @@ function Payments({ list, onReverse }: { list: TransporterPayment[]; onReverse: 
     <section>
       <h2 className="mb-2 text-sm font-semibold text-slate-900">Payments</h2>
       <div className={tableBox}>
-        <table className="w-full text-sm">
+        <CardTable>
           <thead className={headRow}><tr>{['Date', 'Entry', 'Mode', 'UTR or cheque no.'].map((x) => <th key={x} scope="col" className={th}>{x}</th>)}<th scope="col" className={thr}>Amount</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {list.map((p) => (
               <tr key={p.id}>
                 <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{formatISTDate(p.date)}</td>
                 <td className={td}>
-                  <span className={cn(p.reversed && 'text-slate-500 line-through')}>{p.kind === 'REVERSAL' ? 'Payment reversed' : 'Payment'}</span>
+                  <span className={cn(p.reversed && 'text-slate-600 line-through')}>{p.kind === 'REVERSAL' ? 'Payment reversed' : 'Payment'}</span>
                   {p.note && <span className={sub}>{p.note}</span>}
-                  {p.kind === 'PAYMENT' && !p.reversed && <button type="button" onClick={() => onReverse(p)} aria-label={`Reverse ${rupees(p.amount)}`} className="no-print ml-2 cursor-pointer text-xs font-medium text-red-700 hover:underline">Reverse</button>}
+                  {p.kind === 'PAYMENT' && !p.reversed && <button type="button" onClick={() => onReverse(p)} aria-label={`Reverse ${rupees(p.amount)}`} className="no-print ml-2 cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
                 </td>
                 <td className={td}>{p.payment_mode}</td>
                 <td className={cn(td, 'font-id')}>{p.utr ?? '—'}</td>
@@ -304,7 +305,7 @@ function Payments({ list, onReverse }: { list: TransporterPayment[]; onReverse: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </section>
   )

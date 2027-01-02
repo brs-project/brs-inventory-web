@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CircleCheck, Download, FileText, Info, Leaf, Truck, Warehouse } from 'lucide-react'
 import { PageHeader } from '@components/ui/PageHeader'
+import { button } from '@components/ui/styles'
 import { InwardOutwardChart } from '@components/dashboard/InwardOutwardChart'
 import { QualityPieChart } from '@components/dashboard/QualityPieChart'
 import { DirectorOverview } from '@components/dashboard/DirectorOverview'
@@ -193,8 +194,8 @@ function Kpi({
         </p>
       )}
       <p
-        className={`relative z-10 mt-1.5 min-h-4 max-w-[calc(100%-4.5rem)] text-xs font-medium tabular-nums ${
-          noteTone === 'amber' ? 'text-[#B45309]' : 'text-[#64748B]'
+        className={`relative z-10 mt-1.5 min-h-4 max-w-[calc(100%-4.5rem)] text-[13px] font-medium tabular-nums ${
+          noteTone === 'amber' ? 'text-amber-800' : 'text-slate-600'
         }`}
       >
         {loading ? '' : note}
@@ -202,7 +203,7 @@ function Kpi({
     </div>
   )
   return to ? (
-    <Link to={to} className="block rounded-xl transition-shadow hover:shadow-md focus-visible:outline-none">
+    <Link to={to} className="block rounded-xl transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
       {body}
     </Link>
   ) : (
@@ -248,18 +249,17 @@ export function Dashboard() {
   )
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="space-y-4">
       <PageHeader
         title="Dashboard"
         titleAccent={<Leaf aria-hidden="true" className="h-5 w-5 text-[#65A30D]" />}
         subtitle="Real-time scrap inventory, movement, and weighbridge metrics"
-        className="mb-0"
         actions={
           showMoney ? (
             <button
               type="button"
               onClick={handleExport}
-              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-[#0F5132] hover:border-[#0F5132] hover:bg-[#ECF6F1]"
+              className={button()}
             >
               <Download aria-hidden="true" className="h-4 w-4" />
               Export Report

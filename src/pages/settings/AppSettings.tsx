@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { fetchAppSettings } from '@/services/appSettingsService'
 import { PageHeader } from '@components/ui/PageHeader'
 import { ErrorState } from '@components/ui/ErrorState'
+import { LoadingState } from '@components/ui/LoadingState'
 import { errorText } from '@lib/errorText'
 
 function Row({ label, help, children }: { label: string; help: string; children: ReactNode }) {
@@ -39,16 +40,16 @@ export function AppSettings() {
   }, [load])
 
   return (
-    <div className="max-w-3xl">
+    <div className="space-y-4">
       <PageHeader title="Settings" subtitle="Rules the whole team works to." />
 
-      <div className="mt-5">
+      <div>
         {loadError ? (
           <ErrorState title="Could not load the settings" error={loadError} onRetry={() => void load()} />
         ) : rateUnit === null ? (
-          <p role="status" className="py-16 text-center text-sm text-slate-600">Loading settings…</p>
+          <LoadingState label="Loading settings…" />
         ) : (
-          <section aria-labelledby="s-units" className="rounded-xl border border-slate-200 bg-white px-5 py-3 shadow-xs">
+          <section aria-labelledby="s-units" className="rounded-xl border border-slate-200 bg-white px-5 py-3">
             <h2 id="s-units" className="py-1 text-base font-semibold text-slate-900">Units</h2>
             <div className="divide-y divide-slate-100 border-t border-slate-200">
               <Row label="Weight unit" help="Weights are kept in MT with 3 decimals everywhere. 1 MT = 1,000 kg.">MT, 0.000</Row>

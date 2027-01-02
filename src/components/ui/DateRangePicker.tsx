@@ -122,8 +122,8 @@ export function DateRangePicker({ value, onChange, onClear, label = 'Date range'
   const summary = !value ? 'All dates' : value.from === value.to ? show(value.from) : `${show(value.from)} – ${show(value.to)}`
 
   return (
-    <div ref={ref} className={cn('relative', className)}>
-      {!compact && <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>}
+    <div ref={ref} className={cn('relative w-full sm:w-auto', className)}>
+      {!compact && <span className="mb-1 block text-sm font-medium text-slate-800">{label}</span>}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -132,7 +132,7 @@ export function DateRangePicker({ value, onChange, onClear, label = 'Date range'
           setMonth(startOfMonth(parseISO(value?.to || today)))
           setOpen((o) => !o)
         }}
-        className={cn(compact ? 'h-9' : 'h-10', 'w-full min-w-[200px] cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-left text-sm tabular-nums text-slate-900 hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30')}
+        className={cn('h-11 md:h-9 w-full min-w-[200px] cursor-pointer rounded-lg border border-slate-300 bg-white px-3 text-left text-sm tabular-nums text-slate-900 hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary')}
         aria-label={label}
       >
         {summary}
@@ -222,11 +222,11 @@ export function DateRangePicker({ value, onChange, onClear, label = 'Date range'
                     aria-pressed={edge}
                     className={cn(
                       'h-8 cursor-pointer text-sm tabular-nums',
-                      !inMonth && 'text-slate-400',
+                      !inMonth && 'text-slate-500',
                       inMonth && !inRange && 'text-slate-900 hover:bg-slate-100',
                       inRange && !edge && 'bg-indigo-50 text-slate-900',
                       edge && 'rounded bg-indigo-600 font-medium text-white',
-                      future && 'cursor-not-allowed text-slate-300 hover:bg-transparent'
+                      future && 'cursor-not-allowed text-slate-400 hover:bg-transparent'
                     )}
                   >
                     {Number(iso.slice(8))}

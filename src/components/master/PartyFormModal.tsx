@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, Save, Building2, User, Phone, MapPin, FileText, Clock } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { Dialog } from '@components/ui/Dialog'
+import { ActiveSwitch } from '@components/ui/ActiveSwitch'
+import { Facts } from '@components/ui/Facts'
+import { Field } from '@components/ui/Field'
+import { StatusDot } from '@components/ui/StatusDot'
+import { button, choice, choices, input } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 import { canSeeMoney } from '@lib/permissions'
 import { useAuth } from '@hooks/useAuth'
@@ -99,7 +105,7 @@ export function PartyModal({
     reset,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<PartyFormData>({
     resolver: zodResolver(partySchema) as Resolver<PartyFormData>,
     defaultValues: {
@@ -118,7 +124,6 @@ export function PartyModal({
   })
 
   const selectedType = watch('party_type')
-  const codeValue = watch('party_code')
 
   // Determine initial party type from party.types
   const getInitialPartyType = (p?: Party | null): 'BUYER' | 'SELLER' | 'BOTH' => {
@@ -202,429 +207,91 @@ export function PartyModal({
     })()
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-        <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
-          {/* Header */}
-          <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200/60">
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-zinc-900 tracking-tight flex items-center gap-2">
-                  {party.party_name}
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200/70">
-                    {party.party_code}
-                  </span>
-                </h2>
-                <p className="text-xs text-zinc-500">{typeLabel}</p>
-              </div>
-            </div>
-            <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Detail rows */}
-          <div className="px-6 py-5 space-y-4 overflow-y-auto">
-            {/* Contact */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                  <User className="h-3 w-3" /> Contact
-                </p>
-                <p className="text-sm text-zinc-800">{party.contact_person || '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                  <Phone className="h-3 w-3" /> Phone
-                </p>
-                <p className="text-sm text-zinc-800 font-mono">{party.phone || '—'}</p>
-              </div>
-            </div>
-
-            {/* City / State */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                  <MapPin className="h-3 w-3" /> City
-                </p>
-                <p className="text-sm text-zinc-800">{party.city || '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5">State</p>
-                <p className="text-sm text-zinc-800">{party.state || '—'}</p>
-              </div>
-            </div>
-
-            {/* Address */}
-            {party.address && (
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                  <MapPin className="h-3 w-3" /> Address
-                </p>
-                <p className="text-sm text-zinc-700 leading-relaxed">{party.address}</p>
-              </div>
-            )}
-
-            {/* GSTIN */}
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                <FileText className="h-3 w-3" /> GSTIN
-              </p>
-              <p className="text-sm text-zinc-800 font-mono">{party.gst_number || '—'}</p>
-            </div>
-
-            {/* Credit Terms (money roles only) */}
-            {showCreditTerms && (
-              <div>
-                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-0.5 flex items-center gap-1">
-                  <Clock className="h-3 w-3" /> Credit Terms
-                </p>
-                {(party.creditTermsDays ?? 0) > 0 ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70 text-sm font-mono font-semibold">
-                    {party.creditTermsDays}d
-                  </span>
-                ) : (
-                  <p className="text-sm text-zinc-400">—</p>
-                )}
-              </div>
-            )}
-
-            {/* Status */}
-            <div>
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1">Status</p>
-              <span className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border',
-                party.is_active
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                  : 'bg-zinc-100 text-zinc-600 border-zinc-200/80'
-              )}>
-                <span className={cn('w-1.5 h-1.5 rounded-full', party.is_active ? 'bg-emerald-500' : 'bg-zinc-400')} />
-                {party.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="px-6 py-3 border-t border-zinc-200/80 bg-zinc-50/60 flex justify-end shrink-0">
-            <button type="button" onClick={onClose} className="py-2 px-5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer">
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
+      <Dialog open title={party.party_name} description={`${party.party_code} · ${typeLabel}`} onClose={onClose} footer={<button type="button" onClick={onClose} className={button()}>Close</button>}>
+        <Facts items={[
+          ['Contact', party.contact_person || '—'],
+          ['Phone', party.phone || '—'],
+          ['City', party.city || '—'],
+          ['State', party.state || '—'],
+          ['Address', party.address || '—'],
+          ['GSTIN', party.gst_number || '—'],
+          ...(showCreditTerms ? [['Credit Terms', party.creditTermsDays ? `${party.creditTermsDays}d` : '—'] as [string, string]] : []),
+          ['Status', <StatusDot key="status" active={party.is_active} />],
+        ]} />
+      </Dialog>
     )
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 select-none overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Modal Dialog Body */}
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-zinc-200/90 z-50 overflow-hidden flex flex-col max-h-[92vh] my-auto animate-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200/80 flex items-center justify-between bg-zinc-50/60 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-zinc-900 tracking-tight flex items-center gap-2">
-                <span>{isEditing ? 'Edit Trading Party' : 'Add New Trading Party'}</span>
-                {codeValue && (
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70">
-                    {codeValue}
-                  </span>
-                )}
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Register trading accounts for raw material purchase (Seller) and finished goods sales (Buyer).
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
+    <Dialog
+      open
+      wide
+      title={isEditing ? 'Edit Trading Party' : 'Add New Trading Party'}
+      dirty={isDirty}
+      busy={isSubmitting}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={isSubmitting} className={button()}>Cancel</button>
+          <button type="submit" form="party-form" disabled={isSubmitting} className={button('main')}>
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {isSubmitting ? 'Saving...' : isEditing ? 'Update Party' : 'Save Party'}
           </button>
+        </>
+      }
+    >
+      <form id="party-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Party Code" htmlFor="party-code" required error={errors.party_code?.message}>
+            <input id="party-code" type="text" {...register('party_code')} onChange={(e) => setValue('party_code', e.target.value.toUpperCase(), { shouldDirty: true })} className={input(!!errors.party_code, 'font-id uppercase')} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Company / Trade Name" htmlFor="party-name" required error={errors.party_name?.message}>
+              <input id="party-name" type="text" {...register('party_name')} className={input(!!errors.party_name)} />
+            </Field>
+          </div>
         </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit(onSubmit)} className="overflow-y-auto p-6 space-y-4">
-          {/* Row 1: Code & Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                Party Code <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                {...register('party_code')}
-                onChange={(e) => setValue('party_code', e.target.value.toUpperCase())}
-                placeholder="e.g. C-248"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono font-bold uppercase rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
-                  errors.party_code ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.party_code && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.party_code.message}</p>
-              )}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                Company / Trade Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                {...register('party_name')}
-                placeholder="e.g. Shree Om Scrap Traders"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
-                  errors.party_name ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.party_name && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.party_name.message}</p>
-              )}
-            </div>
-          </div>
-
-          {/* Row 2: Trading Account Type (Buyer / Seller / Both) */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-              Trading Account Type <span className="text-rose-500">*</span>
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setValue('party_type', 'BUYER')}
-                className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
-                  selectedType === 'BUYER'
-                    ? 'bg-blue-50 border-blue-400 text-blue-700 shadow-2xs'
-                    : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                )}
-              >
-                <span>🏢 Buyer (Customer)</span>
+        <Field label="Trading Account Type" labelId="party-type-label" required>
+          <div role="group" aria-labelledby="party-type-label" className={choices}>
+            {([['BUYER', 'Buyer (Customer)'], ['SELLER', 'Seller (Supplier)'], ['BOTH', 'Both (Buyer & Seller)']] as const).map(([id, word]) => (
+              <button key={id} type="button" aria-pressed={selectedType === id} onClick={() => setValue('party_type', id, { shouldDirty: true })} className={cn(choice(selectedType === id), 'text-[13px] leading-tight')}>
+                {word}
               </button>
-
-              <button
-                type="button"
-                onClick={() => setValue('party_type', 'SELLER')}
-                className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
-                  selectedType === 'SELLER'
-                    ? 'bg-amber-50 border-amber-400 text-amber-700 shadow-2xs'
-                    : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                )}
-              >
-                <span>📦 Seller (Supplier)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setValue('party_type', 'BOTH')}
-                className={cn(
-                  'py-2 px-3 rounded-lg border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer',
-                  selectedType === 'BOTH'
-                    ? 'bg-purple-50 border-purple-400 text-purple-700 shadow-2xs'
-                    : 'bg-zinc-50/60 border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                )}
-              >
-                <span>🔄 Both (Buyer &amp; Seller)</span>
-              </button>
-            </div>
+            ))}
           </div>
-
-          {/* Row 3: GSTIN */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-              <FileText className="h-3.5 w-3.5 text-zinc-400" />
-              GSTIN (Tax Identification)
-            </label>
-            <input
-              type="text"
-              maxLength={15}
-              {...register('gst_number')}
-              onChange={(e) => setValue('gst_number', e.target.value.toUpperCase())}
-              placeholder="e.g. 27AABCU9603R1ZX (15 chars)"
-              className={cn(
-                'w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
-                errors.gst_number ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-              )}
-            />
-            {errors.gst_number && (
-              <p className="mt-1 text-xs text-rose-500 font-medium">{errors.gst_number.message}</p>
-            )}
-          </div>
-
-          {/* Row 4: Contact Person & Phone */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-                <User className="h-3.5 w-3.5 text-zinc-400" />
-                Contact Person
-              </label>
-              <input
-                type="text"
-                {...register('contact_person')}
-                placeholder="e.g. Rajesh Sharma"
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-                <Phone className="h-3.5 w-3.5 text-zinc-400" />
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                maxLength={10}
-                {...register('phone')}
-                placeholder="10-digit number (e.g. 9822012345)"
-                className={cn(
-                  'w-full px-3 py-2 text-xs sm:text-sm font-mono rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
-                  errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                )}
-              />
-              {errors.phone && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.phone.message}</p>
-              )}
-            </div>
-          </div>
-
-          {/* Row 5: City & State */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-zinc-400" />
-                City
-              </label>
-              <input
-                type="text"
-                {...register('city')}
-                placeholder="e.g. Jalna"
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">State</label>
-              <select
-                {...register('state')}
-                className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition cursor-pointer"
-              >
-                {INDIAN_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Row 6: Address */}
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 text-zinc-400" />
-              Address
-            </label>
-            <textarea
-              {...register('address')}
-              rows={2}
-              placeholder="e.g. Plot 12, MIDC Industrial Area, Jalna"
-              className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition resize-none"
-            />
-          </div>
-
-          {/* Row 7: Credit Terms (money roles only) */}
-          {showCreditTerms && (
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1 flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5 text-zinc-400" />
-                Credit Terms (Days)
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  max={365}
-                  {...register('credit_terms_days')}
-                  placeholder="0"
-                  className={cn(
-                    'w-32 px-3 py-2 text-xs sm:text-sm font-mono rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition',
-                    errors.credit_terms_days ? 'border-rose-400 bg-rose-50/20' : 'border-zinc-300'
-                  )}
-                />
-                <span className="text-xs text-zinc-500">days after invoice date</span>
-              </div>
-              {errors.credit_terms_days && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.credit_terms_days.message}</p>
-              )}
-            </div>
-          )}
-
-          {/* Row 8: Active Status */}
-          <div className="flex items-center justify-between p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50">
-            <div>
-              <span className="text-xs font-semibold text-zinc-800 block">Active Status</span>
-              <span className="text-[11px] text-zinc-500 block">
-                Allow transactions, invoices, and vouchers with this party
-              </span>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" {...register('is_active')} className="sr-only peer" />
-              <div className="w-11 h-6 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-            </label>
-          </div>
-
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-zinc-200/80 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="py-2 px-4 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs sm:text-sm font-semibold hover:bg-zinc-50 transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="py-2 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20 transition flex items-center gap-2 disabled:opacity-70 cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-white" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4" />
-                  <span>{isEditing ? 'Update Party' : 'Save Party'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </Field>
+        <Field label="GSTIN (Tax Identification)" htmlFor="party-gstin" error={errors.gst_number?.message}>
+          <input id="party-gstin" type="text" maxLength={15} {...register('gst_number')} onChange={(e) => setValue('gst_number', e.target.value.toUpperCase(), { shouldDirty: true })} className={input(!!errors.gst_number, 'font-id uppercase')} />
+        </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Contact Person" htmlFor="party-contact">
+            <input id="party-contact" type="text" {...register('contact_person')} className={input()} />
+          </Field>
+          <Field label="Phone Number" htmlFor="party-phone" error={errors.phone?.message} help="10 digits.">
+            <input id="party-phone" type="tel" inputMode="numeric" maxLength={10} {...register('phone')} className={input(!!errors.phone, 'tabular-nums')} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="City" htmlFor="party-city">
+            <input id="party-city" type="text" {...register('city')} className={input()} />
+          </Field>
+          <Field label="State" htmlFor="party-state">
+            <select id="party-state" {...register('state')} className={input(false, 'cursor-pointer')}>
+              {INDIAN_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label="Address" htmlFor="party-address">
+          <textarea id="party-address" rows={2} {...register('address')} className={input(false, 'h-auto resize-none py-2 md:h-auto')} />
+        </Field>
+        {showCreditTerms && (
+          <Field label="Credit Terms (Days)" htmlFor="party-credit" error={errors.credit_terms_days?.message}>
+            <input id="party-credit" type="number" min={0} max={365} {...register('credit_terms_days')} className={input(!!errors.credit_terms_days, 'w-32 text-right tabular-nums')} />
+          </Field>
+        )}
+        <ActiveSwitch label="Active Status" hint="Allow transactions, invoices, and vouchers with this party" {...register('is_active')} />
+      </form>
+    </Dialog>
   )
 }
 

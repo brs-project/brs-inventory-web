@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@components/ui/PageHeader'
 import { EmptyState } from '@components/ui/EmptyState'
 import { ErrorState } from '@components/ui/ErrorState'
-import { Skeleton } from '@components/ui/Skeleton'
+import { LoadingState } from '@components/ui/LoadingState'
+import { Pagination } from '@components/ui/Pagination'
+import { SearchBox } from '@components/ui/SearchBox'
+import { button, card, choice, choices, table as look } from '@components/ui/styles'
 import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
 import { StatusBadge } from '@components/master/partyRates/StatusBadge'
 import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
@@ -90,16 +93,16 @@ export function PartyRates() {
   }
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Rate Contracts"
-        subtitle="Rate slabs for each firm, with the dates they apply. They fill in Inward and Billing."
+        subtitle="Rate slabs for each firm, with the dates they apply."
         actions={
           canEdit && (
             <button
               type="button"
               onClick={() => setDrawer({ mode: 'create', contract: null })}
-              className="inline-flex h-[38px] items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+              className={button('main')}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add Firm Rate
@@ -108,22 +111,9 @@ export function PartyRates() {
         }
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(0)
-            }}
-            placeholder="Search by firm name"
-            aria-label="Search by firm name"
-            className="h-[38px] w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
-          />
-        </div>
-        <div role="group" aria-label="Filter by status" className="flex gap-1">
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchBox placeholder="Search by firm name" value={search} onChange={(v) => { setSearch(v); setPage(0) }} />
+        <div role="group" aria-label="Filter by status" className={cn(choices, 'sm:w-auto md:h-9')}>
           {FILTERS.map((f) => (
             <button
               key={f}
@@ -133,10 +123,7 @@ export function PartyRates() {
                 setStatus(f)
                 setPage(0)
               }}
-              className={cn(
-                'h-[38px] rounded-md border px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40',
-                status === f ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              )}
+              className={cn(choice(status === f), 'border-r border-slate-300 last:border-r-0 sm:px-4')}
             >
               {f}
             </button>
@@ -147,11 +134,7 @@ export function PartyRates() {
       {error ? (
         <ErrorState title="Could not load rate slabs" error={error instanceof Error ? error.message : String(error)} onRetry={() => void refetch()} />
       ) : isLoading ? (
-        <div className="space-y-2" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-11 w-full" />
-          ))}
-        </div>
+        <LoadingState />
       ) : filtered.length === 0 ? (
         <EmptyState
           title={rows.length === 0 ? 'No rate slabs yet' : 'No slabs match'}
@@ -160,75 +143,41 @@ export function PartyRates() {
           onAction={canEdit && rows.length === 0 ? () => setDrawer({ mode: 'create', contract: null }) : undefined}
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Firm</th>
-                <th className="px-4 py-2.5">Validity</th>
-                <th className="px-4 py-2.5 text-right">Actual rate ({unit})</th>
-                <th className="px-4 py-2.5 text-right">Over billing ({unit})</th>
-                <th className="px-4 py-2.5 text-right">Rate diff (Actual − Bill)</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="w-12 px-2 py-2.5">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visible.map((r) => (
-                <tr
-                  key={r.id}
-                  ref={r.id === highlight ? highlightRef : undefined}
-                  className={cn('transition-colors', r.id === highlight && 'bg-emerald-50')}
-                >
-                  <td className="px-4 py-2.5">
-                    <div className="font-medium text-slate-900">{r.party_name}</div>
-                    <div className="text-xs text-slate-500">
-                      {r.party_code} · {r.party_city}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
-                    {formatISTDate(r.start_date)} – {formatISTDate(r.end_date)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{r.actual_rate.toFixed(2)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{r.over_billing_rate.toFixed(2)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{r.rate_diff.toFixed(2)}</td>
-                  <td className="px-4 py-2.5">
-                    <StatusBadge status={r.status} />
-                  </td>
-                  <td className="px-2 py-2.5 text-right">
-                    <RowMenu items={menuFor(r)} label={`Actions for ${r.party_name}`} />
-                  </td>
+        <div className={cn(card, 'overflow-hidden')}>
+          <div className={look.scroll}>
+            <table className={cn(look.root, look.cards)}>
+              <thead className={look.head}>
+                <tr>
+                  <th scope="col" className={look.th}>Firm</th>
+                  <th scope="col" className={look.th}>Validity</th>
+                  <th scope="col" className={cn(look.th, 'text-right')}>Actual rate ({unit})</th>
+                  <th scope="col" className={cn(look.th, 'text-right')}>Over billing ({unit})</th>
+                  <th scope="col" className={cn(look.th, 'text-right')}>Rate diff (Actual − Bill)</th>
+                  <th scope="col" className={look.th}>Status</th>
+                  <th scope="col" className={cn(look.th, look.pinned, 'bg-slate-50')}><span className="sr-only">Actions</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {pages > 1 && (
-            <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2 text-sm text-slate-600">
-              <span>
-                Page {current + 1} of {pages} · {filtered.length} slabs
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={current === 0}
-                  onClick={() => setPage(current - 1)}
-                  className="h-8 rounded-md border border-slate-300 px-3 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={current >= pages - 1}
-                  onClick={() => setPage(current + 1)}
-                  className="h-8 rounded-md border border-slate-300 px-3 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+              </thead>
+              <tbody>
+                {visible.map((r) => (
+                  <tr key={r.id} ref={r.id === highlight ? highlightRef : undefined} className={cn(look.row, r.id === highlight && 'bg-primary-50')}>
+                    <td className={cn(look.td, 'card-title')}>
+                      <span className="block font-medium">{r.party_name}</span>
+                      <span className="block text-[13px] font-normal text-slate-600">{r.party_code} · {r.party_city}</span>
+                    </td>
+                    <td data-label="Validity" className={cn(look.td, 'whitespace-nowrap')}>{formatISTDate(r.start_date)} – {formatISTDate(r.end_date)}</td>
+                    <td data-label={`Actual rate (${unit})`} className={cn(look.td, look.number)}>{r.actual_rate.toFixed(2)}</td>
+                    <td data-label={`Over billing (${unit})`} className={cn(look.td, look.number)}>{r.over_billing_rate.toFixed(2)}</td>
+                    <td data-label="Rate diff (Actual − Bill)" className={cn(look.td, look.number)}>{r.rate_diff.toFixed(2)}</td>
+                    <td data-label="Status" className={look.td}><StatusBadge status={r.status} /></td>
+                    <td className={cn(look.td, look.pinned, 'card-corner bg-white text-right group-hover:bg-slate-50')}>
+                      <RowMenu items={menuFor(r)} label={`Actions for ${r.party_name}`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {pages > 1 && <Pagination page={current + 1} pageSize={PAGE_SIZE} total={filtered.length} noun="slabs" onPage={(p) => setPage(p - 1)} />}
         </div>
       )}
 

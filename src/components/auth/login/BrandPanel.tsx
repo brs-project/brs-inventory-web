@@ -181,7 +181,7 @@ export function BrandPanel() {
             <div className="text-white font-semibold tracking-wide text-base leading-tight">
               BRS Inventory
             </div>
-            <div className="text-emerald-400/60 text-[11px] font-id uppercase tracking-widest mt-0.5">
+            <div className="text-emerald-200/80 text-xs font-id uppercase tracking-widest mt-0.5">
               Weighbridge System
             </div>
           </div>
@@ -195,7 +195,7 @@ export function BrandPanel() {
           animate={{ opacity: 1 }}
           transition={{ duration: dur.short, delay: 0.3 }}
         >
-          <div className="text-[11px] font-id text-emerald-400/50 tracking-[0.2em] mb-3">
+          <div className="text-xs font-id text-emerald-200/80 tracking-[0.2em] mb-3">
             Industrial Precision
           </div>
         </motion.div>
@@ -225,7 +225,7 @@ export function BrandPanel() {
         </h1>
 
         <motion.p
-          className="mt-4 text-emerald-200/40 text-sm leading-relaxed max-w-[260px]"
+          className="mt-4 text-emerald-200/80 text-sm leading-relaxed max-w-[260px]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: dur.medium, delay: 0.72 }}
@@ -243,7 +243,7 @@ export function BrandPanel() {
           {STATUS_CHIPS.map((chip, i) => (
             <motion.div
               key={chip.label}
-              className="text-[10px] font-id text-emerald-400/40 border border-emerald-500/15 rounded px-2.5 py-1 leading-none"
+              className="text-xs font-id text-emerald-200/80 border border-emerald-500/15 rounded px-2.5 py-1 leading-none"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: dur.short, delay: 0.9 + i * 0.08 }}
@@ -255,7 +255,7 @@ export function BrandPanel() {
 
         <div className="mt-8 flex items-center gap-2">
           <div className="h-px flex-1 bg-emerald-500/20" />
-          <span className="text-emerald-400/35 text-[10px] font-id tracking-widest whitespace-nowrap">
+          <span className="text-emerald-200/80 text-xs font-id tracking-widest whitespace-nowrap">
             Precision. Scale. Profit.
           </span>
         </div>

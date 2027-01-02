@@ -1,7 +1,7 @@
 import { hasBeenPaid, type Balance } from '@lib/agreedRate'
 
 const plain = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const small = 'text-[11px] font-normal text-slate-500'
+const small = 'text-xs font-normal text-slate-600'
 
 /** What is still to be paid or received on one bill, with who owes it and the full amount below it. */
 export function BillAmount({ balance }: { balance: Balance | null }) {

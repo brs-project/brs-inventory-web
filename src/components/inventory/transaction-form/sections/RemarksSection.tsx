@@ -21,9 +21,6 @@ export function RemarksSection({
     <FormSection
       title="Section 4: Remarks & Audit Notes"
       subtitle="Additional context and weighbridge observations"
-      dotColor="bg-violet-500"
-      badgeText="OPTIONAL"
-      badgeColor="bg-slate-100 text-slate-600 border border-slate-200/60"
     >
       <div className="space-y-1.5 select-none">
         <div className="flex items-center justify-between">

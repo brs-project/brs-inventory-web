@@ -1,5 +1,4 @@
 import React, { forwardRef } from 'react'
-import { Scale } from 'lucide-react'
 import { cn } from '@lib/utils'
 
 export interface WeightInputFieldProps {
@@ -27,7 +26,7 @@ export const WeightInputField = forwardRef<HTMLInputElement, WeightInputFieldPro
       value,
       onChange,
       onBlur,
-      placeholder = '0.000',
+      placeholder,
       hint,
       error,
       disabled = false,
@@ -53,26 +52,23 @@ export const WeightInputField = forwardRef<HTMLInputElement, WeightInputFieldPro
     }
 
     return (
-      <div className={cn('w-full select-none space-y-1.5', className)}>
+      <div className={cn('w-full space-y-1.5', className)}>
         <div className="flex items-center justify-between">
           <label
             htmlFor={inputId}
-            className="text-xs font-medium text-slate-500 uppercase tracking-wide"
+            className="text-sm font-medium text-slate-800"
           >
-            {label} {required && <span className="text-red-400 ml-0.5">*</span>}
+            {label} {required && <span className="text-red-600 ml-0.5">*</span>}
           </label>
-          {hint && <span className="text-xs text-slate-400 italic">{hint}</span>}
         </div>
 
         <div
           className={cn(
-            'flex items-center border border-slate-300 rounded-lg overflow-hidden transition-colors duration-150 bg-white focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500',
-            error && 'border-red-300 focus-within:ring-red-500/20 focus-within:border-red-500',
+            'flex items-center border border-slate-300 rounded-lg overflow-hidden transition-colors duration-150 bg-white focus-within:ring-2 focus-within:ring-primary/25 focus-within:border-primary',
+            error && 'border-red-500 focus-within:ring-red-600/25 focus-within:border-red-600',
             disabled && 'bg-slate-50 opacity-60 cursor-not-allowed'
           )}
         >
-          <Scale className="ml-3 w-4 h-4 text-slate-400 shrink-0" />
-
           <input
             ref={ref}
             id={inputId}
@@ -85,17 +81,18 @@ export const WeightInputField = forwardRef<HTMLInputElement, WeightInputFieldPro
             onBlur={onBlur}
             disabled={disabled}
             placeholder={placeholder}
-            className="flex-1 h-10 px-2.5 text-right font-mono font-medium text-sm text-slate-900 border-none outline-none bg-transparent placeholder:text-slate-400"
+            className="min-w-0 flex-1 h-11 md:h-10 px-2.5 text-right tabular-nums text-sm text-slate-900 border-none outline-none bg-transparent placeholder:text-slate-400"
             {...props}
           />
 
-          <span className="px-3 h-10 flex items-center bg-slate-100 border-l border-slate-200 text-xs font-semibold text-slate-600 shrink-0 select-none">
+          <span className="px-3 h-11 md:h-10 flex items-center bg-slate-100 border-l border-slate-200 text-xs font-semibold text-slate-600 shrink-0 select-none">
             MT
           </span>
         </div>
 
+        {hint && !error && <p className="text-[13px] text-slate-600">{hint}</p>}
         {error && (
-          <p className="text-xs text-red-500 font-medium animate-in fade-in duration-150">
+          <p className="text-[13px] text-red-700">
             {error}
           </p>
         )}

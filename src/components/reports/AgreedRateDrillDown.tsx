@@ -1,3 +1,4 @@
+import { CardTable } from '@components/ui/CardTable'
 import { formatISTDate } from '@lib/dateUtils'
 import { NO_AMOUNT, partySplit, varianceFigures, type AgreedRateDeal, type VarianceFigures } from '@lib/agreedRateReport'
 import { NOT_RATED } from '@lib/agreedRate'
@@ -13,19 +14,19 @@ export function VarianceCell({ v }: { v: VarianceFigures }) {
   return (
     <>
       <span className={`whitespace-nowrap ${tone(v.netVariance)}`}>{signed(v.netVariance)}</span>
-      <div className="whitespace-nowrap text-xs font-normal text-slate-500">Under-billed ₹{inr(v.underBilled)} · Over-billed ₹{inr(v.overBilled)}</div>
+      <div className="text-[13px] font-normal text-slate-600"><span className="whitespace-nowrap">Under-billed ₹{inr(v.underBilled)}</span> · <span className="whitespace-nowrap">Over-billed ₹{inr(v.overBilled)}</span></div>
     </>
   )
 }
 
 /** One grade opened up: the split by party, then every deal behind it. */
 export function AgreedRateDrillDown({ grade, deals }: { grade: string; deals: AgreedRateDeal[] }) {
-  const th = 'px-3 py-1.5 text-xs font-medium text-slate-600'
+  const th = 'px-3 py-1.5 text-[13px] font-medium text-slate-700'
   const num = 'px-3 py-1.5 text-right'
   const sorted = [...deals].sort((a, b) => b.billDate.localeCompare(a.billDate))
   return (
-    <div className="space-y-4 border-l-2 border-emerald-700 bg-slate-50 p-3 text-sm tabular-nums">
-      <table aria-label={`${grade} by party`} className="w-full bg-white">
+    <div className="space-y-4 border-l-2 border-primary bg-slate-50 p-2 text-sm md:p-3 tabular-nums">
+      <CardTable label={`${grade} by party`} className="bg-white">
         <thead><tr className="border-b border-slate-200 text-left">
           <th className={th}>Party</th><th className={`${th} text-right`}>Deals</th><th className={`${th} text-right`}>Weight (MT)</th>
           <th className={`${th} text-right`}>Wtd Avg (₹/kg)</th><th className={`${th} text-right`}>Avg Billed (₹/kg)</th><th className={`${th} text-right`}>Net Variance (₹)</th>
@@ -38,9 +39,9 @@ export function AgreedRateDrillDown({ grade, deals }: { grade: string; deals: Ag
             </tr>
           ))}
         </tbody>
-      </table>
+      </CardTable>
       <div className="max-h-96 overflow-y-auto print:max-h-none">
-        <table aria-label={`${grade} deals`} className="w-full bg-white">
+        <CardTable label={`${grade} deals`} className="bg-white">
           <thead><tr className="border-b border-slate-200 text-left">
             <th className={th}>Date</th><th className={th}>Party</th><th className={th}>Lorry</th><th className={`${th} text-right`}>Weight (MT)</th>
             <th className={`${th} text-right`}>Agreed (₹/kg)</th><th className={`${th} text-right`}>Billed (₹/kg)</th><th className={`${th} text-right`}>Variance (₹)</th>
@@ -54,7 +55,7 @@ export function AgreedRateDrillDown({ grade, deals }: { grade: string; deals: Ag
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </div>
   )
@@ -66,7 +67,7 @@ export function AvgBilledCell({ deals }: { deals: AgreedRateDeal[] }) {
   return (
     <>
       {rate(v.avgBillRate, NO_AMOUNT)}
-      {v.noInvoiceRate > 0 && v.avgBillRate !== null && <div className="text-xs font-normal text-slate-500">{v.noInvoiceRate} without an invoice rate, left out</div>}
+      {v.noInvoiceRate > 0 && v.avgBillRate !== null && <div className="text-[13px] font-normal text-slate-600">{v.noInvoiceRate} without an invoice rate, left out</div>}
     </>
   )
 }

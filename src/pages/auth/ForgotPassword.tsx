@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Loader2 } from 'lucide-react'
+import { button, input } from '@components/ui/styles'
 import { useAuth } from '@hooks/useAuth'
 
 const forgotPasswordSchema = z.object({
@@ -38,7 +39,7 @@ export function ForgotPassword() {
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-[360px] rounded-xl border border-slate-200 bg-white shadow-xs p-6">
+      <div className="w-full max-w-[360px] rounded-xl border border-slate-200 bg-white p-6">
         <h1 className="text-xl font-semibold text-slate-900">Reset password</h1>
 
         {!submittedEmail ? (
@@ -46,7 +47,7 @@ export function ForgotPassword() {
             <p className="mt-1 text-sm text-slate-600">Enter your email. We will send you a link to set a new password.</p>
             <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
               <div>
-                <label htmlFor="reset-email" className="mb-1 block text-[13px] font-medium text-slate-800">
+                <label htmlFor="reset-email" className="mb-1.5 block text-sm font-medium text-slate-800">
                   Email
                 </label>
                 <input
@@ -57,15 +58,13 @@ export function ForgotPassword() {
                   disabled={isLoading}
                   aria-invalid={!!errors.email}
                   {...register('email')}
-                  className={`h-10 w-full rounded-md border bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:bg-slate-50 ${
-                    errors.email ? 'border-red-600' : 'border-slate-300 focus:border-primary'
-                  }`}
+                  className={input(!!errors.email, 'text-base disabled:bg-slate-50')}
                 />
-                {errors.email && <p className="mt-1 text-[13px] text-red-600">{errors.email.message}</p>}
+                {errors.email && <p className="mt-1 text-[13px] text-red-700">{errors.email.message}</p>}
               </div>
 
               {failed && (
-                <p role="alert" className="text-[13px] text-red-600">
+                <p role="alert" className="text-[13px] text-red-700">
                   We could not send the link. Check the email and try again.
                 </p>
               )}
@@ -73,7 +72,7 @@ export function ForgotPassword() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+                className={button('main', 'w-full md:h-10')}
               >
                 {isLoading ? (
                   <>
@@ -94,15 +93,15 @@ export function ForgotPassword() {
             <button
               type="button"
               onClick={() => setSubmittedEmail(null)}
-              className="mt-3 text-[13px] text-slate-600 hover:text-primary hover:underline"
+              className="mt-1 inline-flex h-11 cursor-pointer items-center text-sm text-slate-700 hover:text-primary hover:underline"
             >
               Use a different email
             </button>
           </div>
         )}
 
-        <p className="mt-5 text-center text-[13px]">
-          <Link to="/login" className="text-slate-600 hover:text-primary hover:underline">
+        <p className="mt-2 text-center">
+          <Link to="/login" className="inline-flex h-11 items-center text-sm text-slate-700 hover:text-primary hover:underline">
             Back to sign in
           </Link>
         </p>

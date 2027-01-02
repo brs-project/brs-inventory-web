@@ -10,5 +10,5 @@ export interface FieldHintProps {
 
 /** The small line of text under a form field. */
 export function FieldHint({ tone = 'help', className, children }: FieldHintProps) {
-  return <p className={cn('text-xs', tone === 'error' ? 'text-red-600' : 'text-slate-500', className)}>{children}</p>
+  return <p className={cn('text-[13px]', tone === 'error' ? 'text-red-700' : 'text-slate-600', className)}>{children}</p>
 }

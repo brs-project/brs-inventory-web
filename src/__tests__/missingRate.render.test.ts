@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 /** What the billing screens print for a bill with no agreed rate. Rendered to plain HTML; no browser and no network. */
+import { cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -32,6 +34,14 @@ const none = () => {}
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, el))
 const table = (data: BillEntry[]) => html(createElement(BillTable, { data, onView: none, onEdit: none, onDelete: none }))
 const drawer = (entry: BillEntry, isAdmin = true) => html(createElement(BillDetailDrawer, { open: true, onClose: none, entry, isAdmin, onEdit: none, onMarkAsPaid: none }))
+
+/** The windows open on top of the page, so they are read from there. */
+const windowHtml = (el: ReturnType<typeof createElement>) => {
+  render(el)
+  const out = document.body.innerHTML
+  cleanup()
+  return out
+}
 
 beforeEach(() => { session.role = 'admin' })
 
@@ -83,7 +93,7 @@ describe('settling', () => {
     expect(modal(base)).not.toMatch(/<button type="submit" disabled=""/)
   })
   const quick = (actual_rate: number | null, isAdmin = true) =>
-    html(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin, item: { id: 'h', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, actual_rate, bill_rate: 38, payment_status: 'pending' } }))
+    windowHtml(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin, item: { id: 'h', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, actual_rate, bill_rate: 38, payment_status: 'pending' } }))
   it('Hub dialog: no made-up difference, and the rate may stay blank', () => {
     expect(quick(null)).toContain('Not rated')
     expect(quick(null)).not.toContain('₹-')

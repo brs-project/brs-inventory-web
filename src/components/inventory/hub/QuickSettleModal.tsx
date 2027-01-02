@@ -1,7 +1,9 @@
 import { NOT_AVAILABLE } from '@lib/payables'
 import { useState, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
-import { X, CheckCircle2, IndianRupee, Truck, Building2, Layers } from 'lucide-react'
+import { Dialog } from '@components/ui/Dialog'
+import { Field } from '@components/ui/Field'
+import { button, input } from '@components/ui/styles'
 import { supabase } from '@/services/supabaseClient'
 import { NOT_RATED, knownBalance, toBalance, toInvoiceRateOrNull, toRateOrNull } from '@lib/agreedRate'
 import { formatCurrency } from '@lib/billCalculations'
@@ -140,184 +142,81 @@ export function QuickSettleModal({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div role="dialog" aria-modal="true" aria-labelledby="add-rate-title" className="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-lg w-full max-h-[92vh] overflow-y-auto flex flex-col">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between p-4 border-b border-zinc-200 bg-zinc-50">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
-              <IndianRupee className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 id="add-rate-title" className="text-sm font-bold text-zinc-900">
-                Add rate
-              </h3>
-              <p className="text-[11px] text-zinc-500">
-                Enter the missing rate. Payments are recorded after it is saved.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
+    <Dialog
+      open
+      title="Add rate"
+      description="Enter the missing rate. Payments are recorded after it is saved."
+      dirty={billRate !== initialBillRate || saudaRate !== initialSaudaRate || notes !== (item.notes || '')}
+      busy={isSaving}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={isSaving} className={button()}>Cancel</button>
+          <button type="submit" form="add-rate-form" disabled={isSaving} className={button('main')}>
+            {isSaving ? 'Saving...' : 'Save rates'}
           </button>
-        </div>
+        </>
+      }
+    >
+      <form id="add-rate-form" onSubmit={handleSave} className="space-y-4">
+        <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+          <div><dt className="text-slate-600">Vehicle No.</dt><dd className="font-medium text-slate-900"><span className="font-id">{item.lorry_no || '—'}</span></dd></div>
+          <div><dt className="text-slate-600">Party / Supplier</dt><dd className="font-medium text-slate-900">{item.parties?.name || NOT_AVAILABLE}</dd></div>
+          <div><dt className="text-slate-600">Grade</dt><dd className="font-medium text-slate-900">{item.quality_grades?.name || NOT_AVAILABLE}</dd></div>
+          <div><dt className="text-slate-600">Net Quantity</dt><dd className="font-medium text-slate-900"><span className="tabular-nums">{quantityMt.toFixed(3)} MT ({quantityKg.toLocaleString('en-IN')} kg)</span></dd></div>
+        </dl>
 
-        {/* Read-only Consignment Info Strip */}
-        <div className="p-4 bg-zinc-50/70 border-b border-zinc-200 text-xs grid grid-cols-2 gap-3">
-          <div className="space-y-0.5">
-            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1">
-              <Truck className="w-3 h-3 text-zinc-400" />
-              <span>Vehicle No.</span>
-            </span>
-            <span className="font-mono font-bold text-zinc-900">
-              {item.lorry_no || '—'}
-            </span>
-          </div>
-
-          <div className="space-y-0.5">
-            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1">
-              <Building2 className="w-3 h-3 text-zinc-400" />
-              <span>Party / Supplier</span>
-            </span>
-            <span className="font-semibold text-zinc-800 truncate block">
-              {item.parties?.name || NOT_AVAILABLE}
-            </span>
-          </div>
-
-          <div className="space-y-0.5">
-            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1">
-              <Layers className="w-3 h-3 text-zinc-400" />
-              <span>Grade</span>
-            </span>
-            <span className="font-semibold text-blue-700 truncate block">
-              {item.quality_grades?.name || NOT_AVAILABLE}
-            </span>
-          </div>
-
-          <div className="space-y-0.5">
-            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-              Net Quantity
-            </span>
-            <span className="font-mono font-bold text-emerald-700">
-              {quantityMt.toFixed(3)} MT ({quantityKg.toLocaleString('en-IN')} kg)
-            </span>
-          </div>
-        </div>
-
-        {/* Editable Form */}
-        <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
-          {/* Rates Inputs (Invoice rate; Agreed rate is strictly Admin-only) */}
-          <div className={isAdmin ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
-            <div className="space-y-1">
-              <label htmlFor="modal-bill-rate" className="font-bold text-zinc-700 block">
-                Invoice rate (₹/kg) <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="modal-bill-rate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  placeholder="e.g. 34.90"
-                  value={billRate}
-                  onChange={(e) =>
-                    setBillRate(e.target.value === '' ? '' : Number(e.target.value))
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm tabular-nums shadow-2xs focus:ring-2 focus:ring-primary/30 focus:border-primary"
-                />
-              </div>
-              <span className="text-[10px] text-zinc-400">Rate printed on invoice</span>
-            </div>
-
-            {isAdmin && (
-              <div className="space-y-1">
-                <label htmlFor="modal-sauda-rate" className="font-bold text-zinc-700 block">
-                  Agreed rate (₹/kg) {!unrated && <span className="text-rose-500">*</span>}
-                </label>
-                <div className="relative">
-                  <input
-                    id="modal-sauda-rate"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required={!unrated}
-                    placeholder="e.g. 35.00"
-                    value={saudaRate}
-                    onChange={(e) =>
-                      setSaudaRate(e.target.value === '' ? '' : Number(e.target.value))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono font-bold text-zinc-900 text-sm tabular-nums shadow-2xs focus:ring-2 focus:ring-primary/30 focus:border-primary"
-                  />
-                </div>
-                <span className="text-[10px] text-zinc-400">Agreed procurement deal rate</span>
-              </div>
-            )}
-          </div>
-
-          {/* Live Calculated Variance Banner (Admin-only) */}
-          {isAdmin && (
-            <div className="p-3.5 rounded-xl bg-primary-50/70 border border-primary-200 tabular-nums">
-                <span className="text-[10px] uppercase font-bold text-primary-900 tracking-wider block">
-                  Rate Difference
-                </span>
-                <span className="font-mono text-xs font-bold text-primary-700">
-                  {unrated && saudaRate === '' ? NOT_RATED : bothRates ? `₹${rateDiff.toFixed(2)} / kg` : '—'}
-                </span>
-            </div>
-          )}
-
-          {/* What is owed, paid and left */}
-          {balance && (
-            <dl className="flex justify-between gap-3 text-sm tabular-nums">
-              <div><dt className="text-zinc-600">Owed</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.owed)}</dd></div>
-              <div><dt className="text-zinc-600">{balance.direction === 'RECEIVE' ? 'Received' : 'Paid'}</dt><dd className="font-semibold text-zinc-900">{formatCurrency(item.amount_paid ?? 0)}</dd></div>
-              <div><dt className="text-zinc-600">Left</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.left)}</dd></div>
-            </dl>
-          )}
-
-          {/* Notes */}
-          <div className="space-y-1">
-            <label htmlFor="modal-notes" className="font-bold text-zinc-700 block">
-              Notes / Audit Remarks
-            </label>
+        <div className={isAdmin ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : ''}>
+          <Field label="Invoice rate (₹/kg)" htmlFor="modal-bill-rate" required help="Rate printed on invoice">
             <input
-              id="modal-notes"
-              type="text"
-              placeholder="e.g. Cleared against Oct settlement batch"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 shadow-2xs focus:ring-2 focus:ring-blue-500/30"
+              id="modal-bill-rate"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              value={billRate}
+              onChange={(e) => setBillRate(e.target.value === '' ? '' : Number(e.target.value))}
+              className={input(false, 'text-right tabular-nums')}
             />
-          </div>
+          </Field>
+          {isAdmin && (
+            <Field label="Agreed rate (₹/kg)" htmlFor="modal-sauda-rate" required={!unrated} help="Agreed procurement deal rate">
+              <input
+                id="modal-sauda-rate"
+                type="number"
+                step="0.01"
+                min="0"
+                required={!unrated}
+                value={saudaRate}
+                onChange={(e) => setSaudaRate(e.target.value === '' ? '' : Number(e.target.value))}
+                className={input(false, 'text-right tabular-nums')}
+              />
+            </Field>
+          )}
+        </div>
 
-          {/* Modal Actions */}
-          <div className="pt-3 border-t border-zinc-200 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSaving}
-              className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 font-semibold hover:bg-zinc-50 transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{isSaving ? 'Saving...' : 'Save rates'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {isAdmin && (
+          <p className="flex justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm tabular-nums">
+            <span className="text-slate-600">Rate Difference</span>
+            <span className="font-semibold text-slate-900">
+              {unrated && saudaRate === '' ? NOT_RATED : bothRates ? `₹${rateDiff.toFixed(2)} / kg` : '—'}
+            </span>
+          </p>
+        )}
+
+        {/* What is owed, paid and left */}
+        {balance && (
+          <dl className="flex justify-between gap-3 text-sm tabular-nums">
+            <div><dt className="text-zinc-600">Owed</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.owed)}</dd></div>
+            <div><dt className="text-zinc-600">{balance.direction === 'RECEIVE' ? 'Received' : 'Paid'}</dt><dd className="font-semibold text-zinc-900">{formatCurrency(item.amount_paid ?? 0)}</dd></div>
+            <div><dt className="text-zinc-600">Left</dt><dd className="font-semibold text-zinc-900">{formatCurrency(balance.left)}</dd></div>
+          </dl>
+        )}
+
+        <Field label="Notes / Audit Remarks" htmlFor="modal-notes">
+          <input id="modal-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={input()} />
+        </Field>
+      </form>
+    </Dialog>
   )
 }
-

@@ -11,6 +11,8 @@ import { ErrorState } from '@components/ui/ErrorState'
 import { NOT_RATED, excludedNote } from '@lib/agreedRate'
 import { aggregateAgreedRates, agreedRateExportRows, agreedRateTotals, toAgreedRateDeal, varianceFigures, type AgreedRateDeal } from '@lib/agreedRateReport'
 import { AgreedRateDrillDown, AvgBilledCell, VarianceCell } from '@components/reports/AgreedRateDrillDown'
+import { CardTable } from '@components/ui/CardTable'
+import { button, input } from '@components/ui/styles'
 import { PageHeader } from '@components/ui/PageHeader'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 
@@ -106,12 +108,11 @@ export function SaudaRateReport() {
     exportToCSV(exportData, `Sauda_Rate_Report_${dateFrom}_to_${dateTo}`)
   }
 
-  const lab = 'mb-1 block text-sm font-medium text-slate-700'
-  const inp =
-    'h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30'
+  const lab = 'mb-1 block text-sm font-medium text-slate-800'
+  const inp = input(false, 'md:h-9')
   const money = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const plain = (n: number | null) => (n === null ? NOT_RATED : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-  const th = 'px-3 py-2 text-sm font-medium text-slate-700'
+  const th = 'px-2.5 py-2.5 text-sm font-medium text-slate-700'
 
   return (
     <div className="space-y-4">
@@ -132,7 +133,7 @@ export function SaudaRateReport() {
               type="button"
               onClick={loadData}
               disabled={loading}
-              className="h-[38px] cursor-pointer rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              className={button()}
             >
               Refresh
             </button>
@@ -140,7 +141,7 @@ export function SaudaRateReport() {
               type="button"
               onClick={handleExportCSV}
               disabled={!!loadError}
-              className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] cursor-pointer rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
+              className={button()}
             >
               Export CSV
             </button>
@@ -150,7 +151,7 @@ export function SaudaRateReport() {
 
       <div className="flex flex-wrap items-end gap-4 print:hidden">
         <DateRangePicker value={{ from: dateFrom, to: dateTo }} onChange={(r) => { setDateFrom(r.from); setDateTo(r.to) }} />
-        <div className="w-56">
+        <div className="w-full sm:w-56">
           <label htmlFor="r-grade" className={lab}>Grade</label>
           <select id="r-grade" value={selectedGrade} onChange={(e) => setSelectedGrade(e.target.value)} className={inp}>
             <option value="all">All grades</option>
@@ -159,7 +160,7 @@ export function SaudaRateReport() {
             ))}
           </select>
         </div>
-        <div className="w-56">
+        <div className="w-full sm:w-56">
           <label htmlFor="r-search" className={lab}>Search</label>
           <input id="r-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Grade or HSN" className={inp} />
         </div>
@@ -177,15 +178,15 @@ export function SaudaRateReport() {
       ) : loadError ? (
         <ErrorState title="Could not load the report" error={loadError} onRetry={loadData} />
       ) : aggregatedRows.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs py-12 text-center">
+        <div className="rounded-xl border border-slate-200 bg-white py-12 text-center">
           <p className="text-base font-semibold text-slate-900">No deals in this range</p>
           <p className="mt-1 text-sm text-slate-600">Change the dates or clear the grade and search.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
-          <table className="w-full border-collapse text-sm tabular-nums">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <CardTable className="tabular-nums">
             <thead>
-              <tr className="border-b border-slate-200 text-left">
+              <tr className="border-b border-slate-200 bg-slate-50 text-left">
                 <th className={th}>Grade</th>
                 <th className={th}>HSN</th>
                 <th className={`${th} text-right`}>Deals</th>
@@ -206,23 +207,23 @@ export function SaudaRateReport() {
                 return (
                 <Fragment key={row.scrapGradeName}>
                 <tr onClick={toggle} className="cursor-pointer hover:bg-slate-50">
-                  <td className="px-3 py-2 text-slate-900">
-                    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle() }} className="print-keep inline-flex items-center gap-1 text-left font-medium text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40">
+                  <td className="px-2.5 py-2 text-slate-900">
+                    <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle() }} className="print-keep inline-flex items-center gap-1 text-left font-medium text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                       <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
                       {row.scrapGradeName}
                     </button>
                   </td>
-                  <td className="px-3 py-2 font-id text-slate-700">{row.hsnCode}</td>
-                  <td className="px-3 py-2 text-right">{row.totalDeals}</td>
-                  <td className="px-3 py-2 text-right">{row.totalVolumeMt.toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right">{plain(row.minSaudaRate)}</td>
-                  <td className="px-3 py-2 text-right">{plain(row.maxSaudaRate)}</td>
-                  <td className="px-3 py-2 text-right">{plain(row.weightedAvgSaudaRate)}
-                    {row.unratedDeals > 0 && row.weightedAvgSaudaRate !== null && <div className="text-xs text-slate-500">{excludedNote(row.unratedDeals)}</div>}
+                  <td className="px-2.5 py-2 font-id text-slate-700">{row.hsnCode}</td>
+                  <td className="px-2.5 py-2 text-right">{row.totalDeals}</td>
+                  <td className="px-2.5 py-2 text-right">{row.totalVolumeMt.toFixed(3)}</td>
+                  <td className="px-2.5 py-2 text-right">{plain(row.minSaudaRate)}</td>
+                  <td className="px-2.5 py-2 text-right">{plain(row.maxSaudaRate)}</td>
+                  <td className="px-2.5 py-2 text-right">{plain(row.weightedAvgSaudaRate)}
+                    {row.unratedDeals > 0 && row.weightedAvgSaudaRate !== null && <div className="text-[13px] text-slate-600">{excludedNote(row.unratedDeals)}</div>}
                   </td>
-                  <td className="px-3 py-2 text-right"><AvgBilledCell deals={rowDeals} /></td>
-                  <td className="px-3 py-2 text-right"><VarianceCell v={varianceFigures(rowDeals)} /></td>
-                  <td className="px-3 py-2 text-right">{row.weightedAvgSaudaRate === null ? NOT_RATED : row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td className="px-2.5 py-2 text-right"><AvgBilledCell deals={rowDeals} /></td>
+                  <td className="px-2.5 py-2 text-right"><VarianceCell v={varianceFigures(rowDeals)} /></td>
+                  <td className="px-2.5 py-2 text-right">{row.weightedAvgSaudaRate === null ? NOT_RATED : row.totalTurnoverValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 </tr>
                 {open && (
                   <tr>
@@ -235,17 +236,17 @@ export function SaudaRateReport() {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
-                <td colSpan={2} className="px-3 py-2">Total ({aggregatedRows.length} grades)</td>
-                <td className="px-3 py-2 text-right">{kpis.totalDeals}</td>
-                <td className="px-3 py-2 text-right">{kpis.totalVolume.toFixed(3)}</td>
+                <td colSpan={2} className="px-2.5 py-2">Total ({aggregatedRows.length} grades)</td>
+                <td className="px-2.5 py-2 text-right">{kpis.totalDeals}</td>
+                <td className="px-2.5 py-2 text-right">{kpis.totalVolume.toFixed(3)}</td>
                 <td colSpan={2}></td>
-                <td className="px-3 py-2 text-right">{plain(kpis.weightedAvgSaudaRate)}</td>
-                <td className="px-3 py-2 text-right"><AvgBilledCell deals={filteredDeals} /></td>
-                <td className="px-3 py-2 text-right"><VarianceCell v={varianceFigures(filteredDeals)} /></td>
-                <td className="px-3 py-2 text-right">{kpis.totalTurnover.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td className="px-2.5 py-2 text-right">{plain(kpis.weightedAvgSaudaRate)}</td>
+                <td className="px-2.5 py-2 text-right"><AvgBilledCell deals={filteredDeals} /></td>
+                <td className="px-2.5 py-2 text-right"><VarianceCell v={varianceFigures(filteredDeals)} /></td>
+                <td className="px-2.5 py-2 text-right">{kpis.totalTurnover.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               </tr>
             </tfoot>
-          </table>
+          </CardTable>
         </div>
       )}
     </div>

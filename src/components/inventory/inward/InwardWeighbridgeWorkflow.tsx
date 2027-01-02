@@ -14,6 +14,7 @@ import { useRateUnit } from '../../../hooks/usePartyRates'
 import { useInvalidatePartyAutofill, usePartyAutofill } from '@hooks/usePartyAutofill'
 import { computeAutofillPatch, lastTransporterByLorry, plateKey } from '@lib/partyAutofill'
 import { ErrorState } from '@components/ui/ErrorState'
+import { button } from '@components/ui/styles'
 import { InwardQuickForm } from './InwardQuickForm'
 import { WeighbridgeSlipDocument } from './PrintableWeighbridgeSlip'
 import type {
@@ -344,12 +345,12 @@ export function InwardWeighbridgeWorkflow() {
       {savedRecord && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white shadow-xs px-4 py-2.5 print:hidden"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-300 bg-green-50 px-4 py-2.5 print:hidden"
         >
-          <p className="flex items-center gap-2 text-[13px] text-slate-800">
+          <p className="flex items-center gap-2 text-sm text-slate-900">
             <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
             Saved. Slip ready.{' '}
-            <span className="font-id text-slate-600 tabular-nums">
+            <span className="font-id text-slate-700 tabular-nums">
               {savedRecord.lorryNumber} · {formatISTDate(savedRecord.transactionDate)} · {savedRecord.netWeightMt.toFixed(3)} MT
             </span>
           </p>
@@ -357,9 +358,9 @@ export function InwardWeighbridgeWorkflow() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-700"
+              className={button()}
             >
-              <Printer className="h-4 w-4" />
+              <Printer className="h-4 w-4" aria-hidden="true" />
               Print slip
             </button>
             <button
@@ -368,7 +369,7 @@ export function InwardWeighbridgeWorkflow() {
                 setSavedRecord(null)
                 setTimeout(() => document.querySelector<HTMLElement>('[data-seq="1"]')?.focus(), 30)
               }}
-              className="h-8 rounded-md border border-slate-300 px-3 text-[13px] text-slate-700 hover:bg-slate-50"
+              className={button()}
             >
               Add another
             </button>

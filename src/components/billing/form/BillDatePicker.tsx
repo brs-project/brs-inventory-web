@@ -1,8 +1,7 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useState, useMemo, useRef, useEffect, useId } from 'react'
 import {
   format,
   isSameDay,
-  isSameMonth,
   addMonths,
   subMonths,
   subDays,
@@ -17,6 +16,7 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react'
+import { day as dayClass, iconButton } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 
 export interface BillDatePickerProps {
@@ -28,6 +28,9 @@ export interface BillDatePickerProps {
   className?: string
   helperText?: string
 }
+
+const quick = (on: boolean) =>
+  cn('inline-flex h-11 cursor-pointer items-center rounded-md px-2 text-[13px] font-medium text-primary hover:underline md:h-7', on && 'bg-primary-50 font-semibold')
 
 export function BillDatePicker({
   label = 'Date',
@@ -99,20 +102,23 @@ export function BillDatePicker({
     setOpen(false)
   }
 
+  const id = useId()
+
   return (
-    <div ref={ref} className={cn('relative select-none', className)}>
+    <div ref={ref} className={cn('relative', className)}>
       <div className="mb-1 flex items-center justify-between">
-        <label className="text-sm font-medium text-slate-700">
+        <label htmlFor={id} className="text-sm font-medium text-slate-800">
           {label}
           {required && <span className="text-red-600 ml-0.5">*</span>}
         </label>
         {helperText && (
-          <span className="text-xs text-slate-400 italic">{helperText}</span>
+          <span className="text-[13px] text-slate-600">{helperText}</span>
         )}
       </div>
 
       <div className="relative">
         <button
+          id={id}
           type="button"
           onClick={() => {
             const initialPickerDate = dateValue && dateValue.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) <= today
@@ -122,7 +128,7 @@ export function BillDatePicker({
             setOpen(!open)
           }}
           className={cn(
-            'w-full h-10 px-3 border rounded-md flex items-center justify-between bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 text-sm',
+            'w-full h-11 md:h-10 px-3 border rounded-lg flex items-center justify-between bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 text-sm',
             error
               ? 'border-red-600'
               : open
@@ -139,29 +145,18 @@ export function BillDatePicker({
         </button>
 
         {/* Quick Date Chips below */}
-        <div className="flex items-center gap-2 mt-1.5 text-xs">
+        <div className="mt-1 flex items-center gap-2">
           <button
             type="button"
             onClick={() => handleSelectDate(new Date())}
-            className={cn(
-              'text-xs font-medium px-2 py-0.5 rounded cursor-pointer transition-colors',
-              isSameDay(dateValue, new Date())
-                ? 'text-indigo-700 font-semibold'
-                : 'text-slate-600 hover:underline'
-            )}
+            className={quick(isSameDay(dateValue, new Date()))}
           >
             Today
           </button>
-          <span className="text-slate-300">&bull;</span>
           <button
             type="button"
             onClick={() => handleSelectDate(subDays(new Date(), 1))}
-            className={cn(
-              'text-xs font-medium px-2 py-0.5 rounded cursor-pointer transition-colors',
-              isSameDay(dateValue, subDays(new Date(), 1))
-                ? 'text-indigo-700 font-semibold'
-                : 'text-slate-600 hover:underline'
-            )}
+            className={quick(isSameDay(dateValue, subDays(new Date(), 1)))}
           >
             Yesterday
           </button>
@@ -169,39 +164,41 @@ export function BillDatePicker({
 
         {/* Popover Calendar */}
         {open && (
-          <div className="absolute left-0 top-full mt-1.5 z-50 bg-white rounded-md shadow-lg border border-slate-200 p-3 w-68 animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute left-0 top-full mt-1.5 z-50 bg-white rounded-md shadow-lg border border-slate-200 p-3 w-72 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-sm font-semibold text-slate-900">
                 {format(currentMonth, 'MMMM yyyy')}
               </span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-                  className="p-1 rounded-md hover:bg-slate-100 text-slate-600 cursor-pointer"
+                  aria-label="Previous month"
+                  className={iconButton()}
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   disabled={isNextMonthInFuture}
                   onClick={() => !isNextMonthInFuture && setCurrentMonth(addMonths(currentMonth, 1))}
                   className={cn(
-                    'p-1 rounded-md transition',
+                    iconButton(),
                     isNextMonthInFuture
-                      ? 'opacity-30 cursor-not-allowed pointer-events-none text-slate-300'
+                      ? 'pointer-events-none opacity-30'
                       : 'hover:bg-slate-100 text-slate-600 cursor-pointer'
                   )}
+                  aria-label="Next month"
                   title={isNextMonthInFuture ? 'Future months are disabled' : 'Next month'}
                 >
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-7 gap-1 text-center mb-1">
               {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-                <span key={d} className="text-[10px] font-bold text-slate-400">
+                <span key={d} className="text-xs font-medium text-slate-600">
                   {d}
                 </span>
               ))}
@@ -213,7 +210,6 @@ export function BillDatePicker({
                 const isFuture = dayStr > today
                 const isSelected = isSameDay(day, dateValue)
                 const isCurrentDay = isToday(day)
-                const isCurrMonth = isSameMonth(day, currentMonth)
 
                 return (
                   <button
@@ -224,18 +220,8 @@ export function BillDatePicker({
                       if (isFuture) return
                       handleSelectDate(day)
                     }}
-                    className={cn(
-                      'h-7 w-7 rounded-md text-xs font-medium flex items-center justify-center transition',
-                      isFuture
-                        ? 'text-gray-300 cursor-not-allowed pointer-events-none opacity-40 select-none'
-                        : !isCurrMonth
-                        ? 'text-slate-300 hover:bg-slate-100 cursor-pointer'
-                        : isSelected
-                        ? 'bg-indigo-600 text-white font-bold shadow-2xs cursor-pointer'
-                        : isCurrentDay
-                        ? 'bg-amber-50 text-indigo-700 font-bold border border-indigo-700 cursor-pointer'
-                        : 'text-slate-700 hover:bg-slate-100 cursor-pointer'
-                    )}
+                    aria-label={format(day, 'dd MMM yyyy')}
+                    className={dayClass(isFuture ? 'off' : isSelected ? 'on' : isCurrentDay ? 'today' : 'plain')}
                   >
                     {format(day, 'd')}
                   </button>
@@ -247,16 +233,17 @@ export function BillDatePicker({
               <button
                 type="button"
                 onClick={() => handleSelectDate(new Date())}
-                className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                className="inline-flex h-11 items-center px-1 text-sm font-medium text-primary hover:underline cursor-pointer md:h-9"
               >
                 Today
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Close the calendar"
+                className={iconButton()}
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -264,7 +251,7 @@ export function BillDatePicker({
       </div>
 
       {error && (
-        <p className="text-xs text-red-500 flex items-center gap-1 mt-1">
+        <p className="text-[13px] text-red-700 flex items-center gap-1 mt-1">
           <AlertCircle className="w-3.5 h-3.5" /> {error}
         </p>
       )}

@@ -1,8 +1,11 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@components/ui/PageHeader'
+import { Tabs } from '@components/ui/Tabs'
+import { button } from '@components/ui/styles'
 import { StatusDot } from '@components/ui/StatusDot'
 import { RowMenu, type RowMenuItem } from '@components/ui/RowMenu'
 import { AddGradeRow } from '@components/master/AddGradeRow'
@@ -13,7 +16,6 @@ import { GradeModal } from '@components/master/GradeModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
 import { useParties, useTransporters, useQualities } from '@hooks/useMasterData'
 import { useAuth } from '@hooks/useAuth'
-import { cn } from '@lib/utils'
 import { canSeeMoney } from '@lib/permissions'
 import type { Transporter } from '@types'
 import type { PartyModel } from '@/services/partiesService'
@@ -188,22 +190,23 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
 
   const partyColumns = useMemo<ColumnDef<PartyModel>[]>(
     () => {
-      const dash = <span className="text-zinc-400">—</span>
+      const dash = <span className="text-slate-500">—</span>
       return [
         {
           accessorKey: 'party_code',
           header: 'Code',
           cell: ({ row }) => (
-            <span className="font-id text-sm text-zinc-700">{row.original.party_code || row.original.code}</span>
+            <span className="whitespace-nowrap font-id text-sm text-slate-800">{row.original.party_code || row.original.code}</span>
           ),
         },
         {
           accessorKey: 'party_name',
           header: 'Party',
+          meta: { title: true },
           cell: ({ row }) => {
             const name = row.original.party_name || row.original.name
             return (
-              <span className="block max-w-[260px] truncate text-sm font-medium text-zinc-900" title={name}>
+              <span className="block max-w-[260px] truncate text-sm font-medium text-slate-900" title={name}>
                 {name}
               </span>
             )
@@ -217,7 +220,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             const label = [types.includes('BUYER') && 'Buyer', types.includes('SELLER') && 'Seller']
               .filter(Boolean)
               .join(' / ')
-            return <span className="text-sm text-zinc-700">{label || '—'}</span>
+            return <span className="text-sm text-slate-800">{label || '—'}</span>
           },
         },
         {
@@ -225,7 +228,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           header: 'GSTIN',
           cell: ({ row }) => {
             const gst = row.original.gst_number || row.original.gstin
-            return gst ? <span className="font-id text-sm text-zinc-700">{gst}</span> : dash
+            return gst ? <span className="whitespace-nowrap font-id text-sm text-slate-800">{gst}</span> : dash
           },
         },
         {
@@ -235,7 +238,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           cell: ({ row }) => {
             const contact = row.original.contact_person || row.original.contactPerson
             return contact ? (
-              <span className="block max-w-[160px] truncate text-sm text-zinc-700" title={contact}>
+              <span className="block max-w-[160px] truncate text-sm text-slate-800" title={contact}>
                 {contact}
               </span>
             ) : (
@@ -252,7 +255,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             if (!phone) return dash
             const shown = /^\d{10}$/.test(phone) ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone
             return (
-              <a href={'tel:' + phone} className="text-sm tabular-nums whitespace-nowrap text-zinc-700 hover:underline underline-offset-2">
+              <a href={'tel:' + phone} className="text-sm tabular-nums whitespace-nowrap text-slate-800 hover:underline underline-offset-2">
                 {shown}
               </a>
             )
@@ -262,7 +265,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           id: 'city',
           header: 'City',
           accessorFn: (p) => p.city || '',
-          cell: ({ row }) => (row.original.city ? <span className="text-sm text-zinc-700">{row.original.city}</span> : dash),
+          cell: ({ row }) => (row.original.city ? <span className="text-sm text-slate-800">{row.original.city}</span> : dash),
         },
         {
           accessorKey: 'is_active',
@@ -339,7 +342,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
 
   const transporterColumns = useMemo<ColumnDef<Transporter>[]>(
     () => {
-      const dash = <span className="text-zinc-400">—</span>
+      const dash = <span className="text-slate-500">—</span>
 
       const tripCell = (count: number, to: string, label: string) =>
         count > 0 ? (
@@ -352,20 +355,21 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             {count}
           </Link>
         ) : (
-          <span className="tabular-nums text-sm text-zinc-400">0</span>
+          <span className="tabular-nums text-sm text-slate-500">0</span>
         )
 
       return [
         {
           accessorKey: 'name',
           header: 'Transporter',
+          meta: { title: true },
           cell: ({ row }) => (
             <div className="min-w-0 max-w-[260px]">
-              <span className="block truncate text-sm font-medium text-zinc-900" title={row.original.name}>
+              <span className="block truncate text-sm font-medium text-slate-900" title={row.original.name}>
                 {row.original.name}
               </span>
               {row.original.gstin && (
-                <span className="block font-mono text-[11px] leading-4 text-zinc-500">{row.original.gstin}</span>
+                <span className="block font-id text-[13px] leading-4 text-slate-600">{row.original.gstin}</span>
               )}
             </div>
           ),
@@ -376,7 +380,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           enableSorting: false,
           cell: ({ row }) =>
             row.original.contact_person ? (
-              <span className="block max-w-[180px] truncate text-sm text-zinc-700" title={row.original.contact_person}>
+              <span className="block max-w-[180px] truncate text-sm text-slate-800" title={row.original.contact_person}>
                 {row.original.contact_person}
               </span>
             ) : (
@@ -394,7 +398,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             return (
               <a
                 href={'tel:' + phone}
-                className="text-sm tabular-nums text-zinc-700 whitespace-nowrap hover:text-indigo-700 hover:underline underline-offset-2"
+                className="text-sm tabular-nums text-slate-800 whitespace-nowrap hover:text-indigo-700 hover:underline underline-offset-2"
               >
                 {shown}
               </a>
@@ -410,7 +414,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             if (!city && !state) return dash
             const text = `${city || '—'}, ${state || '—'}`
             return (
-              <span className="block max-w-[200px] truncate text-sm text-zinc-700" title={text}>
+              <span className="block max-w-[200px] truncate text-sm text-slate-800" title={text}>
                 {text}
               </span>
             )
@@ -510,14 +514,15 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         accessorKey: 'quality_code',
         header: 'Code',
         cell: ({ row }) => (
-          <span className="font-id text-sm text-zinc-700">{row.original.quality_code || row.original.name}</span>
+          <span className="whitespace-nowrap font-id text-sm text-slate-800">{row.original.quality_code || row.original.name}</span>
         ),
       },
       {
         accessorKey: 'quality_name',
         header: 'Grade',
+          meta: { title: true },
         cell: ({ row }) => (
-          <span className="block max-w-[240px] truncate text-sm font-medium text-zinc-900">
+          <span className="block max-w-[240px] truncate text-sm font-medium text-slate-900">
             {row.original.quality_name || row.original.name}
           </span>
         ),
@@ -526,7 +531,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         accessorKey: 'hsn_code',
         header: 'HSN',
         cell: ({ row }) => (
-          <span className="text-sm tabular-nums text-zinc-700">
+          <span className="text-sm tabular-nums text-slate-800">
             {row.original.hsn_code || row.original.hsnCode || '—'}
           </span>
         ),
@@ -538,7 +543,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         cell: ({ row }) => {
           const rate = Number(row.original.default_rate_per_kg ?? (row.original as any).defaultRatePerKg ?? 0)
           return (
-            <span className="text-sm tabular-nums text-zinc-900">
+            <span className="text-sm tabular-nums text-slate-900">
               {rate > 0 ? rate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
             </span>
           )
@@ -550,7 +555,7 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
         meta: { align: 'right' },
         cell: ({ row }) => {
           const stockMt = Number(row.original.current_stock_mt ?? (row.original as any).currentStockMt ?? 0)
-          return <span className="text-sm tabular-nums text-zinc-900">{stockMt.toFixed(3)}</span>
+          return <span className="text-sm tabular-nums text-slate-900">{stockMt.toFixed(3)}</span>
         },
       },
       {
@@ -632,6 +637,9 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
       : activeTab === 'transporters'
       ? 'Add transporter'
       : 'Add grade'
+
+  /** Grades are added in the row above their table. A list that did not load cannot be added to: the next code would be wrong. */
+  const canAdd = canEditMaster && ((activeTab === 'parties' && !partiesFailed) || (activeTab === 'transporters' && !transportersFailed))
 
   // =========================================================================
   // 7. SAVE HANDLERS
@@ -722,39 +730,28 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
   }[activeTab]
 
   return (
-    <div className="space-y-5 select-none pb-12">
-      {/* Dynamic Header */}
-      <PageHeader title={tabConfig.title} subtitle={tabConfig.subtitle} className="pb-0 mb-0 border-b-0" />
+    <div className="space-y-4">
+      <PageHeader
+        title={tabConfig.title}
+        subtitle={tabConfig.subtitle}
+        actions={canAdd && (
+          <button type="button" onClick={handleOpenAdd} className={button('main')}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {addButtonLabel}
+          </button>
+        )}
+      />
 
-      {/* Section tabs */}
-      <div role="tablist" aria-label="Master data" className="flex items-center gap-6 border-b border-zinc-200">
-        {(
-          [
-            { id: 'parties', label: 'Parties', count: noPartyCount ? null : tradingPartyStats.total },
-            { id: 'transporters', label: 'Transporters', count: noTransporterCount ? null : transporterStats.total },
-            { id: 'grades', label: 'Grades', count: noGradeCount ? null : qualityStats.total },
-          ] as const
-        ).map((tab) => {
-          const isCurrent = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isCurrent}
-              onClick={() => handleTabChange(tab.id)}
-              className={cn(
-                'inline-flex items-center gap-2 -mb-px border-b-2 px-0.5 py-2.5 text-sm font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 rounded-sm',
-                isCurrent
-                  ? 'border-indigo-600 text-zinc-900'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-800'
-              )}
-            >
-              <span>{tab.count === null ? tab.label : `${tab.label} (${tab.count})`}</span>
-            </button>
-          )
-        })}
-      </div>
+      <Tabs
+        label="Master data"
+        active={activeTab}
+        onChange={handleTabChange}
+        tabs={[
+          { id: 'parties', label: noPartyCount ? 'Parties' : `Parties (${tradingPartyStats.total})` },
+          { id: 'transporters', label: noTransporterCount ? 'Transporters' : `Transporters (${transporterStats.total})` },
+          { id: 'grades', label: noGradeCount ? 'Grades' : `Grades (${qualityStats.total})` },
+        ]}
+      />
 
       {/* =========================================================================
           ACTIVE TAB DATA TABLE
@@ -766,7 +763,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           isLoading={loadingParties}
           loadError={partiesFailed ? 'The parties could not be loaded. Check the connection.' : undefined}
           onRetry={() => void reloadParties()}
-          variant="flat"
           searchPlaceholder="Search name, code, GSTIN, phone, city"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -777,8 +773,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: tradingPartyStats.active,
             inactive: tradingPartyStats.inactive,
           }}
-          onAdd={canEditMaster && !partiesFailed ? handleOpenAdd : undefined}
-          addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No parties match.' : 'No parties yet.'}
           emptyDescription=""
         />
@@ -791,7 +785,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           isLoading={loadingTransporters}
           loadError={transportersFailed ? 'The transporters could not be loaded. Check the connection.' : undefined}
           onRetry={() => void reloadTransporters()}
-          variant="flat"
           searchPlaceholder="Search name, contact, phone, GSTIN"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -802,8 +795,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: transporterStats.active,
             inactive: transporterStats.inactive,
           }}
-          onAdd={canEditMaster && !transportersFailed ? handleOpenAdd : undefined}
-          addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No transporters match.' : 'No transporters yet.'}
           emptyDescription=""
         />
@@ -820,7 +811,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
           isLoading={loadingQualities}
           loadError={gradesFailed ? 'The grades could not be loaded. Check the connection.' : undefined}
           onRetry={() => void reloadGrades()}
-          variant="flat"
           searchPlaceholder="Search grade, code, HSN"
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -831,8 +821,6 @@ export function MasterHub({ initialTab, defaultTab }: MasterHubProps) {
             active: qualityStats.active,
             inactive: qualityStats.inactive,
           }}
-          onAdd={undefined}
-          addButtonLabel={addButtonLabel}
           emptyTitle={searchQuery || statusFilter !== 'all' ? 'No grades match.' : 'No grades yet.'}
           emptyDescription=""
         />

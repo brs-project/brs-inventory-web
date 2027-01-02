@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { format } from 'date-fns'
-import { ClipboardList, ChevronDown, ChevronUp, Scale } from 'lucide-react'
+import { ClipboardList, ChevronDown, ChevronUp } from 'lucide-react'
+import { Badge } from '@components/ui/Badge'
+import { iconButton } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 import { FormCompletion } from './FormCompletion'
 import type { Party, Quality } from '@types'
@@ -54,30 +56,26 @@ export function TransactionPreview({
   const inwardNum = Number(inwardWeight) || 0
 
   return (
-    <div className="bg-white rounded-xl border border-zinc-200/90 shadow-xs overflow-hidden select-none">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {/* Panel Header */}
       <div
         onClick={onToggleMobile}
         className="bg-zinc-50/90 border-b border-zinc-200 px-4 sm:px-5 py-3.5 flex items-center justify-between cursor-pointer lg:cursor-default"
       >
         <div className="flex items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-zinc-500" />
+          <ClipboardList className="h-4 w-4 text-slate-600" />
           <h3 className="text-sm font-semibold text-zinc-800 tracking-tight">
             Transaction Preview
           </h3>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-md">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Live
-          </span>
-
           {/* Mobile Accordion Toggle Icon */}
           <button
             type="button"
-            className="lg:hidden p-1 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+            className={iconButton('-my-2 -mr-2 lg:hidden')}
             aria-label="Toggle preview"
+            aria-expanded={isMobileOpen}
           >
             {isMobileOpen ? (
               <ChevronUp className="h-4 w-4" />
@@ -92,64 +90,49 @@ export function TransactionPreview({
       <div className={cn('p-4 sm:p-5 space-y-4', !isMobileOpen && 'hidden lg:block')}>
         {/* Basic Details */}
         <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-            CONSIGNMENT METADATA
+          <h4 className="mb-2 text-[13px] font-semibold text-slate-900">
+            Consignment
           </h4>
-          <div className="space-y-1.5 text-xs">
+          <div className="space-y-1 text-sm">
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Date:</span>
+              <span className="text-slate-600">Date:</span>
               <span className="font-medium text-zinc-800">
-                {date ? format(date, 'dd MMM yyyy') : <span className="text-zinc-300 italic">—</span>}
+                {date ? format(date, 'dd MMM yyyy') : <span className="text-slate-600">—</span>}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Party:</span>
+              <span className="text-slate-600">Party:</span>
               <span className="font-medium text-zinc-800 text-right truncate max-w-[190px]">
                 {selectedParty ? (
                   `${selectedParty.party_name} (${selectedParty.party_code})`
                 ) : (
-                  <span className="text-zinc-300 italic">— (not selected)</span>
+                  <span className="text-slate-600">— (not selected)</span>
                 )}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Quality:</span>
+              <span className="text-slate-600">Quality:</span>
               <span className="font-medium text-zinc-800 text-right truncate max-w-[190px]">
                 {selectedQuality ? (
                   `${selectedQuality.quality_name}`
                 ) : (
-                  <span className="text-zinc-300 italic">— (not selected)</span>
+                  <span className="text-slate-600">— (not selected)</span>
                 )}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Bill No:</span>
+              <span className="text-slate-600">Bill No:</span>
               <span className="font-mono font-medium text-zinc-800">
-                {billNumber || <span className="text-zinc-300 italic">—</span>}
+                {billNumber || <span className="text-slate-600">—</span>}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Status:</span>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded text-[11px]',
-                  status === 'completed'
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                )}
-              >
-                <span
-                  className={cn(
-                    'w-1.5 h-1.5 rounded-full',
-                    status === 'completed' ? 'bg-emerald-500' : 'bg-amber-500'
-                  )}
-                />
-                {status === 'completed' ? 'Completed' : 'Draft'}
-              </span>
+              <span className="text-slate-600">Status:</span>
+              <Badge tone={status === 'completed' ? 'done' : 'off'}>{status === 'completed' ? 'Completed' : 'Draft'}</Badge>
             </div>
           </div>
         </div>
@@ -158,19 +141,19 @@ export function TransactionPreview({
 
         {/* Weight and lorry */}
         <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-            <Scale className="inline h-3.5 w-3.5 text-indigo-600" /> WEIGHT &amp; LORRY
+          <h4 className="mb-2 text-[13px] font-semibold text-slate-900">
+            Weight and lorry
           </h4>
-          <div className="space-y-1.5 text-xs">
+          <div className="space-y-1 text-sm">
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">Inward Weight:</span>
-              <span className="font-mono font-semibold tabular-nums text-zinc-800">{inwardNum.toFixed(3)} MT</span>
+              <span className="text-slate-600">Inward Weight:</span>
+              <span className="font-mono font-semibold tabular-nums text-zinc-800">{inwardNum > 0 ? `${inwardNum.toFixed(3)} MT` : '—'}</span>
             </div>
 
             <div className="flex items-center justify-between py-0.5">
-              <span className="text-zinc-500">In Lorry:</span>
+              <span className="text-slate-600">In Lorry:</span>
               <span className="font-mono font-medium text-zinc-800 truncate max-w-[190px]">
-                {vehicleInId || <span className="text-zinc-300 italic">—</span>}
+                {vehicleInId || <span className="text-slate-600">—</span>}
               </span>
             </div>
           </div>

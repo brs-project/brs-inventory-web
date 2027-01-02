@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { input } from '@components/ui/styles'
 import { cn } from '@lib/utils'
 import { INDIAN_STATES, findStateByName } from '@lib/indianStates'
 
@@ -104,16 +105,11 @@ export function StateCombobox({
           onBlur?.()
         }}
         onKeyDown={handleKeyDown}
-        className={cn(
-          'w-full h-9 pl-3 pr-9 text-sm text-zinc-900 placeholder:text-zinc-400 bg-white border rounded-md transition-colors focus:outline-none focus-visible:ring-2',
-          invalid
-            ? 'border-red-500 focus-visible:ring-red-500/20'
-            : 'border-zinc-300 hover:border-zinc-400 focus:border-indigo-600 focus-visible:ring-indigo-600/20'
-        )}
+        className={input(invalid, 'pr-9')}
       />
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+        className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
       />
 
       {open && (
@@ -138,7 +134,7 @@ export function StateCombobox({
                 }}
                 onMouseEnter={() => setActive(i)}
                 className={cn(
-                  'flex cursor-pointer items-center justify-between px-3 py-1.5 text-sm text-zinc-800',
+                  'flex cursor-pointer items-center justify-between px-3 py-2.5 text-sm text-slate-900 md:py-1.5',
                   i === active && 'bg-zinc-100',
                   s.name === selected?.name && 'font-medium text-indigo-700'
                 )}

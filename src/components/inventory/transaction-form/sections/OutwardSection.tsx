@@ -28,9 +28,6 @@ export function OutwardSection({
     <FormSection
       title="Step 3: Outward Dispatch & Gate Reconciliation"
       subtitle="Outgoing dispatch carrier and gate balance comparison against total loadable weight"
-      dotColor="bg-amber-500"
-      badgeText="GATE CLEARANCE"
-      badgeColor="bg-amber-50 text-amber-700 border border-amber-200/60"
     >
       {/* Row 1: Lorry Out & Outward Weight */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

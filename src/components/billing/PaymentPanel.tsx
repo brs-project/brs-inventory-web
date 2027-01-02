@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { formatISTDate } from '@lib/dateUtils'
+import { button, input } from '@components/ui/styles'
 import { formatCurrency } from '@lib/billCalculations'
 import { PAYMENT_MODES, fetchBillPayments, reversePayment, type BillPayment, type BillPayments } from '@/services/paymentService'
 
@@ -44,17 +45,17 @@ export function PaymentPanel({ billId, canReverse, onChanged }: PaymentPanelProp
           {info.entries.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 py-2">
               <div className="min-w-0">
-                <p className={p.reversed ? 'text-zinc-500 line-through' : 'text-zinc-900'}>
+                <p className={p.reversed ? 'text-zinc-600 line-through' : 'text-zinc-900'}>
                   {formatISTDate(p.paid_on)}{p.payment_mode && ` · ${modeLabel(p.payment_mode)}`}{p.utr && <> · <span className="font-id">{p.utr}</span></>}
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-[13px] text-zinc-600">
                   {p.kind === 'REVERSAL' ? `Reversal: ${p.reason}` : p.reversed ? 'Reversed' : 'Recorded'}{p.recorded_by_name && ` · ${p.recorded_by_name}`}
                 </p>
               </div>
               <div className="shrink-0 text-right">
                 <p className="tabular-nums text-zinc-900">{p.kind === 'REVERSAL' && '−'}{formatCurrency(p.amount)}</p>
                 {canReverse && p.kind === 'PAYMENT' && !p.reversed && reversing?.id !== p.id && (
-                  <button type="button" onClick={() => setReversing(p)} aria-label={`Reverse ${formatCurrency(p.amount)}`} className="cursor-pointer text-xs font-medium text-red-600 hover:underline">Reverse</button>
+                  <button type="button" onClick={() => setReversing(p)} aria-label={`Reverse ${formatCurrency(p.amount)}`} className="-mr-2 inline-flex h-11 cursor-pointer items-center px-2 text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>
                 )}
               </div>
             </li>
@@ -95,11 +96,11 @@ function ReverseForm({ payment, onCancel, onDone }: { payment: BillPayment; onCa
       <p className="text-zinc-600">The payment stays in the list, marked as reversed.</p>
       <label htmlFor={id} className="mt-2 block font-medium text-zinc-700">Reason</label>
       <input id={id} type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)}
-        className="mt-1 h-9 w-full rounded-md border border-zinc-300 px-3 focus:outline-none focus:border-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600/30" />
+        className={input(!!error, 'mt-1')} />
       {error && <p role="alert" className="mt-1 text-red-700">{error}</p>}
       <div className="mt-3 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} disabled={saving} className="h-8 cursor-pointer rounded-lg border border-zinc-200 px-3 font-medium text-zinc-800 hover:bg-zinc-50">Cancel</button>
-        <button type="button" onClick={confirm} disabled={saving} className="h-8 cursor-pointer rounded-lg bg-red-600 px-3 font-medium text-white hover:bg-red-700 disabled:opacity-50">Confirm reversal</button>
+        <button type="button" onClick={onCancel} disabled={saving} className={button()}>Cancel</button>
+        <button type="button" onClick={confirm} disabled={saving} className={button('main')}>Confirm reversal</button>
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ export function CapsLockHint({ visible }: { visible: boolean }) {
         <motion.p
           key="caps"
           role="status"
-          className="text-[11px] text-amber-400/80 flex items-center gap-1.5 mt-1"
+          className="text-xs text-amber-300 flex items-center gap-1.5 mt-1"
           initial={{ opacity: 0, y: -4, height: 0 }}
           animate={{ opacity: 1, y: 0, height: 'auto' }}
           exit={{ opacity: 0, y: -4, height: 0 }}

@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { FormSection } from '@components/inventory/transaction-form/FormSection'
 import { Field } from '@components/ui/Field'
+import { button, card, input } from '@components/ui/styles'
 import type { useParties, useQualities, useTransporters } from '@hooks/useMasterData'
 import { cn } from '@lib/utils'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
@@ -53,13 +54,13 @@ function Segmented<T extends string>({
   labelledBy?: string
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex h-10 w-full overflow-hidden rounded-md border border-slate-300">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="inline-flex h-10 w-full overflow-hidden rounded-lg border border-slate-300">
       {options.map((o) => (
         <label
           key={o}
           className={cn(
-            'flex flex-1 cursor-pointer items-center justify-center text-sm font-medium focus-within:ring-2 focus-within:ring-inset focus-within:ring-indigo-500/40',
-            value === o ? 'bg-primary text-white' : 'bg-white text-slate-700 hover:bg-slate-50'
+            'relative flex flex-1 cursor-pointer items-center justify-center text-sm font-medium focus-within:ring-2 focus-within:ring-inset focus-within:ring-indigo-500/40',
+            value === o ? 'bg-primary-50 font-semibold text-primary shadow-[inset_0_0_0_1px_#0F5132]' : 'bg-white text-slate-700 hover:bg-slate-50'
           )}
         >
           <input
@@ -76,14 +77,6 @@ function Segmented<T extends string>({
     </div>
   )
 }
-
-const inputClass = (invalid: boolean) =>
-  cn(
-    'h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2',
-    invalid
-      ? 'border-red-400 focus:ring-red-500/20 focus:border-red-500'
-      : 'border-slate-300 focus:ring-indigo-500/25 focus:border-indigo-500'
-  )
 
 export function InwardQuickForm({
   parties,
@@ -202,6 +195,8 @@ export function InwardQuickForm({
     focusSeq(Number(seqHost.dataset.seq) + 1)
   }
 
+  /** A weight as typed; a dash until there is one. */
+  const amount = (typed: number | '', value: number) => (typed === '' ? '—' : `${value.toFixed(3)} MT`)
   const num = (raw: string) => (raw === '' ? '' : Number(raw))
   const safeDeductionKg = Math.max(0, deductionKg)
   const deductionMt = Math.round((safeDeductionKg / 1000) * 1000) / 1000
@@ -216,13 +211,14 @@ export function InwardQuickForm({
         trySave()
       }}
       noValidate
-      className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6"
+      className={cn(card, 'space-y-4 p-4')}
     >
       {/* 1. Consignment */}
       <FormSection variant="plain" title="Consignment">
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
           <Field
             label={FIELD_LABELS.date}
+            htmlFor="inward-date"
             labelRight={
               formattedDate ? (
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
@@ -234,6 +230,7 @@ export function InwardQuickForm({
             help="Defaults to today. Change it for an earlier weighment."
           >
             <input
+              id="inward-date"
               data-seq={seq('date')}
               autoFocus
               type="date"
@@ -241,13 +238,14 @@ export function InwardQuickForm({
               max={today}
               onChange={(e) => onChange('transactionDate', e.target.value)}
               onBlur={() => touch('date')}
-              className={cn(inputClass(!!visible('date')), 'font-mono tabular-nums')}
+              className={input(!!visible('date'), 'tabular-nums')}
             />
           </Field>
 
-          <Field label={FIELD_LABELS.supplier} error={visible('party')}>
+          <Field label={FIELD_LABELS.supplier} htmlFor="inward-party">
             <div data-seq={seq('party')}>
               <SearchableSelect
+                id="inward-party"
                 options={partyOptions}
                 value={values.partyId}
                 onChange={(v) => {
@@ -262,8 +260,9 @@ export function InwardQuickForm({
             </div>
           </Field>
 
-          <Field label={FIELD_LABELS.lorryNo} error={visible('lorry')}>
+          <Field label={FIELD_LABELS.lorryNo} htmlFor="inward-lorry" error={visible('lorry')}>
             <input
+              id="inward-lorry"
               data-seq={seq('lorry')}
               value={values.lorryNumber}
               onPointerDown={() => {
@@ -277,14 +276,15 @@ export function InwardQuickForm({
                 if (lorryInteractedRef.current) touch('lorry')
               }}
               placeholder="MH12AB1234"
-              className={cn(inputClass(!!visible('lorry')), 'font-id tracking-wide')}
+              className={input(!!visible('lorry'), 'font-id tracking-wide')}
               autoComplete="off"
             />
           </Field>
 
-          <Field label={FIELD_LABELS.grade} error={visible('grade')}>
+          <Field label={FIELD_LABELS.grade} htmlFor="inward-grade">
             <div data-seq={seq('grade')}>
               <SearchableSelect
+                id="inward-grade"
                 options={gradeOptions}
                 value={values.qualityGradeId}
                 onChange={(v) => {
@@ -303,9 +303,10 @@ export function InwardQuickForm({
 
       {/* 2. Weights */}
       <FormSection variant="plain" title="Weights">
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
-          <Field label={FIELD_LABELS.grossWeight} error={visible('gross')}>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-3 md:gap-x-5 [&>:last-child]:col-span-2 md:[&>:last-child]:col-span-1">
+          <Field label={FIELD_LABELS.grossWeight} htmlFor="inward-gross" error={visible('gross')}>
             <input
+              id="inward-gross"
               data-seq={seq('gross')}
               type="number"
               inputMode="decimal"
@@ -314,17 +315,18 @@ export function InwardQuickForm({
               value={values.grossWeightMt}
               onChange={(e) => onChange('grossWeightMt', num(e.target.value))}
               onBlur={() => touch('gross')}
-              placeholder="0.000"
-              className={cn(inputClass(!!visible('gross')), 'text-right font-mono tabular-nums')}
+              className={input(!!visible('gross'), 'text-right tabular-nums')}
             />
           </Field>
 
           <Field
             label={FIELD_LABELS.tareWeight}
+            htmlFor="inward-tare"
             error={visible('tare')}
             help={tareFilledFromVisit && !visible('tare') ? 'Filled from this lorry’s last visit.' : undefined}
           >
             <input
+              id="inward-tare"
               data-seq={seq('tare')}
               type="number"
               inputMode="decimal"
@@ -333,22 +335,19 @@ export function InwardQuickForm({
               value={values.tareWeightMt}
               onChange={(e) => onChange('tareWeightMt', num(e.target.value))}
               onBlur={() => touch('tare')}
-              placeholder="0.000"
-              className={cn(inputClass(!!visible('tare')), 'text-right font-mono tabular-nums')}
+              className={input(!!visible('tare'), 'text-right tabular-nums')}
             />
           </Field>
 
           <Field
             label={FIELD_LABELS.deduction}
-            labelRight={
-              <span className="font-mono text-xs text-slate-600 tabular-nums">
-                {deductionMt.toFixed(3)} MT
-              </span>
-            }
+            htmlFor="inward-deduction"
+            labelRight={values.deductionValue === '' ? null : <span className="text-xs text-slate-600 tabular-nums">{deductionMt.toFixed(3)} MT</span>}
             error={visible('deduction')}
             help="Moisture or dirt. Taken off net weight."
           >
             <input
+              id="inward-deduction"
               data-seq={seq('deduction')}
               type="number"
               inputMode="numeric"
@@ -357,50 +356,48 @@ export function InwardQuickForm({
               value={values.deductionValue}
               onChange={(e) => onChange('deductionValue', num(e.target.value))}
               onBlur={() => touch('deduction')}
-              placeholder="0"
-              className={cn(inputClass(!!visible('deduction')), 'text-right font-mono tabular-nums')}
+              className={input(!!visible('deduction'), 'text-right tabular-nums')}
             />
           </Field>
         </div>
 
         {/* Live calculation strip: Gross (MT) - Tare (MT) - (Deduction kg / 1000) */}
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700 tabular-nums"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 tabular-nums"
           aria-live="polite"
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              Gross <strong className="font-mono font-semibold text-slate-900">{gross.toFixed(3)} MT</strong>
+              Gross <strong className="font-semibold text-slate-900">{amount(values.grossWeightMt, gross)}</strong>
             </span>
-            <span className="text-slate-400">−</span>
+            {values.grossWeightMt !== '' && <span className="text-slate-500">−</span>}
             <span>
-              Tare <strong className="font-mono font-semibold text-slate-900">{tare.toFixed(3)} MT</strong>
+              Tare <strong className="font-semibold text-slate-900">{amount(values.tareWeightMt, tare)}</strong>
             </span>
-            <span className="text-slate-400">−</span>
+            {values.grossWeightMt !== '' && <span className="text-slate-500">−</span>}
             <span>
               Deduction{' '}
-              <strong className="font-mono font-semibold text-slate-900">
-                {safeDeductionKg.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg
-              </strong>{' '}
-              <span className="font-mono text-xs text-slate-600">({deductionMt.toFixed(3)} MT)</span>
+              <strong className="font-semibold text-slate-900">
+                {values.deductionValue === '' ? '—' : `${safeDeductionKg.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`}
+              </strong>
+              {values.deductionValue !== '' && <span className="text-xs text-slate-600"> ({deductionMt.toFixed(3)} MT)</span>}
             </span>
           </div>
           <div className="flex items-baseline gap-2 rounded-md bg-primary-50 px-3 py-1 text-primary ring-1 ring-primary-200">
             <span className="text-xs font-semibold uppercase tracking-wide">Net</span>
-            <strong className="font-mono text-base font-bold text-primary-700">
-              {netWeightMt.toFixed(3)} MT
+            <strong className="text-base font-bold text-primary-700">
+              {netWeightMt > 0 ? `${netWeightMt.toFixed(3)} MT` : '—'}
             </strong>
-            <span className="font-mono text-xs text-primary-600">
-              ({Math.round(netWeightMt * 1000).toLocaleString('en-IN')} kg)
-            </span>
+            {netWeightMt > 0 && <span className="text-xs">({Math.round(netWeightMt * 1000).toLocaleString('en-IN')} kg)</span>}
           </div>
         </div>
       </FormSection>
 
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
       {/* 3. Rates: no section at all for a role with no rate field */}
       {showBillRate && (
         <FormSection variant="plain" title="Rates">
-          <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-1">
             <Field label={billRateLabel(rateUnit)} htmlFor="inward-bill-rate" help={BILL_RATE_HELP}>
               <input
                 id="inward-bill-rate"
@@ -411,8 +408,7 @@ export function InwardQuickForm({
                 min="0"
                 value={values.billRate ?? ''}
                 onChange={(e) => onChange('billRate', num(e.target.value))}
-                placeholder="0"
-                className={cn(inputClass(false), 'text-right font-mono tabular-nums')}
+                className={input(false, 'text-right tabular-nums')}
               />
             </Field>
           </div>
@@ -420,8 +416,8 @@ export function InwardQuickForm({
       )}
 
       {/* 4. Bill and delivery */}
-      <FormSection variant="plain" title="Bill and delivery">
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+      <FormSection variant="plain" title="Bill and delivery" className={showBillRate ? 'xl:col-span-4' : 'xl:col-span-5'}>
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
           <Field
             label={FIELD_LABELS.billType}
             labelId="inward-bill-type-label"
@@ -436,7 +432,7 @@ export function InwardQuickForm({
                   Clear
                 </button>
               ) : (
-                <span className="text-xs font-medium text-slate-500">{NOT_SET}</span>
+                <span className="text-xs font-medium text-slate-600">{NOT_SET}</span>
               )
             }
           >
@@ -452,9 +448,10 @@ export function InwardQuickForm({
           </Field>
 
           {values.billTo === 'Godown' ? (
-            <Field label={FIELD_LABELS.godownBay} help="Where this load is unloaded.">
+            <Field label={FIELD_LABELS.godownBay} htmlFor="inward-bay" help="Where this load is unloaded.">
               <div data-seq={seq('shipTo')}>
                 <SearchableSelect
+                  id="inward-bay"
                   options={BAYS.map((b) => ({ value: b, label: b }))}
                   value={values.targetYardLot}
                   onChange={(v) => onChange('targetYardLot', v as YardLot)}
@@ -465,15 +462,16 @@ export function InwardQuickForm({
               </div>
             </Field>
           ) : (
-            <Field label={FIELD_LABELS.shipTo} error={visible('shipTo')} help="Consignee name or delivery address.">
+            <Field label={FIELD_LABELS.shipTo} htmlFor="inward-ship-to" error={visible('shipTo')} help="Consignee name or delivery address.">
               <input
+                id="inward-ship-to"
                 data-seq={seq('shipTo')}
                 value={values.shipToAddress}
                 onChange={(e) => onChange('shipToAddress', e.target.value)}
                 onBlur={() => touch('shipTo')}
                 placeholder="Consignee / address"
                 maxLength={200}
-                className={inputClass(!!visible('shipTo'))}
+                className={input(!!visible('shipTo'))}
                 autoComplete="off"
               />
             </Field>
@@ -495,10 +493,11 @@ export function InwardQuickForm({
           </Field>
         </div>
       </FormSection>
+      </div>
 
-      {submitError && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{submitError}</p>}
+      {submitError && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{submitError}</p>}
 
-      <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
         <button
           type="button"
           onClick={() => {
@@ -507,7 +506,7 @@ export function InwardQuickForm({
             onClear()
             focusSeq(1)
           }}
-          className="mr-auto h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className={button('outline', 'mr-auto max-md:px-3')}
         >
           Clear
         </button>
@@ -515,7 +514,7 @@ export function InwardQuickForm({
           type="button"
           disabled={isSubmitting}
           onClick={() => trySave(true)}
-          className="h-10 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+          className={button('outline', 'max-md:px-3')}
         >
           Save and print slip
         </button>
@@ -523,7 +522,7 @@ export function InwardQuickForm({
           ref={saveRef}
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+          className={button('main', 'max-md:px-3 md:px-6')}
         >
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
           <span>{isSubmitting ? 'Saving' : 'Save'}</span>

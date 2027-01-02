@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { PageNotice, primaryBtn, secondaryBtn } from '@components/common/PageNotice'
+import { PageNotice } from '@components/common/PageNotice'
+import { button } from '@components/ui/styles'
 
 export interface ErrorBoundaryProps {
   children: ReactNode
@@ -45,10 +46,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           title="Something broke"
           actions={
             <>
-              <button type="button" onClick={this.handleReload} className={primaryBtn}>
+              <button type="button" onClick={this.handleReload} className={button('main')}>
                 Reload page
               </button>
-              <a href={`${import.meta.env.BASE_URL}dashboard`} className={secondaryBtn}>
+              <a href={`${import.meta.env.BASE_URL}dashboard`} className={button()}>
                 Go to dashboard
               </a>
             </>

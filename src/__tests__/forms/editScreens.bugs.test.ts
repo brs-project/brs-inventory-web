@@ -52,7 +52,7 @@ describe('B4: Edit inward has no field that is not saved', () => {
   it('no remarks, godown, outward lorry or outward weight, in the form or the preview', async () => {
     const { container } = openInward()
     await screen.findAllByRole('button', { name: /Update Transaction/ })
-    expect(container.textContent).toContain('INWARD WEIGHT')
+    expect(container.textContent).toContain('Inward weight (MT)')
     expect(container.textContent).not.toMatch(/remarks|godown|outward|out lorry|storage yard|gate discrepancy|step 2|dispatch details/i)
     expect(container.querySelector('textarea')).toBeNull()
   })

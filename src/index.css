@@ -319,13 +319,13 @@
 .bill-table .bill-supplier { width: 100%; max-width: 0; }
 .bill-table .bill-pin-left { min-width: 106px; }
 .bill-table .bill-pin-status { width: 150px; min-width: 150px; padding-left: 8px; }
-.bill-table .bill-pin-action { width: 148px; min-width: 148px; padding-right: 8px; }
+.bill-table .bill-pin-action { width: 162px; min-width: 162px; padding-right: 8px; }
 @media screen and (min-width: 768px) {
   .bill-table .bill-pin { position: sticky; background: #fff; }
   .bill-table thead .bill-pin, .bill-table tr:hover .bill-pin { background: #F7FAF9; }
   .bill-table .bill-pin-action { right: 0; }
-  .bill-table .bill-pin-status { right: 148px; }
-  .bill-table .bill-pin-left { right: 298px; }
+  .bill-table .bill-pin-status { right: 162px; }
+  .bill-table .bill-pin-left { right: 312px; }
 }
 @media screen and (max-width: 767px) {
   .bill-table, .bill-table tbody { display: block; }
@@ -351,4 +351,39 @@
   .bill-table .bill-supplier { width: auto; max-width: none; }
   .bill-table .bill-date { white-space: nowrap !important; }
   .bill-table :is(.bill-pin-status, .bill-pin-left) { width: auto; min-width: 0; }
+}
+
+/* A list on a phone: each row is a card, each cell a line with its heading (data-label) in front.
+   card-title is the first line, without a heading. card-actions holds the buttons. */
+@media screen and (max-width: 767px) {
+  .cards, .cards tbody, .cards tfoot, .cards tr { display: block; width: 100%; }
+  .cards thead { display: none; }
+  .cards tbody tr { position: relative; display: flex; flex-direction: column; height: auto; padding: 10px 16px; }
+  .cards td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 3px 0 !important;
+    background: transparent;
+    box-shadow: none;
+    text-align: right;
+    white-space: normal;
+  }
+  /* A second line in a cell goes under the first, not beside it. */
+  .cards td[data-label] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .cards td[data-label] > * { grid-column: 2; justify-self: end; max-width: 100%; white-space: normal; }
+  .cards td[data-label]::before { grid-row: 1; content: attr(data-label); flex-shrink: 0; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 400; color: #475569; }
+  .cards td:is(.card-title, [data-card=title]) { display: block; order: -1; font-size: 15px; font-weight: 600; text-align: left; }
+  .cards td:is(.card-actions, [data-card=actions]) { justify-content: flex-end; }
+  /* One small button sits in the top corner, beside the title. */
+  .cards td:is(.card-corner, [data-card=corner]) { position: absolute; right: 8px; top: 2px; z-index: 1; }
+  .cards tr:has(> :is(.card-corner, [data-card=corner])) > :is(.card-title, [data-card=title]) { padding: 3px 44px 3px 0 !important; }
+  .cards td[data-card=full] { display: block; text-align: left; }
+  .cards tfoot tr { padding: 10px 16px; }
+  .cards td:empty, .cards td.card-hide { display: none; }
 }

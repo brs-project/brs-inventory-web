@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '@components/ui/PageHeader'
+import { button } from '@components/ui/styles'
 import { useBill } from '@hooks/useBill'
 import { useAuth } from '@hooks/useAuth'
 import { BillEntryForm } from '@components/billing/BillEntryForm'
@@ -41,14 +42,14 @@ export function AddBillEntry() {
   }
 
   return (
-    <div className="space-y-4 select-none ">
+    <div className="space-y-4">
       <PageHeader
         title="Add bill entry"
         subtitle="Work out what to pay or recover for one load."
         actions={
           <Link
             to="/billing/list"
-            className="inline-flex h-[38px] items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            className={button()}
           >
             All bills
           </Link>

@@ -92,7 +92,6 @@ export function getTransactionsExcelConfig(
   const totalIn = summary?.totalInward ?? counted.reduce((s, t) => s + (t.inward_weight || 0), 0)
   const totalOut = summary?.totalOutward ?? counted.reduce((s, t) => s + (t.outward_weight || 0), 0)
   const totalVar = summary?.totalVariance ?? counted.reduce((s, t) => s + (t.weight_variance || 0), 0)
-  const totalNet = summary?.netStock ?? counted.reduce((s, t) => s + (t.net_stock || 0), 0)
 
   return {
     filename: 'Inventory_Transactions_Report',
@@ -111,7 +110,6 @@ export function getTransactionsExcelConfig(
       { key: 'godown_name', label: 'Godown Bay', width: 16 },
       { key: 'lorry_out', label: 'Lorry Out', width: 14 },
       { key: 'outward_weight', label: 'Outward (MT)', width: 13, type: 'weight' },
-      { key: 'net_stock', label: 'Net Stock (MT)', width: 14, type: 'weight' },
       { key: 'status', label: 'Status', width: 12 },
       { key: 'remarks', label: 'Remarks', width: 24 },
     ],
@@ -120,14 +118,12 @@ export function getTransactionsExcelConfig(
       { label: `Total Inward${only}`, value: `${totalIn.toFixed(3)} MT` },
       { label: `Total Outward${only}`, value: `${totalOut.toFixed(3)} MT` },
       { label: 'Total Variance', value: `${totalVar.toFixed(3)} MT` },
-      { label: 'Net Stock Position', value: `${totalNet.toFixed(3)} MT` },
     ],
     totalsRow: {
       inward_weight: totalIn,
       godown_weight: totalIn - totalVar,
       variance: totalVar,
       outward_weight: totalOut,
-      net_stock: totalNet,
     },
     data,
   }
@@ -146,7 +142,6 @@ export function getTransactionsPDFConfig(
   const totalIn = summary?.totalInward ?? counted.reduce((s, t) => s + (t.inward_weight || 0), 0)
   const totalOut = summary?.totalOutward ?? counted.reduce((s, t) => s + (t.outward_weight || 0), 0)
   const totalVar = summary?.totalVariance ?? counted.reduce((s, t) => s + (t.weight_variance || 0), 0)
-  const totalNet = summary?.netStock ?? counted.reduce((s, t) => s + (t.net_stock || 0), 0)
 
   return {
     filename: 'Inventory_Transactions_Report',
@@ -164,7 +159,6 @@ export function getTransactionsPDFConfig(
       { header: 'Var (MT)', dataKey: 'variance', width: 18, type: 'weight', align: 'right' },
       { header: 'Lorry Out', dataKey: 'lorry_out', width: 22 },
       { header: 'Outward (MT)', dataKey: 'outward_weight', width: 20, type: 'weight', align: 'right' },
-      { header: 'Net Stock', dataKey: 'net_stock', width: 20, type: 'weight', align: 'right' },
       { header: 'Status', dataKey: 'status', width: 16, align: 'center' },
     ],
     summaryItems: [
@@ -172,14 +166,12 @@ export function getTransactionsPDFConfig(
       { label: `Total Inward${only}`, value: `${totalIn.toFixed(3)} MT` },
       { label: `Total Outward${only}`, value: `${totalOut.toFixed(3)} MT` },
       { label: 'Variance', value: `${totalVar.toFixed(3)} MT` },
-      { label: 'Net Stock', value: `${totalNet.toFixed(3)} MT` },
     ],
     totalsRow: {
       inward_weight: totalIn,
       godown_weight: totalIn - totalVar,
       variance: totalVar,
       outward_weight: totalOut,
-      net_stock: totalNet,
     },
     data,
   }

@@ -11,6 +11,7 @@ import { count, rupees } from '@lib/payables'
 import { STOCK_REPORT_ROLES } from '@lib/permissions'
 import { allGrades, MATCH_LABEL, matchSummary, needsCheck, NO_COST, noValueReason, signedMt, stockReconciliationCsv } from '@lib/stockReconciliation'
 import { formatStockMt } from '@lib/stockSummary'
+import { CardTable } from '@components/ui/CardTable'
 import { cn } from '@lib/utils'
 import { useAuthStore } from '@store/authStore'
 import { fetchStockReconciliation } from '@/services/stockReconciliationService'
@@ -40,7 +41,7 @@ export function StockReconciliationReport() {
     <div className="space-y-4">
       <PageHeader
         title="Stock Reconciliation"
-        subtitle={`How each grade's stock is made up, next to the figure the app keeps. ${formatISTDate(r?.as_at ?? getISTTodayDateString())}`}
+        subtitle={`Each grade's stock, next to the figure the app keeps. ${formatISTDate(r?.as_at ?? getISTTodayDateString())}`}
         actions={
           <div className="no-print flex flex-wrap items-center gap-2">
             <button type="button" onClick={exportCsv} disabled={!r} className={btn}><Download className="h-4 w-4" aria-hidden="true" /> Export CSV</button>
@@ -56,13 +57,13 @@ export function StockReconciliationReport() {
             <Cards r={r} isAdmin={isAdmin} />
             <Attention r={r} />
             <div className={filterBar}>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                <input type="checkbox" checked={onlyCheck} onChange={(e) => a.set({ only: e.target.checked ? 'check' : null })} className="h-4 w-4 accent-emerald-700" />
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800 md:min-h-0">
+                <input type="checkbox" checked={onlyCheck} onChange={(e) => a.set({ only: e.target.checked ? 'check' : null })} className="h-4 w-4 accent-primary" />
                 Only grades that need checking ({r.rows.filter(needsCheck).length})
               </label>
             </div>
             {rows.length === 0 ? <EmptyState title="No grade needs checking" description="Every grade matches, and none is below zero." /> : <GradeTable r={r} rows={rows} isAdmin={isAdmin} />}
-            <p className="text-xs text-slate-500">{HOW}{isAdmin && ` ${HOW_COST}`}</p>
+            <p className="text-[13px] text-slate-600">{HOW}{isAdmin && ` ${HOW_COST}`}</p>
           </>
         )}
     </div>
@@ -107,7 +108,7 @@ function GradeTable({ r, rows, isAdmin }: { r: StockReconciliation; rows: StockR
   const noRecord = r.rows.filter((g) => g.system_mt === null).length
   return (
     <div className={tableBox}>
-      <table className="w-full text-sm">
+      <CardTable>
         <thead className={headRow}>
           <tr>
             <th scope="col" className={th}>Grade</th>
@@ -118,7 +119,7 @@ function GradeTable({ r, rows, isAdmin }: { r: StockReconciliation; rows: StockR
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((g) => (
-            <tr key={g.grade_id} className="hover:bg-slate-50/60">
+            <tr key={g.grade_id} className="hover:bg-slate-50">
               <td className={cn(td, 'min-w-32 font-medium text-slate-900')}>{g.grade_name}</td>
               <td className={tdr}>{formatStockMt(g.opening_mt)}{g.opening_as_of && <span className={sub}>{formatISTDate(g.opening_as_of)}</span>}</td>
               <td className={tdr}>{formatStockMt(g.inward_mt)}</td>
@@ -152,7 +153,7 @@ function GradeTable({ r, rows, isAdmin }: { r: StockReconciliation; rows: StockR
             {isAdmin && <><td className={tdr}>—</td><td className={tdr}>{t.stock_value === null ? <Unknown why={NO_COST} /> : rupees(t.stock_value)}</td></>}
           </tr>
         </tfoot>
-      </table>
+      </CardTable>
     </div>
   )
 }

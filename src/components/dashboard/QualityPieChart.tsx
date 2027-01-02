@@ -22,7 +22,7 @@ export function QualityPieChart({ data, totalMt, isLoading, error, onRetry }: Qu
   const max = Math.max(...rows.map((r) => Math.abs(r.value)), 1)
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-md shadow-slate-900/5">
+    <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="text-base font-bold text-slate-900">Stock by Grade</h2>
 
       <div className="mt-3 space-y-3.5">
@@ -31,7 +31,7 @@ export function QualityPieChart({ data, totalMt, isLoading, error, onRetry }: Qu
         ) : error ? (
           <ErrorState error={error} onRetry={onRetry} title="Stock not available" />
         ) : rows.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-slate-500">No stock in the yard.</p>
+          <p className="py-8 text-center text-[13px] text-slate-600">No stock in the yard.</p>
         ) : (
           rows.map((r, i) => (
             <div key={r.name}>

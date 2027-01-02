@@ -1,11 +1,18 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { Search, Eye, Printer, Trash2, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
-import { ConfirmDialog } from '@components/master/partyRates/ConfirmDialog'
+import { Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@components/ui/Dialog'
 import { useAuth } from '@hooks/useAuth'
 import { canSeeMoney, canEnterWeights } from '@lib/permissions'
 import { PageHeader } from '@components/ui/PageHeader'
-import { StatusText } from '@components/ui/StatusDot'
+import { Badge } from '@components/ui/Badge'
+import { LoadingState } from '@components/ui/LoadingState'
+import { SearchBox } from '@components/ui/SearchBox'
+import { SortButton } from '@components/ui/SortButton'
+import { ariaSort, type SortDir } from '@lib/sort'
+import { button, card, iconButton, table as look } from '@components/ui/styles'
+import { Tabs } from '@components/ui/Tabs'
+import { DISPATCH_STATUS, INWARD_STATUS, type StatusLook } from '@lib/entryStatus'
 import { DateRangePicker } from '@components/ui/DateRangePicker'
 import { useInventory } from '@hooks/useInventory'
 import { useDispatch } from '@hooks/useDispatch'
@@ -21,10 +28,8 @@ import { transporterText } from '@lib/transporterText'
 import { ErrorState } from '@components/ui/ErrorState'
 import type { DispatchEntry, InventoryTransaction } from '@types'
 
-
 type InwardSortKey = 'date' | 'lorry' | 'supplier' | 'grade' | 'inWeight' | 'godown' | 'billNo'
 type DispatchSortKey = 'date' | 'grade' | 'lorry' | 'weight' | 'customer' | 'billNo' | 'transporter'
-type SortDir = 'asc' | 'desc'
 
 function getFirstDayOfMonthIST(): string {
   return `${getISTTodayDateString().slice(0, 7)}-01`
@@ -49,61 +54,26 @@ function cmpDefaultDesc(
   return bId.localeCompare(aId)
 }
 
-function SortHeader<K extends string>({
-  label,
-  sortKey,
-  activeKey,
-  dir,
-  onSort,
-  align = 'left',
-}: {
+function SortHeader<K extends string>({ label, sortKey, activeKey, dir, onSort, align = 'left' }: {
   label: string
   sortKey: K
   activeKey: K
-  dir: SortDir
+  dir: 'asc' | 'desc'
   onSort: (k: K) => void
   align?: 'left' | 'right'
 }) {
-  const active = activeKey === sortKey
+  const now: SortDir = activeKey === sortKey && dir
   return (
-    <th className={cn('py-2.5 px-2.5 select-none', align === 'right' && 'text-right')}>
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        className={cn(
-          'inline-flex items-center gap-1 font-semibold transition-colors hover:text-slate-900',
-          active ? 'text-slate-900' : 'text-slate-600'
-        )}
-      >
-        <span>{label}</span>
-        {active ? (
-          dir === 'asc' ? <ArrowUp className="h-3 w-3 text-primary" /> : <ArrowDown className="h-3 w-3 text-primary" />
-        ) : (
-          <ArrowUpDown className="h-3 w-3 opacity-40" />
-        )}
-      </button>
+    <th aria-sort={ariaSort(now)} className={cn(look.th, align === 'right' && 'text-right')}>
+      <SortButton dir={now} onClick={() => onSort(sortKey)}>{label}</SortButton>
     </th>
   )
 }
 
-
-/** Status as a coloured dot plus one plain word. */
-function StatusDot({ tone, word }: { tone: 'green' | 'amber' | 'blue' | 'grey'; word: string }) {
-  const map = { green: 'success', amber: 'warning', blue: 'neutral', grey: 'neutral' } as const
-  return <StatusText label={word} tone={map[tone]} />
-}
-
-type Tone = 'green' | 'amber' | 'blue' | 'grey'
 /** Cancelled comes first: a cancelled entry is never shown as anything else. */
-function inwardStatus(r: InventoryTransaction): { tone: Tone; word: string } {
-  if (r.status === 'cancelled') return { tone: 'grey', word: 'Cancelled' }
-  if (r.vehicle_out_id) return { tone: 'blue', word: 'Transferred' }
-  return r.status === 'completed' ? { tone: 'green', word: 'Received' } : { tone: 'amber', word: 'Draft' }
-}
-const DISPATCH_STATUS: Record<DispatchEntry['status'], { tone: Tone; word: string }> = {
-  dispatched: { tone: 'green', word: 'Dispatched' },
-  draft: { tone: 'amber', word: 'Draft' },
-  cancelled: { tone: 'grey', word: 'Cancelled' },
+function inwardStatus(r: InventoryTransaction): StatusLook {
+  if (r.status !== 'cancelled' && r.vehicle_out_id) return { tone: 'done', word: 'Transferred' }
+  return INWARD_STATUS[r.status]
 }
 
 export function InventoryHub() {
@@ -118,8 +88,8 @@ export function InventoryHub() {
   const canDeleteWeights = ['admin', 'manager'].includes((user?.role || '').toLowerCase())
 
   // Sort state for Inward & Dispatch tabs (default: newest date / created order first)
-  const [inwardSort, setInwardSort] = useState<{ key: InwardSortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
-  const [dispatchSort, setDispatchSort] = useState<{ key: DispatchSortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
+  const [inwardSort, setInwardSort] = useState<{ key: InwardSortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' })
+  const [dispatchSort, setDispatchSort] = useState<{ key: DispatchSortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' })
 
   const toggleInwardSort = (key: InwardSortKey) =>
     setInwardSort((prev) =>
@@ -183,9 +153,9 @@ export function InventoryHub() {
       onClick={onClick}
       aria-label={`Delete ${what}`}
       title={`Delete ${what}`}
-      className="ml-1.5 inline-flex items-center rounded-lg border border-red-200 px-2 py-1 text-red-700 transition hover:bg-red-50 cursor-pointer shadow-2xs"
+      className={iconButton('hover:bg-red-50 hover:text-red-700')}
     >
-      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+      <Trash2 className="h-4 w-4" aria-hidden="true" />
     </button>
   )
 
@@ -394,19 +364,24 @@ export function InventoryHub() {
   if (oldBillsLink && seesBills) return <Navigate to="/bills" replace />
 
   return (
-    <div className="space-y-4 select-none pb-16">
+    <div className="space-y-4">
       <PageHeader
         title="Operations"
+        subtitle="Lorries in and out for the dates you pick."
         actions={
-          activeTab === 1 && canEnter ? (
-            <Link to="/inventory/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
-              Add inward
-            </Link>
-          ) : activeTab === 2 && canEnter ? (
-            <Link to="/dispatch/add" className="inline-flex h-[38px] items-center rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-700">
-              Add dispatch
-            </Link>
-          ) : null
+          <>
+            <button
+              type="button"
+              onClick={handleExportActiveTab}
+              disabled={!!(activeTab === 1 ? inwardLoadError : dispatchLoadError)}
+              className={button()}
+            >
+              Export CSV
+            </button>
+            {canEnter && (activeTab === 1
+              ? <Link to="/inventory/add" className={button('main')}>Add inward</Link>
+              : <Link to="/dispatch/add" className={button('main')}>Add dispatch</Link>)}
+          </>
         }
       />
 
@@ -425,51 +400,18 @@ export function InventoryHub() {
             setDateTo('')
           }}
         />
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search lorry no., supplier, grade or bill no."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-[13px] focus:border-primary focus:outline-none"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={handleExportActiveTab}
-          disabled={!!(activeTab === 1 ? inwardLoadError : dispatchLoadError)}
-          className="disabled:cursor-not-allowed disabled:opacity-50 h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-[13px] text-slate-800 hover:bg-slate-50"
-        >
-          Export CSV
-        </button>
+        <SearchBox placeholder="Search lorry no., supplier, grade or bill no." value={searchQuery} onChange={setSearchQuery} className="sm:w-96" />
       </div>
 
-      {/* Tabs: underline style, plain counts */}
-      <div className="border-b border-slate-200">
-        <div className="flex items-center gap-5" role="tablist">
-          {([
-            [1, 'Inward', isInwardLoading || inwardLoadError ? null : inwardCount],
-            [2, 'Dispatch', isDispatchLoading || dispatchLoadError ? null : dispatchCount],
-          ] as Array<[1 | 2, string, number | null]>).map(([id, label, count]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              onClick={() => setActiveTab(id)}
-              className={cn(
-                '-mb-px border-b-2 pb-2 pt-1 text-sm whitespace-nowrap',
-                activeTab === id
-                  ? 'border-primary font-medium text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              )}
-            >
-              {label} {count !== null && <span className="text-slate-500">({count})</span>}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Tabs
+        label="Operations"
+        active={activeTab === 1 ? 'inward' : 'dispatch'}
+        onChange={(id) => setActiveTab(id === 'dispatch' ? 2 : 1)}
+        tabs={[
+          { id: 'inward', label: isInwardLoading || inwardLoadError ? 'Inward' : `Inward (${inwardCount})` },
+          { id: 'dispatch', label: isDispatchLoading || dispatchLoadError ? 'Dispatch' : `Dispatch (${dispatchCount})` },
+        ]}
+      />
 
       {/* 4. TAB CONTENTS */}
 
@@ -478,94 +420,78 @@ export function InventoryHub() {
       ========================================================================= */}
       {activeTab === 1 && inwardLoadError && <ErrorState title="Could not load the inward entries" error={inwardLoadError} onRetry={refetchInward} />}
       {activeTab === 1 && !inwardLoadError && (
-        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
+        <div className={cn(card, 'overflow-hidden')}>
+          <div className={look.scroll}>
+            <table className={cn(look.root, look.cards, 'md:[&_td]:px-2 md:[&_th]:px-2')}>
+              <thead className={look.head}>
                 <tr>
                   <SortHeader label="Date" sortKey="date" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <SortHeader label="Lorry no." sortKey="lorry" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
-                  <SortHeader label="Supplier" sortKey="supplier" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
+                  <th aria-sort={ariaSort((inwardSort.key === 'supplier' || inwardSort.key === 'billNo') && inwardSort.dir)} className={look.th}>
+                    <span className="inline-flex items-center gap-3">
+                      <SortButton dir={inwardSort.key === 'supplier' && inwardSort.dir} onClick={() => toggleInwardSort('supplier')}>Supplier</SortButton>
+                      <SortButton dir={inwardSort.key === 'billNo' && inwardSort.dir} onClick={() => toggleInwardSort('billNo')}>Bill no.</SortButton>
+                    </span>
+                  </th>
                   <SortHeader label="Grade" sortKey="grade" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
                   <SortHeader label="Net (MT)" sortKey="inWeight" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} align="right" />
                   <SortHeader label="Godown" sortKey="godown" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
-                  <SortHeader label="Bill no." sortKey="billNo" activeKey={inwardSort.key} dir={inwardSort.dir} onSort={toggleInwardSort} />
-                  <th className="py-2.5 px-2.5 text-center">Status</th>
-                  <th className="py-2.5 px-2.5 text-center">Actions</th>
+                  <th className={look.th}>Status</th>
+                  <th className={cn(look.th, look.pinned, 'bg-slate-50 pr-4 text-right')}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody>
                 {isInwardLoading ? (
-                  <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-500">
-                      Loading
-                    </td>
-                  </tr>
+                  <tr><td colSpan={8}><LoadingState /></td></tr>
                 ) : filteredInwards.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-500">
+                    <td colSpan={8}>
+                      <p className="w-full px-4 py-10 text-center text-sm text-slate-600">
                       <span className="mr-3">No inward entries.</span>
                       {canEnter && (
                         <Link to="/inventory/add" className="font-medium text-primary hover:underline">
                           Add inward
                         </Link>
                       )}
+                      </p>
                     </td>
                   </tr>
                 ) : (
                   filteredInwards.map((row) => (
-                    <tr key={row.id} className="h-12 hover:bg-slate-50 transition-colors">
-                      {/* Date */}
-                      <td className="py-2 px-2.5 text-slate-700 tabular-nums">
+                    <tr key={row.id} className={look.row}>
+                      <td data-label="Date" className={cn(look.td, 'whitespace-nowrap tabular-nums')}>
                         {formatISTDate(row.transaction_date)}
                       </td>
-
-                      {/* Lorry no. */}
-                      <td className="py-2 px-2.5 font-id text-slate-900">
+                      <td data-label="Lorry no." className={cn(look.td, 'whitespace-nowrap font-id')}>
                         {row.lorry_number || row.vehicle_in_id || '—'}
                       </td>
-
-                      {/* Supplier */}
-                      <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
-                        {row.parties?.party_name || NOT_AVAILABLE}
+                      <td className={cn(look.td, 'card-title')}>
+                        <span className="block font-medium md:max-w-[240px] md:truncate" title={row.parties?.party_name || NOT_AVAILABLE}>{row.parties?.party_name || NOT_AVAILABLE}</span>
+                        <span className="block font-id text-[13px] font-normal text-slate-600">{row.bill_number || '—'}</span>
                       </td>
-
-                      {/* Grade */}
-                      <td className="py-2 px-2.5 text-slate-800">
+                      <td data-label="Grade" className={look.td}>
                         {row.qualities?.quality_name || NOT_AVAILABLE}
                       </td>
-
-                      {/* Net (MT) */}
-                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-900 tabular-nums">
+                      <td data-label="Net (MT)" className={cn(look.td, look.number, 'font-medium')}>
                         {Number(row.inward_weight || 0).toFixed(3)}
                       </td>
-
-                      {/* Godown (Stock) */}
-                      <td className="py-2 px-2.5 text-xs">
-                        <span className="font-medium text-slate-900">{row.assignedBay}</span>
+                      <td data-label="Godown" className={look.td}>
+                        {row.assignedBay}
                       </td>
-
-                      {/* Bill no. */}
-                      <td className="py-2 px-2.5 font-mono text-slate-700 tabular-nums">
-                        {row.bill_number || '—'}
+                      <td data-label="Status" className={look.td}>
+                        <Badge tone={inwardStatus(row).tone}>{inwardStatus(row).word}</Badge>
                       </td>
-
-                      {/* Status */}
-                      <td className="py-2 px-2.5 text-center">
-                        <StatusDot {...inwardStatus(row)} />
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-2 px-2.5 text-center">
+                      <td className={cn(look.td, look.pinned, 'card-actions bg-white pr-4 text-right group-hover:bg-slate-50')}>
+                        <span className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleOpenSlip(row)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 hover:bg-zinc-100 text-zinc-700 text-[11px] font-semibold transition cursor-pointer shadow-2xs"
+                          className={button('outline', 'px-3')}
                         >
-                          <Eye className="w-3.5 h-3.5 text-zinc-500" />
-                          <span>View slip</span>
+                          View slip
                         </button>
                         {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'inward', id: row.id, label: `the inward entry ${row.lorry_number || ''}`.trim() + ` (${Number(row.inward_weight || 0).toFixed(3)} MT). Stock is reduced by that weight` }), 'inward entry')}
+                        </span>
                       </td>
                     </tr>
                   ))
@@ -581,92 +507,78 @@ export function InventoryHub() {
       ========================================================================= */}
       {activeTab === 2 && dispatchLoadError && <ErrorState title="Could not load the dispatches" error={dispatchLoadError} onRetry={refetchDispatch} />}
       {activeTab === 2 && !dispatchLoadError && (
-        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-zinc-50/90 border-b border-zinc-200 text-xs font-semibold text-slate-600">
+        <div className={cn(card, 'overflow-hidden')}>
+          <div className={look.scroll}>
+            <table className={cn(look.root, look.cards, 'md:[&_td]:px-2 md:[&_th]:px-2')}>
+              <thead className={look.head}>
                 <tr>
                   <SortHeader label="Date" sortKey="date" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
                   <SortHeader label="Lorry no." sortKey="lorry" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
-                  <SortHeader label="Customer" sortKey="customer" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
+                  <th aria-sort={ariaSort((dispatchSort.key === 'customer' || dispatchSort.key === 'billNo') && dispatchSort.dir)} className={look.th}>
+                    <span className="inline-flex items-center gap-3">
+                      <SortButton dir={dispatchSort.key === 'customer' && dispatchSort.dir} onClick={() => toggleDispatchSort('customer')}>Customer</SortButton>
+                      <SortButton dir={dispatchSort.key === 'billNo' && dispatchSort.dir} onClick={() => toggleDispatchSort('billNo')}>Bill no.</SortButton>
+                    </span>
+                  </th>
                   <SortHeader label="Grade" sortKey="grade" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
                   <SortHeader label="Weight (MT)" sortKey="weight" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} align="right" />
                   <SortHeader label="Transporter" sortKey="transporter" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
-                  <SortHeader label="Bill no." sortKey="billNo" activeKey={dispatchSort.key} dir={dispatchSort.dir} onSort={toggleDispatchSort} />
-                  <th className="py-2.5 px-2.5 text-left">Status</th>
-                  <th className="py-2.5 px-2.5 text-center">Actions</th>
+                  <th className={look.th}>Status</th>
+                  <th className={cn(look.th, look.pinned, 'bg-slate-50 pr-4 text-right')}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody>
                 {isDispatchLoading ? (
-                  <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-500">
-                      Loading
-                    </td>
-                  </tr>
+                  <tr><td colSpan={8}><LoadingState /></td></tr>
                 ) : filteredDispatches.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-500">
+                    <td colSpan={8}>
+                      <p className="w-full px-4 py-10 text-center text-sm text-slate-600">
                       <span className="mr-3">No dispatches.</span>
                       {canEnter && (
                         <Link to="/dispatch/add" className="font-medium text-primary hover:underline">
                           Add dispatch
                         </Link>
                       )}
+                      </p>
                     </td>
                   </tr>
                 ) : (
                   filteredDispatches.map((disp) => (
-                    <tr key={disp.id} className="h-12 hover:bg-slate-50 transition-colors">
-                      {/* Date */}
-                      <td className="py-2 px-2.5 text-slate-700 tabular-nums">
+                    <tr key={disp.id} className={look.row}>
+                      <td data-label="Date" className={cn(look.td, 'whitespace-nowrap tabular-nums')}>
                         {formatISTDate(disp.dispatch_date)}
                       </td>
-
-                      {/* Lorry no. */}
-                      <td className="py-2 px-2.5 font-id text-slate-900">
+                      <td data-label="Lorry no." className={cn(look.td, 'whitespace-nowrap font-id')}>
                         {disp.lorry_number}
                       </td>
-
-                      {/* Customer */}
-                      <td className="py-2 px-2.5 text-slate-800 max-w-[200px] truncate">
-                        {disp.parties?.party_name || NOT_AVAILABLE}
+                      <td className={cn(look.td, 'card-title')}>
+                        <span className="block font-medium md:max-w-[240px] md:truncate" title={disp.parties?.party_name || NOT_AVAILABLE}>{disp.parties?.party_name || NOT_AVAILABLE}</span>
+                        <span className="block font-id text-[13px] font-normal text-slate-600">{disp.dispatch_bill_number || '—'}</span>
                       </td>
-
-                      {/* Grade */}
-                      <td className="py-2 px-2.5 text-slate-800">
+                      <td data-label="Grade" className={look.td}>
                         {disp.qualities?.quality_name || NOT_AVAILABLE}
                       </td>
-
-                      {/* Weight (MT) */}
-                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-900 tabular-nums">
+                      <td data-label="Weight (MT)" className={cn(look.td, look.number, 'font-medium')}>
                         {Number(disp.bill_weight || 0).toFixed(3)}
                       </td>
-
-                      {/* Transporter */}
-                      <td className="py-2 px-2.5 text-slate-700">
+                      <td data-label="Transporter" className={look.td}>
                         {transporterText(disp)}
                       </td>
-
-                      {/* Bill no. */}
-                      <td className="py-2 px-2.5 font-mono text-slate-700 tabular-nums">
-                        {disp.dispatch_bill_number || '—'}
+                      <td data-label="Status" className={look.td}>
+                        <Badge tone={DISPATCH_STATUS[disp.status].tone}>{DISPATCH_STATUS[disp.status].word}</Badge>
                       </td>
-                      <td className="py-2 px-2.5 text-xs">
-                        <StatusDot {...DISPATCH_STATUS[disp.status]} />
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-2 px-2.5 text-center">
+                      <td className={cn(look.td, look.pinned, 'card-actions bg-white pr-4 text-right group-hover:bg-slate-50')}>
+                        <span className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleOpenGatePass(disp)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 hover:bg-zinc-100 text-zinc-700 text-[11px] font-semibold transition cursor-pointer shadow-2xs"
+                          className={button('outline', 'px-3')}
                         >
-                          <Printer className="w-3.5 h-3.5 text-zinc-500" />
-                          <span>Print slip</span>
+                          Print slip
                         </button>
                         {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'dispatch', id: disp.id, label: `the dispatch ${disp.lorry_number || ''}`.trim() }), 'dispatch')}
+                        </span>
                       </td>
                     </tr>
                   ))

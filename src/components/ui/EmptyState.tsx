@@ -1,6 +1,7 @@
 import React from 'react'
 import { FolderOpen, Plus } from 'lucide-react'
 import { cn } from '@lib/utils'
+import { button } from './styles'
 
 export interface EmptyStateProps {
   icon?: React.ReactNode
@@ -22,19 +23,19 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-xs space-y-4',
+        'flex flex-col items-center justify-center p-8 sm:p-10 text-center bg-white rounded-xl border border-slate-200 space-y-3',
         className
       )}
     >
-      <div className="h-16 w-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200/60 shadow-xs">
-        {icon || <FolderOpen className="h-8 w-8 text-blue-600" />}
+      <div className="h-12 w-12 rounded-xl bg-primary-50 text-primary flex items-center justify-center">
+        {icon || <FolderOpen className="h-6 w-6" />}
       </div>
 
       <div className="max-w-md space-y-1.5">
-        <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+        <h3 className="text-base font-semibold text-slate-900">
           {title}
         </h3>
-        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+        <p className="text-sm text-slate-600">
           {description}
         </p>
       </div>
@@ -44,7 +45,7 @@ export function EmptyState({
           <button
             type="button"
             onClick={onAction}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-600/25 transition cursor-pointer"
+            className={button('main')}
           >
             <Plus className="h-4 w-4" />
             <span>{actionLabel}</span>

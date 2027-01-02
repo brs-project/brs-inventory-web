@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -33,6 +35,14 @@ vi.mock('@/services/supabaseClient', () => {
   return { supabase: { from } }
 })
 
+/** The windows open on top of the page, so they are read from there. */
+const windowHtml = (el: ReturnType<typeof createElement>) => {
+  render(el)
+  const out = document.body.innerHTML
+  cleanup()
+  return out
+}
+
 const lorry = { id: 't1', vehicle_number: 'MH12AB1001', is_active: true, default_tare_weight_mt: 8.35 }
 beforeEach(() => {
   sent.length = 0
@@ -64,7 +74,7 @@ describe('lorry trip charge', () => {
   it.each([[true, 'shows'], [false, 'hides']] as const)('the lorry form with showCharges=%s %s both charges, on add and on view', async (showCharges, _) => {
     const saved = { ...lorry, transporter_id: null, transporter_name: null, driver_name: null, driver_phone: null, default_freight_rate_per_mt: 410, fixed_trip_charge: 2600, default_route: null, material_type: null }
     const html = (transport: typeof saved | null, readOnly: boolean) =>
-      renderToStaticMarkup(createElement(TransportFormModal, { open: true, onClose: () => {}, onSave: async () => {}, transport, readOnly, showCharges }))
+      windowHtml(createElement(TransportFormModal, { open: true, onClose: () => {}, onSave: async () => {}, transport, readOnly, showCharges }))
     expect(/Freight Rate|Fixed Trip Charge/.test(html(null, false))).toBe(showCharges)
     expect(/Freight\/MT|Trip Charge|2600|410/.test(html(saved, true))).toBe(showCharges)
     expect(html(null, false)).toContain('Tare')
@@ -108,9 +118,16 @@ describe('switching a lorry on or off', () => {
   it.each([['admin', true], ['manager', true], ['accountant', false], ['auditor', false], ['operator', false], ['viewer', false]] as const)('%s: %s', async (role, shown) => {
     who.role = role
     renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Transports)))
-    const actions = (is_active: boolean) => renderToStaticMarkup(createElement('div', null, table.columns.find((c) => c.id === 'actions')?.cell?.({ row: { original: { ...lorry, is_active } } })))
-    expect(actions(true)).toContain('<button')   // the lorry can still be opened
-    expect(actions(true).includes('Deactivate Vehicle')).toBe(shown)
-    expect(actions(false).includes('Activate Vehicle')).toBe(shown)
+    // The row's buttons are in its menu: open it and read what it offers.
+    const actions = (is_active: boolean) => {
+      render(createElement('div', null, table.columns.find((c) => c.id === 'actions')?.cell?.({ row: { original: { ...lorry, is_active } } })))
+      fireEvent.click(screen.getByRole('button', { name: /^Actions for/ }))
+      const names = screen.getAllByRole('menuitem').map((i) => i.textContent)
+      cleanup()
+      return names
+    }
+    expect(actions(true).length).toBeGreaterThan(0)   // the lorry can still be opened
+    expect(actions(true).includes('Mark inactive')).toBe(shown)
+    expect(actions(false).includes('Mark active')).toBe(shown)
   })
 })

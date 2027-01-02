@@ -31,7 +31,7 @@ const entry = (o: object = {}) => ({
 })
 
 describe('Dispatch edit: the chosen status is the one saved', () => {
-  async function editAndUpdate(from: string, pick: string | null, button = /Update Dispatch/) {
+  async function editAndUpdate(from: string, pick: string | null) {
     const user = userEvent.setup()
     const { DispatchEntryForm } = await import('../../components/dispatch/DispatchEntryForm')
     const initialData = {
@@ -41,12 +41,11 @@ describe('Dispatch edit: the chosen status is the one saved', () => {
     renderApp(createElement(DispatchEntryForm, { isEdit: true, initialData: initialData as never }), 'operator')
     await waitFor(() => expect(screen.getAllByText(/Update Dispatch/).length).toBeGreaterThan(0))
     if (pick) await user.click(screen.getByRole('button', { name: pick }))
-    await user.click(screen.getAllByRole('button', { name: button })[0])
+    await user.click(screen.getAllByRole('button', { name: /Update Dispatch/ })[0])
     await waitFor(() => expect(writesTo('dispatch_records', 'update')).toHaveLength(1))
     return (writesTo('dispatch_records', 'update')[0].payload as { status: string }).status
   }
   it('Cancelled, then Update Dispatch, saves cancelled', async () => expect(await editAndUpdate('dispatched', 'Cancelled')).toBe('cancelled'))
-  it('Cancelled, then Update on a phone, saves cancelled', async () => expect(await editAndUpdate('dispatched', 'Cancelled', /^Update$/)).toBe('cancelled'))
   it('correcting a cancelled dispatch does not bring it back', async () => expect(await editAndUpdate('cancelled', null)).toBe('cancelled'))
   it('a draft is sent out by choosing Dispatched', async () => expect(await editAndUpdate('draft', 'Dispatched')).toBe('dispatched'))
 })

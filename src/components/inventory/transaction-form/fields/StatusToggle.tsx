@@ -1,4 +1,5 @@
-import { cn } from '@lib/utils'
+import { Field } from '@components/ui/Field'
+import { choice, choices } from '@components/ui/styles'
 
 export interface StatusToggleProps {
   value: 'completed' | 'draft'
@@ -8,60 +9,15 @@ export interface StatusToggleProps {
 
 export function StatusToggle({ value, onChange, disabled = false }: StatusToggleProps) {
   return (
-    <div className="space-y-1.5 select-none">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-          RECORD STATUS
-        </label>
-        <span className="text-xs text-slate-400 italic">Entry lifecycle</span>
+    <Field label="Record status" labelId="inward-status-label">
+      <div role="group" aria-labelledby="inward-status-label" className={choices}>
+        {([['draft', 'Draft'], ['completed', 'Completed']] as const).map(([id, word]) => (
+          <button key={id} type="button" disabled={disabled} aria-pressed={value === id} onClick={() => onChange(id)} className={choice(value === id)}>
+            {word}
+          </button>
+        ))}
       </div>
-
-      <div className="inline-flex bg-slate-100 rounded-lg p-1 gap-1 w-full border border-slate-200/80">
-        {/* Draft Option */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange('draft')}
-          className={cn(
-            'flex-1 py-1.5 px-3 rounded-md text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer',
-            value === 'draft'
-              ? 'bg-white text-amber-700 shadow-xs border border-amber-200'
-              : 'text-slate-500 hover:text-slate-800',
-            disabled && 'opacity-60 cursor-not-allowed'
-          )}
-        >
-          <span
-            className={cn(
-              'w-2 h-2 rounded-full transition-colors',
-              value === 'draft' ? 'bg-amber-500' : 'bg-slate-300'
-            )}
-          />
-          <span>Draft</span>
-        </button>
-
-        {/* Completed Option */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange('completed')}
-          className={cn(
-            'flex-1 py-1.5 px-3 rounded-md text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer',
-            value === 'completed'
-              ? 'bg-white text-emerald-700 shadow-xs border border-emerald-200'
-              : 'text-slate-500 hover:text-slate-800',
-            disabled && 'opacity-60 cursor-not-allowed'
-          )}
-        >
-          <span
-            className={cn(
-              'w-2 h-2 rounded-full transition-colors',
-              value === 'completed' ? 'bg-emerald-500' : 'bg-slate-300'
-            )}
-          />
-          <span>Completed</span>
-        </button>
-      </div>
-    </div>
+    </Field>
   )
 }
 

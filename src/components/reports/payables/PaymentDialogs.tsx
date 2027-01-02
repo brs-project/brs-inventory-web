@@ -74,7 +74,7 @@ export function PayeePaymentDialog({ kind, payee, onClose, onSaved }: { kind: Pa
       <form onSubmit={submit} noValidate className="space-y-4">
         {payee === null && (
           <div>
-            <p className="mb-1 text-sm font-medium text-slate-700">{kind === 'supplier' ? 'Supplier' : 'Transporter'}</p>
+            <p className="mb-1 text-sm font-medium text-slate-800">{kind === 'supplier' ? 'Supplier' : 'Transporter'}</p>
             <SearchableSelect options={options} value={chosenPayee} onChange={(v) => { setChosenPayee(v); setChosen([]); setAmount(null) }} placeholder={`Choose a ${kind}`} searchPlaceholder={`Search ${kind}`} />
           </div>
         )}
@@ -82,15 +82,15 @@ export function PayeePaymentDialog({ kind, payee, onClose, onSaved }: { kind: Pa
         {items.isLoading && <p role="status" className="text-sm text-slate-600">Loading unpaid {word}s…</p>}
         {items.isSuccess && (
           <fieldset>
-            <legend className="mb-1 text-sm font-medium text-slate-700">Unpaid {word}s <span className="font-normal text-slate-500">(optional: choose which to pay first)</span></legend>
+            <legend className="mb-1 text-sm font-medium text-slate-800">Unpaid {word}s <span className="font-normal text-slate-600">(optional: choose which to pay first)</span></legend>
             {list.length === 0 ? (
               <p className="text-sm text-slate-600">Nothing is unpaid. The payment will be kept as an advance.</p>
             ) : (
               <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
                 {list.map((i) => (
                   <li key={i.id}>
-                    <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50">
-                      <input type="checkbox" className="accent-emerald-700" checked={chosen.includes(i.id)} onChange={(e) => setChosen((c) => (e.target.checked ? [...c, i.id] : c.filter((x) => x !== i.id)))} />
+                    <label className="flex cursor-pointer items-center min-h-11 gap-2 px-3 text-sm md:min-h-9 hover:bg-slate-50">
+                      <input type="checkbox" className="h-4 w-4 accent-primary" checked={chosen.includes(i.id)} onChange={(e) => setChosen((c) => (e.target.checked ? [...c, i.id] : c.filter((x) => x !== i.id)))} />
                       <span className="min-w-0 flex-1 truncate">{i.label}</span>
                       <span className="tabular-nums">{rupees(i.open)}</span>
                     </label>
@@ -98,7 +98,7 @@ export function PayeePaymentDialog({ kind, payee, onClose, onSaved }: { kind: Pa
                 ))}
               </ul>
             )}
-            <p className="mt-1 text-xs tabular-nums text-slate-500">Total unpaid {rupees(totalOpen)}. The {word}s you choose are paid first, then the oldest.</p>
+            <p className="mt-1 text-[13px] tabular-nums text-slate-600">Total unpaid {rupees(totalOpen)}. The {word}s you choose are paid first, then the oldest.</p>
           </fieldset>
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -148,7 +148,7 @@ export function ReversePaymentDialog({ kind, payment, onClose, onSaved }: { kind
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={saving} className={btn}>Cancel</button>
-          <button type="submit" disabled={saving} className={cn(primaryBtn, 'bg-red-600 hover:bg-red-700')}>Confirm reversal</button>
+          <button type="submit" disabled={saving} className={primaryBtn}>Confirm reversal</button>
         </div>
       </form>
     </Dialog>
