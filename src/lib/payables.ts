@@ -1,7 +1,7 @@
 /** Wording, number formats and export rows for Supplier Ledger and Transport Payments. The sums are done in the database. */
 import { getISTTodayDateString } from './dateUtils'
 import { BILL_TYPE_REASON_LABEL } from './rateVariance'
-import type { FreightBasis, LedgerEntry, LedgerKind, SupplierLedger, SupplierRow, TransporterRow, TripRow, TripState } from '../types/payables'
+import type { FreightBasis, LedgerEntry, LedgerKind, MoveReason, SupplierLedger, SupplierRow, TransporterRow, TripRow, TripState } from '../types/payables'
 
 const two = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const three = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -44,6 +44,16 @@ export const KIND_LABEL: Record<LedgerKind, string> = {
   DIFF_RECEIVED: 'Rate difference received',
   DIFF_REVERSAL: 'Rate difference reversed',
   DIFF_EARLIER: 'Rate difference settled earlier (no details)',
+}
+export const MOVE_REASON: Record<MoveReason, string> = {
+  AGREED_RATE: 'The agreed rate was entered later and is less than what was paid',
+  RATE_REMOVED: 'The bill no longer has a rate',
+  DIFF_PAID: 'The rate difference on this bill was also settled',
+  BILL_CHANGED: 'The weight or rate of this bill was changed',
+  BILL_DELETED: 'The bill was deleted',
+  OTHER_SUPPLIER: 'The bill was changed to another supplier',
+  PAID_MORE: 'The payment was more than the chosen bills needed',
+  NO_BILL: 'No bill was chosen for this payment',
 }
 export const STATE_LABEL: Record<TripState, string> = {
   NO_FREIGHT: 'No freight entered',

@@ -15,10 +15,10 @@ import { BILL_TYPE_FILTER_LABEL, BILL_TYPE_REASON_LABEL } from '@lib/rateVarianc
 import { CardTable } from '@components/ui/CardTable'
 import { Pagination } from '@components/ui/Pagination'
 import { cn } from '@lib/utils'
-import { atInvoiceText, count, isAtInvoiceRate, KIND_LABEL, noRateText, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, unknownWhy, usesInvoiceRate, uuidOrNull } from '@lib/payables'
+import { atInvoiceText, count, isAtInvoiceRate, KIND_LABEL, MOVE_REASON, noRateText, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, unknownWhy, usesInvoiceRate, uuidOrNull } from '@lib/payables'
 import { useAuthStore } from '@store/authStore'
 import { fetchAllSupplierRows, fetchGrades, fetchPayees, fetchSupplierAging, fetchSupplierLedger, type SupplierQuery } from '@/services/payablesService'
-import type { LedgerEntry, SupplierAging, SupplierLedger, SupplierSort } from '../../types/payables'
+import type { LedgerEntry, MovedPayment, SupplierAging, SupplierLedger, SupplierSort } from '../../types/payables'
 
 const PAGE = 25
 const TYPES = ['NC', 'C', 'NOT_SET', 'NO_ENTRY', 'BLANK'] as const
@@ -274,7 +274,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
 }
 
 function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged }: ViewProps & { id: string; onPay: (p: { id: string; name: string }) => void; onChanged: () => void }) {
-  const [reversing, setReversing] = useState<LedgerEntry | null>(null)
+  const [reversing, setReversing] = useState<Reversing | null>(null)
   const from = pastDate(a.get('from'))
   const start = from && from <= asOn ? from : null
   const q = useQuery({ queryKey: ['payables', 'supplier-ledger', id, start, asOn], queryFn: () => fetchSupplierLedger(id, start, asOn), enabled, staleTime: 0 })
@@ -303,16 +303,18 @@ function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged 
       {q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Could not load the ledger" />
         : !l ? <Skeleton className="h-64" />
         : <Ledger l={l} onReverse={setReversing} />}
-      {reversing && <ReversePaymentDialog kind="supplier" payment={{ id: reversing.id, amount: Math.abs(reversing.change ?? 0), date: reversing.date }} onClose={() => setReversing(null)} onSaved={onChanged} />}
+      {reversing && <ReversePaymentDialog kind="supplier" payment={reversing} moved={reversing.moved} onClose={() => setReversing(null)} onSaved={onChanged} />}
     </>
   )
 }
+
+interface Reversing { id: string; amount: number; date: string; moved?: number }
 
 function Balance({ n }: { n: number }) {
   return <>{rupees(n)}{n < 0 && <span className={sub}>Advance</span>}</>
 }
 
-function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntry) => void }) {
+function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (p: Reversing) => void }) {
   const edge = (label: string, date: string | null, n: number) => (
     <tr className="bg-slate-50 font-semibold">
       <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{date ? formatISTDate(date) : ''}</td>
@@ -351,12 +353,59 @@ function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntr
           </tbody>
         </CardTable>
       </div>
+      {!!l.moved?.length && <Moved rows={l.moved} onReverse={onReverse} />}
       <p className="text-[13px] text-slate-600">{how(usesInvoiceRate(l))}</p>
     </>
   )
 }
 
-function EntryRow({ e, why: noAmount, onReverse }: { e: LedgerEntry; why: string; onReverse: (e: LedgerEntry) => void }) {
+/** Money paid for one bill that now pays others, or is an advance. */
+function Moved({ rows, onReverse }: { rows: MovedPayment[]; onReverse: (p: Reversing) => void }) {
+  const source = (m: MovedPayment) =>
+    m.reason === 'NO_BILL' ? 'No bill chosen' : m.reason === 'BILL_DELETED' ? 'Deleted bill' : (
+      <><span className="font-id">{m.lorry_no ?? 'No lorry'}</span>{m.bill_date && <span className={sub}>{formatISTDate(m.bill_date)}</span>}</>
+    )
+  return (
+    <section aria-label="Payments moved off a bill" className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">Payments moved off a bill</h2>
+      <p className="text-[13px] text-slate-600">This money now pays the next unpaid bills, oldest first. Anything left is the advance.</p>
+      <div className={tableBox}>
+        <CardTable>
+          <thead className={headRow}>
+            <tr>
+              <th scope="col" className={th}>Paid for bill</th>
+              <th scope="col" className={thr}>Moved</th>
+              <th scope="col" className={th}>Why</th>
+              <th scope="col" className={th}>Date</th>
+              <th scope="col" className={th}>Payment</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((m, i) => (
+              <tr key={`${m.bill_id}-${m.payments[0]?.id}-${i}`} className="hover:bg-slate-50">
+                <td className={td}>{source(m)}</td>
+                <td className={tdr}>{rupees(m.amount)}</td>
+                <td className={td}>{MOVE_REASON[m.reason]}</td>
+                <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{m.on_day ? formatISTDate(m.on_day) : <Unknown why="The day was not recorded" />}</td>
+                <td className={td}>
+                  {m.payments.map((p) => (
+                    <span key={p.id} className="block tabular-nums">
+                      {rupees(p.amount)} · {formatISTDate(p.date)}
+                      <span className={sub}>{p.payment_mode}{p.payment_mode && p.utr && ' · '}{p.utr && <span className="font-id">{p.utr}</span>}</span>
+                      <button type="button" onClick={() => onReverse({ id: p.id, amount: p.amount, date: p.date, moved: m.amount })} aria-label={`Reverse ${rupees(p.amount)} of ${formatISTDate(p.date)}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>
+                    </span>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </CardTable>
+      </div>
+    </section>
+  )
+}
+
+function EntryRow({ e, why: noAmount, onReverse }: { e: LedgerEntry; why: string; onReverse: (p: Reversing) => void }) {
   const bill = e.kind === 'BILL'
   const invoiceRate = isAtInvoiceRate(e) && <span className={sub}>at invoice rate</span>
   const figure = (n: number | null | undefined, why: string, fmt: (n: number) => string = rupees) => (!bill ? '' : n === null || n === undefined ? <Unknown why={why} /> : fmt(n))
@@ -370,7 +419,7 @@ function EntryRow({ e, why: noAmount, onReverse }: { e: LedgerEntry; why: string
         {(e.payment_mode || e.utr) && <span className={sub}>{e.payment_mode}{e.payment_mode && e.utr && ' · '}{e.utr && <span className="font-id">{e.utr}</span>}</span>}
         {e.note && <span className={sub}>{e.note}</span>}
         {bill && !!e.diff_value && <span className="mt-1 block"><Chip tone={e.diff_value > 0 ? 'pay' : 'recover'}>{e.diff_value > 0 ? 'Pay' : 'Recover'} {rupees(Math.abs(e.diff_value))}</Chip></span>}
-        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse(e)} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
+        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse({ id: e.id, amount: Math.abs(e.change ?? 0), date: e.date })} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
       </td>
       <td className={tdr}>{bill && e.mt !== undefined ? tonnes(e.mt) : ''}</td>
       <td className={tdr}>{bill && e.agreed_rate == null ? <span className="text-amber-800">No agreed rate</span> : figure(e.agreed_rate, '', plain2)}</td>

@@ -83,7 +83,20 @@ export interface SupplierLedger {
   /** Only once the ledger SQL is in the database, as in SupplierFigures. */
   no_rate?: number
   at_invoice?: number
+  moved?: MovedPayment[]
   entries: LedgerEntry[]
+}
+export type MoveReason = 'AGREED_RATE' | 'RATE_REMOVED' | 'DIFF_PAID' | 'BILL_CHANGED' | 'BILL_DELETED' | 'OTHER_SUPPLIER' | 'PAID_MORE' | 'NO_BILL'
+/** Money that no longer fits on the bill it was paid for, so it pays the next unpaid bills or is an advance. */
+export interface MovedPayment {
+  bill_id: string | null
+  bill_date: string | null
+  lorry_no: string | null
+  amount: number
+  reason: MoveReason
+  /** null: the day was not recorded. */
+  on_day: string | null
+  payments: { id: string; date: string; amount: number; payment_mode: string | null; utr: string | null }[]
 }
 
 export type TripDirection = 'Inward' | 'Dispatch'

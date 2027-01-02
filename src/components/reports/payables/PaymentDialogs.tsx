@@ -119,7 +119,7 @@ export function PayeePaymentDialog({ kind, payee, onClose, onSaved }: { kind: Pa
   )
 }
 
-export function ReversePaymentDialog({ kind, payment, onClose, onSaved }: { kind: PayeeKind; payment: { id: string; amount: number; date: string }; onClose: () => void; onSaved: () => void }) {
+export function ReversePaymentDialog({ kind, payment, moved, onClose, onSaved }: { kind: PayeeKind; payment: { id: string; amount: number; date: string }; /** The part that moved off a bill, when that is where this was opened. */ moved?: number; onClose: () => void; onSaved: () => void }) {
   const [requestId] = useState(() => crypto.randomUUID())
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -143,6 +143,7 @@ export function ReversePaymentDialog({ kind, payment, onClose, onSaved }: { kind
   return (
     <Dialog title="Reverse payment" subtitle={`${rupees(payment.amount)} · ${formatISTDate(payment.date)}`} busy={saving} onClose={onClose}>
       <form onSubmit={confirm} noValidate className="space-y-4">
+        {moved !== undefined && moved !== payment.amount && <p className="text-sm text-slate-900">This reverses the whole payment of {rupees(payment.amount)}, not only the {rupees(moved)} that moved.</p>}
         <p className="text-sm text-slate-600">The payment stays in the list, marked as reversed. The reversal is dated today.</p>
         <Labelled label="Reason">{(id) => <input id={id} type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={cn(field, 'w-full')} />}</Labelled>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
