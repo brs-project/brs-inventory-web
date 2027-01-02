@@ -88,7 +88,7 @@ export function GradeModal({
           quality_name: quality.quality_name || (quality as any).name || '',
           category: quality.category || 'Scrap',
           unit_of_measure: quality.unit_of_measure || 'MT',
-          hsn_code: quality.hsn_code || '7204',
+          hsn_code: quality.hsn_code || '',
           default_rate_per_kg: Number(quality.default_rate_per_kg) || null,
           description: quality.description || '',
           is_active: quality.is_active !== undefined ? quality.is_active : true,

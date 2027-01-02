@@ -57,7 +57,7 @@ export function mapGradeRowToModel(item: any, rates?: Map<string, number>): Qual
   const current_stock_kg = Number(stock?.current_stock_kg ?? 0)
   const current_stock_mt = Number(stock?.current_stock_mt ?? 0)
   const name = item.name || item.quality_name || ''
-  const hsn = item.hsn_code || '7204'
+  const hsn = item.hsn_code || ''
   const stored = rates?.get(item.id) ?? item.default_rate_per_kg
   const rate = stored == null ? null : Number(stored)
   const active = Boolean(item.is_active)
@@ -119,7 +119,8 @@ export async function createQualityGrade(grade: FrontendGradeInput): Promise<Qua
 
   const payload: QualityGradeInsert = {
     name,
-    hsn_code: (grade.hsn_code || grade.hsnCode || '7204').trim(),
+    // Left out, the database would fill in 7204. A blank is saved as blank.
+    hsn_code: (grade.hsn_code || grade.hsnCode || '').trim(),
     is_active: grade.is_active ?? grade.isActive ?? true,
   }
 

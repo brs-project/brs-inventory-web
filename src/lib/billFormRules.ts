@@ -32,7 +32,7 @@ export function agreedRateProblem(isAdmin: boolean, value: unknown, editingUnrat
 export const agreedRateToSend = (isAdmin: boolean, value: unknown): number | undefined =>
   isAdmin ? (toRateOrNull(value) ?? undefined) : undefined
 
-/** Whether contract and grade defaults may fill the agreed rate. Never on an existing unrated bill: the Admin must enter it. */
+/** Whether a contract may fill the agreed rate. Never on an existing unrated bill: the Admin must enter it. */
 export const mayAutofillAgreedRate = (isAdmin: boolean, editingUnrated: boolean): boolean => isAdmin && !editingUnrated
 
 /** The invoice rate on the form. Like the agreed rate, an empty value gets past the schema and is checked at submit. */
