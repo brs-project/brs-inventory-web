@@ -6,6 +6,7 @@ import { Plus, Download } from 'lucide-react'
 import { DispatchTable } from '@components/dispatch/DispatchTable'
 import { DispatchDetailModal } from '@components/dispatch/DispatchDetailModal'
 import { DeleteConfirmDialog } from '@components/master/DeleteConfirmDialog'
+import { dispatchDeleteMessage } from '@lib/dispatchDelete'
 import { useDispatch } from '@hooks/useDispatch'
 import { useTransporters } from '@hooks/useMasterData'
 import { useListAddress } from '@hooks/useListAddress'
@@ -208,6 +209,7 @@ export function ViewDispatches() {
               ? `Dispatch ${deletingDispatch.dispatch_bill_number} (${deletingDispatch.bill_weight.toFixed(3)} MT)`
               : 'this dispatch'
           }
+          message={deletingDispatch ? dispatchDeleteMessage(deletingDispatch.status, deletingDispatch.bill_weight) : undefined}
           isDeleting={isDeleting}
         />
       </div>

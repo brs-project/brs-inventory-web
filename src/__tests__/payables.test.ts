@@ -279,6 +279,31 @@ describe('Transport Payments', () => {
   })
 })
 
+/*
+ * On a laptop the lesser columns are stacked into one cell. What is hidden there must be readable in the stack, and the
+ * amount, paid and balance columns are never among the hidden ones. Widths are measured in the browser, not here.
+ */
+describe('laptop width', () => {
+  const hiddenOnLaptop = (e: Element) => /max-width:1799px\)\]:hidden/.test(e.className)
+  const onlyOnLaptop = (e: Element) => /max-width:1799px\)\]:table-cell/.test(e.className)
+  it.each([
+    ['all suppliers', '', SupplierLedgerReport, ['Invoice value', 'Agreed value', 'Paid', 'Net payable'], ['0–15 days', '16–30 days', 'Over 30 days', 'Oldest unpaid']],
+    ['all transporters', '', TransportPaymentsReport, ['Freight', 'Paid', 'Pending'], ['0–15 days', '16–30 days', 'Over 30 days', 'Oldest unpaid']],
+    ['one transporter', `?transporter=${T1}`, TransportPaymentsReport, ['Freight', 'Paid', 'Balance'], ['Status', 'Hamali', 'Weighment', 'Advance']],
+  ] as const)('%s', async (_name, search, Page, kept, stacked) => {
+    open(Page, search)
+    await waitFor(() => expect(document.querySelector('table tbody td')).toBeTruthy())
+    const table = document.querySelector('table')!
+    const heads = [...table.tHead!.rows[0].cells]
+    expect(heads.filter(hiddenOnLaptop).map((h) => h.textContent)).toEqual(stacked)
+    for (const name of kept) expect(heads.some((h) => h.textContent === name && !hiddenOnLaptop(h) && !onlyOnLaptop(h))).toBe(true)
+    for (const row of [...table.tBodies[0].rows]) {
+      const shown = [...row.querySelectorAll('*')].filter(onlyOnLaptop).map((e) => e.textContent).join(' ')
+      for (const cell of [...row.cells].filter(hiddenOnLaptop)) expect(shown, cell.textContent!).toContain(cell.textContent)
+    }
+  })
+})
+
 describe('Admin only', () => {
   const others: Role[] = ['manager', 'accountant', 'auditor', 'operator', 'viewer']
   it.each(others)('%s: neither page asks the database for anything', async (role) => {

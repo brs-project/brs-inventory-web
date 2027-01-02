@@ -42,6 +42,15 @@ export function pickRate(map: Map<string, number>, id: string, legacy: unknown):
   return map.has(id) ? (map.get(id) as number) : Number(legacy ?? 0)
 }
 
+/** Removes the rate of one grade: no row means "no rate". The column itself cannot be empty, and 0 would read as a rate. */
+export async function clearGradeRate(id: string): Promise<void> {
+  const { error } = await db.from(CONFIG.grade.table).delete().eq(CONFIG.grade.key, id)
+  if (error) {
+    console.error('[masterRatesService] could not clear the grade rate:', error)
+    throw new Error('Could not clear the rate. Check that you are allowed to change rates.')
+  }
+}
+
 /** Saves one rate. Throws if the database refuses it, so the form shows the error. */
 export async function saveRate(kind: RateKind, id: string, rate: number): Promise<void> {
   const c = CONFIG[kind]

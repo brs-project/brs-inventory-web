@@ -8,7 +8,7 @@ import { EmptyState } from '@components/ui/EmptyState'
 import { Skeleton } from '@components/ui/Skeleton'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { PayeePaymentDialog, ReversePaymentDialog } from '@components/reports/payables/PaymentDialogs'
-import { btn, Chip, field, filterBar, headRow, Kpi, linkBtn, Notice, primaryBtn, SearchBox, SortTh, sub, tableBox, td, tdr, th, thr, Unknown, useAddress } from '@components/reports/payables/parts'
+import { btn, Chip, field, filterBar, headRow, Kpi, laptopOnly, laptopWrap, linkBtn, Notice, primaryBtn, SearchBox, SortButton, SortTh, Stack, sub, tableBox, td, tdr, th, thr, Unknown, useAddress, wideOnly } from '@components/reports/payables/parts'
 import { exportToCSV } from '@lib/exportCSV'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { BILL_TYPE_FILTER_LABEL, BILL_TYPE_REASON_LABEL } from '@lib/rateVariance'
@@ -173,7 +173,8 @@ function LeftOut({ checks: c }: { checks: SupplierAging['checks'] }) {
 }
 
 function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: SupplierAging; sort: SupplierSort; desc: boolean; onSort: (s: SupplierSort) => void; onOpen: (id: string) => void; dim: boolean }) {
-  const head = (s: SupplierSort, label: string, left = false) => <SortTh label={label} active={sort === s} desc={desc} onSort={() => onSort(s)} left={left} />
+  const head = (s: SupplierSort, label: string, left = false, className?: string) => <SortTh label={label} active={sort === s} desc={desc} onSort={() => onSort(s)} left={left} className={className} />
+  const inAges = sort === 'over_30' || sort === 'oldest_days'
   const t = data.totals
   const line = (r: Omit<SupplierAging['totals'], 'parties'>) => {
     const unknown = owedUnknown(r)
@@ -184,6 +185,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
         {gone > 0 && <span className={cn(sub, 'whitespace-normal text-amber-800')}>{missing(gone, what)}</span>}
       </>
     )
+    const oldest = r.oldest_days === null ? '—' : count(r.oldest_days, 'day')
     return (
       <>
         <td className={tdr}>
@@ -203,17 +205,20 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
         </td>
         <td className={tdr}>
           {unknown && r.paid === 0 ? '—' : rupees(r.paid)}
-          {r.diff_paid > 0 && <span className={sub}>Diff paid {rupees(r.diff_paid)}</span>}
-          {r.diff_received > 0 && <span className={sub}>Diff received {rupees(r.diff_received)}</span>}
+          {r.diff_paid > 0 && <span className={cn(sub, laptopWrap)}>Diff paid {rupees(r.diff_paid)}</span>}
+          {r.diff_received > 0 && <span className={cn(sub, laptopWrap)}>Diff received {rupees(r.diff_received)}</span>}
         </td>
         <td className={cn(tdr, 'font-semibold')}>
           {owed(r.open_balance)}
           {(r.advance ?? 0) > 0 && <span className={sub}>Advance {rupees(r.advance ?? 0)}</span>}
         </td>
-        <td className={tdr}>{owed(r.to_15)}</td>
-        <td className={tdr}>{owed(r.to_30)}</td>
-        <td className={cn(tdr, r.over_30 > 0 && 'text-red-700')}>{owed(r.over_30)}</td>
-        <td className={tdr}>{r.oldest_days === null ? '—' : count(r.oldest_days, 'day')}</td>
+        <td className={cn(tdr, wideOnly)}>{owed(r.to_15)}</td>
+        <td className={cn(tdr, wideOnly)}>{owed(r.to_30)}</td>
+        <td className={cn(tdr, wideOnly, r.over_30 > 0 && 'text-red-700')}>{owed(r.over_30)}</td>
+        <td className={cn(tdr, wideOnly)}>{oldest}</td>
+        <td className={cn(tdr, laptopOnly)}>
+          {unknown ? <>{owed(0)}<span className={sub}>Oldest {oldest}</span></> : <Stack items={[['0–15', rupees(r.to_15)], ['16–30', rupees(r.to_30)], ['Over 30', <span key="a" className={r.over_30 > 0 ? 'text-red-700' : undefined}>{rupees(r.over_30)}</span>], ['Oldest', oldest]]} />}
+        </td>
       </>
     )
   }
@@ -229,10 +234,17 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
             <th scope="col" className={thr}>Rate difference</th>
             {head('paid', 'Paid')}
             {head('open_balance', 'Net payable')}
-            <th scope="col" className={thr}>0–15 days</th>
-            <th scope="col" className={thr}>16–30 days</th>
-            {head('over_30', 'Over 30 days')}
-            {head('oldest_days', 'Oldest unpaid')}
+            <th scope="col" className={cn(thr, wideOnly)}>0–15 days</th>
+            <th scope="col" className={cn(thr, wideOnly)}>16–30 days</th>
+            {head('over_30', 'Over 30 days', false, wideOnly)}
+            {head('oldest_days', 'Oldest unpaid', false, wideOnly)}
+            <th scope="col" aria-sort={inAges ? (desc ? 'descending' : 'ascending') : 'none'} className={cn(thr, laptopOnly)}>
+              Days unpaid
+              <span className="flex justify-end gap-2 text-[13px]">
+                <SortButton label="Over 30" active={sort === 'over_30'} desc={desc} onSort={() => onSort('over_30')} />
+                <SortButton label="Oldest" active={sort === 'oldest_days'} desc={desc} onSort={() => onSort('oldest_days')} />
+              </span>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">

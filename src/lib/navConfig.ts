@@ -143,6 +143,9 @@ export function reportsHome(roleRaw: string | null | undefined): string {
   return visibleNavGroups(roleRaw).find((g) => g.id === 'reports')?.items[0].to ?? '/reports/sauda'
 }
 
+/** The lorry list. It has no menu item of its own; /master/vehicles is its old address. */
+export const isTransportsPage = (pathname: string): boolean => /^\/master\/(transports|vehicles)(\/|$)/.test(pathname)
+
 /** Is this item the page being viewed? */
 export function isNavItemActive(item: NavItem, pathname: string, search: string): boolean {
   const params = new URLSearchParams(search)
@@ -151,7 +154,7 @@ export function isNavItemActive(item: NavItem, pathname: string, search: string)
     return onOps && (params.get('tab') || 'inward') === item.tab
   }
   if (item.masterTab) {
-    return pathname.startsWith('/master') && !pathname.startsWith('/master/party-rates') && (params.get('tab') || 'parties') === item.masterTab
+    return pathname.startsWith('/master') && !pathname.startsWith('/master/party-rates') && !isTransportsPage(pathname) && (params.get('tab') || 'parties') === item.masterTab
   }
   // The general Reports item stays quiet while a report with its own item is open.
   if (item.match === '/reports' && ['/reports/rate-diff-qty', '/reports/supplier-ledger', '/reports/transport-payments', '/reports/stock-reconciliation'].some((p) => pathname.startsWith(p))) return false
@@ -160,6 +163,7 @@ export function isNavItemActive(item: NavItem, pathname: string, search: string)
 
 /** The group that holds the page being viewed, or null. */
 export function activeGroupId(groups: NavGroup[], pathname: string, search: string): NavGroupId | null {
+  if (isTransportsPage(pathname)) return groups.find((g) => g.id === 'masters')?.id ?? null
   return groups.find((g) => g.items.some((i) => isNavItemActive(i, pathname, search)))?.id ?? null
 }
 

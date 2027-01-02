@@ -45,7 +45,7 @@ const transportSchema = z.object({
       'Phone must be a valid 10-digit number'
     )
     .optional(),
-  default_tare_weight_mt: z.number().min(0, 'Tare weight must be >= 0'),
+  default_tare_weight_mt: z.number().positive('Enter a tare above 0, or leave it empty.').nullable(),
   default_freight_rate_per_mt: z.number().min(0, 'Freight rate must be >= 0'),
   fixed_trip_charge: z.number().min(0, 'Fixed trip charge must be >= 0'),
   default_route: z.string().optional(),
@@ -83,7 +83,7 @@ export function TransportFormModal({
     handleSubmit,
     reset,
     setValue,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, dirtyFields },
   } = useForm<TransportFormData>({
     resolver: zodResolver(transportSchema),
     defaultValues: {
@@ -92,7 +92,7 @@ export function TransportFormModal({
       transporter_name: '',
       driver_name: '',
       driver_phone: '',
-      default_tare_weight_mt: 0,
+      default_tare_weight_mt: null,
       default_freight_rate_per_mt: 0,
       fixed_trip_charge: 0,
       default_route: '',
@@ -134,7 +134,7 @@ export function TransportFormModal({
           transporter_name: transport.transporter_name || '',
           driver_name: transport.driver_name || '',
           driver_phone: transport.driver_phone || '',
-          default_tare_weight_mt: Number(transport.default_tare_weight_mt ?? 0),
+          default_tare_weight_mt: Number(transport.default_tare_weight_mt) || null,
           default_freight_rate_per_mt: Number(transport.default_freight_rate_per_mt ?? 0),
           fixed_trip_charge: Number(transport.fixed_trip_charge ?? 0),
           default_route: transport.default_route || '',
@@ -148,7 +148,7 @@ export function TransportFormModal({
           transporter_name: '',
           driver_name: '',
           driver_phone: '',
-          default_tare_weight_mt: 0,
+          default_tare_weight_mt: null,
           default_freight_rate_per_mt: 0,
           fixed_trip_charge: 0,
           default_route: '',
@@ -183,7 +183,8 @@ export function TransportFormModal({
         transporter_name: data.transporter_name ? data.transporter_name.trim() : null,
         driver_name: data.driver_name ? data.driver_name.trim() : null,
         driver_phone: data.driver_phone ? data.driver_phone.trim() : null,
-        default_tare_weight_mt: isNaN(data.default_tare_weight_mt) ? 0 : data.default_tare_weight_mt,
+        // An edit that does not touch the tare leaves the stored one alone.
+        ...((!isEditing || dirtyFields.default_tare_weight_mt) && { default_tare_weight_mt: data.default_tare_weight_mt }),
         ...(showCharges && {
           default_freight_rate_per_mt: isNaN(data.default_freight_rate_per_mt) ? 0 : data.default_freight_rate_per_mt,
           fixed_trip_charge: isNaN(data.fixed_trip_charge) ? 0 : data.fixed_trip_charge,
@@ -286,7 +287,7 @@ export function TransportFormModal({
               step="0.001"
               min="0"
               defaultValue={Number(transport?.default_tare_weight_mt) || ''}
-              onChange={(e) => setValue('default_tare_weight_mt', Number(e.target.value) || 0, { shouldDirty: true })}
+              onChange={(e) => setValue('default_tare_weight_mt', e.target.value === '' ? null : Number(e.target.value), { shouldDirty: true })}
               className={input(!!errors.default_tare_weight_mt, 'text-right tabular-nums')}
             />
           </Field>
