@@ -101,6 +101,70 @@ describe('agreed rate on a bill', () => {
     await screen.findByText('No rate contract found for this date.')
     expect(agreed()).toBe('43.25')
   })
+  const invoice = () => (screen.getByLabelText('Invoice rate (₹/kg)') as HTMLInputElement).value
+  const other = { contract_id: 'c2', actual_rate: 36, over_billing_rate: 33 }
+  const noContract = () => screen.findByText('No rate contract found for this date.')
+  /** Picks the first firm (contract 39), then the second with the given contract. */
+  const change = async (next: object[]) => {
+    fixtures['rpc:get_party_rate'] = [contract]
+    await choose(/^Search by code or name$/, /ZZSEED Metals/)
+    await waitFor(() => expect(agreed()).toBe('41'))
+    fixtures['rpc:get_party_rate'] = next
+    await choose(/ZZSEED Metals/, /ZZSEED Other/)
+  }
+  it('invoice rate: changing to a firm with no contract takes the first firm\'s rate away', async () => {
+    open()
+    await change([])
+    await noContract()
+    expect(invoice()).toBe('')
+  })
+  it('invoice rate: changing to a firm with a contract fills that one', async () => {
+    open()
+    await change([other])
+    await waitFor(() => expect(invoice()).toBe('33'))
+    expect(agreed()).toBe('36')
+  })
+  it('the first firm\'s rates are gone at once, not only when the next lookup answers', async () => {
+    open()
+    await change([other])
+    expect([invoice(), agreed()]).not.toContain('39')
+    expect([invoice(), agreed()]).not.toContain('41')
+  })
+  it.each([['38.5', 'another rate'], ['39', 'the same rate as the contract']])('invoice rate: a typed %s (%s) is kept', async (rate) => {
+    open()
+    type('Invoice rate (₹/kg)', rate)
+    await change([])
+    await noContract()
+    expect(invoice()).toBe(rate)
+  })
+  it('a contract rate typed over, even with the same number, is kept', async () => {
+    open()
+    fixtures['rpc:get_party_rate'] = [contract]
+    await choose(/^Search by code or name$/, /ZZSEED Metals/)
+    await waitFor(() => expect(invoice()).toBe('39'))
+    type('Invoice rate (₹/kg)', '40')
+    type('Invoice rate (₹/kg)', '39')
+    fixtures['rpc:get_party_rate'] = [other]
+    await choose(/ZZSEED Metals/, /ZZSEED Other/)
+    await waitFor(() => expect(agreed()).toBe('36'))
+    expect(invoice()).toBe('39')
+  })
+  it('picking the same firm again keeps its rates', async () => {
+    open()
+    fixtures['rpc:get_party_rate'] = [contract]
+    await choose(/^Search by code or name$/, /ZZSEED Metals/)
+    await waitFor(() => expect(invoice()).toBe('39'))
+    await choose(/ZZSEED Metals/, /ZZSEED Metals/)
+    expect([invoice(), agreed()]).toEqual(['39', '41'])
+  })
+  it('a restored draft still knows which rate came from the contract', async () => {
+    const draft = { bill_date: '2026-12-01', party_id: IDS.party, party_code: 'ZZS1', bill_rate: 39, actual_rate: 43.25 }
+    localStorage.setItem('brs_bill_entry_draft_v2', JSON.stringify({ ...draft, contract_fill: { actual: null, bill: 39 } }))
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /^Restore/ }))
+    await noContract()
+    expect([invoice(), agreed()]).toEqual(['', '43.25'])
+  })
   it('an existing bill keeps its rate, contract or not', async () => {
     open({ id: 'b1', bill_date: '2026-12-01', bill_number: 'ZZ-1', party_id: IDS.party, party_code: 'ZZ-1', quality_id: IDS.grade, quantity_mt: 10, bill_rate: 38, actual_rate: 45.5 } as unknown as BillEntry)
     await settled(1)

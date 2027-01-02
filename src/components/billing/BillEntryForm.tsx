@@ -1,5 +1,5 @@
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-import { useState, useEffect, useMemo, useId, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { agreedRateField, agreedRateProblem, agreedRateToSend, invoiceRateField, invoiceRateProblem, mayAutofillAgreedRate } from '@lib/billFormRules'
 import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
@@ -22,6 +22,9 @@ import { button, card, input } from '@components/ui/styles'
 import type { BillEntry } from '@types'
 import { fetchRateMap } from '@/services/masterRatesService'
 import { usePartyRateLookup } from '@/hooks/usePartyRates'
+
+/** Rates a contract filled in, so they can be told from typed ones. Kept in the draft too. */
+interface ContractFill { actual: number | null; bill: number | null }
 
 const DRAFT_KEY = 'brs_bill_entry_draft_v2'
 
@@ -191,6 +194,9 @@ export function BillEntryForm({
     defaultValues,
   })
 
+  /** What a contract put in each field. Null once it is typed over, so a typed rate is never taken away. */
+  const autoFilled = useRef<ContractFill>({ actual: null, bill: null })
+
   // Check for saved draft on mount
   useEffect(() => {
     if (!initialData) {
@@ -226,7 +232,7 @@ export function BillEntryForm({
 
       if (hasContent && isDirty) {
         try {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(currentValues))
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...currentValues, contract_fill: autoFilled.current }))
           setLastDraftSaved(format(new Date(), 'HH:mm:ss'))
         } catch {
           // ignore
@@ -241,8 +247,9 @@ export function BillEntryForm({
     try {
       const saved = localStorage.getItem(DRAFT_KEY)
       if (saved) {
-        const parsed = JSON.parse(saved)
-        reset(parsed)
+        const { contract_fill, ...values } = JSON.parse(saved)
+        autoFilled.current = { actual: contract_fill?.actual ?? null, bill: contract_fill?.bill ?? null }
+        reset(values)
         setHasDraft(false)
         toast.success('Draft restored successfully')
       }
@@ -268,25 +275,34 @@ export function BillEntryForm({
   // Contract rates for this firm on this bill date. Filled only into empty fields, or fields this
   // lookup filled earlier, so anything typed by hand is kept.
   const { rate: contractRate, notFound: noContract } = usePartyRateLookup(watchedPartyId || undefined, watchedBillDate, watch('quality_id') || null)
-  const autoFilled = useRef<{ actual: number; bill: number } | null>(null)
+  /** A new bill only: the earlier contract does not apply to this firm or date, so what it filled is removed. */
+  const clearContractRates = useCallback(() => {
+    if (initialData) return
+    const { actual, bill } = autoFilled.current
+    if (actual !== null && getValues('actual_rate') === actual) setValue('actual_rate', '' as any)
+    if (bill !== null && getValues('bill_rate') === bill) setValue('bill_rate', '' as any)
+    autoFilled.current = { actual: null, bill: null }
+  }, [initialData, getValues, setValue])
   useEffect(() => {
     if (!contractRate) return
     const isEmpty = (v: unknown) => v === '' || v == null || (typeof v === 'number' && Number.isNaN(v))
     const prev = autoFilled.current
-    if (autofillAgreed && (isEmpty(getValues('actual_rate')) || (prev && getValues('actual_rate') === prev.actual))) {
-      setValue('actual_rate', contractRate.actual_rate, { shouldValidate: true })
+    const next = { ...prev }
+    const { actual_rate: agreed, over_billing_rate: invoice } = contractRate
+    if (autofillAgreed && (isEmpty(getValues('actual_rate')) || getValues('actual_rate') === prev.actual)) {
+      setValue('actual_rate', agreed, { shouldValidate: true })
+      next.actual = agreed
     }
-    if (isEmpty(getValues('bill_rate')) || (prev && getValues('bill_rate') === prev.bill)) {
-      setValue('bill_rate', contractRate.over_billing_rate, { shouldValidate: true })
+    if (isEmpty(getValues('bill_rate')) || getValues('bill_rate') === prev.bill) {
+      setValue('bill_rate', invoice, { shouldValidate: true })
+      next.bill = invoice
     }
-    autoFilled.current = { actual: contractRate.actual_rate, bill: contractRate.over_billing_rate }
-  }, [contractRate, getValues, setValue, autofillAgreed])
-  // A new bill changed to a firm or date with no contract: the earlier contract's agreed rate does not apply.
+    // On a saved bill, a rate equal to its contract's counts as filled by it.
+    autoFilled.current = initialData ? { actual: agreed, bill: invoice } : next
+  }, [contractRate, getValues, setValue, autofillAgreed, initialData])
   useEffect(() => {
-    if (noContract && !initialData && autofillAgreed && autoFilled.current && getValues('actual_rate') === autoFilled.current.actual) {
-      setValue('actual_rate', '' as any, { shouldValidate: true })
-    }
-  }, [noContract, initialData, autofillAgreed, getValues, setValue])
+    if (noContract) clearContractRates()
+  }, [noContract, clearContractRates])
 
   // Find party object
   const matchedParty = useMemo(() => {
@@ -306,6 +322,7 @@ export function BillEntryForm({
 
   // Sync party_code when party is selected from SearchableSelect
   const handlePartySelect = (id: string) => {
+    if (id !== getValues('party_id')) clearContractRates()
     setValue('party_id', id, { shouldValidate: true, shouldDirty: true })
     const p = parties.find((item) => item.id === id)
     if (p?.code) {
@@ -436,6 +453,7 @@ export function BillEntryForm({
 
   const handleResetForm = () => {
     reset(defaultValues)
+    autoFilled.current = { actual: null, bill: null }
     localStorage.removeItem(DRAFT_KEY)
     setHasDraft(false)
     setClearDialogOpen(false)
@@ -567,9 +585,10 @@ export function BillEntryForm({
                 min="0"
                 inputMode="decimal"
                 value={typeof watchedBillRate === 'number' && !isNaN(watchedBillRate) ? watchedBillRate : ''}
-                onChange={(e) =>
+                onChange={(e) => {
+                  autoFilled.current.bill = null
                   setValue('bill_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
-                }
+                }}
                 aria-invalid={!!errors.bill_rate}
                 className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums')}
               />
@@ -591,9 +610,10 @@ export function BillEntryForm({
                   min="0"
                   inputMode="decimal"
                   value={typeof watchedActualRate === 'number' && !isNaN(watchedActualRate) ? watchedActualRate : ''}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    autoFilled.current.actual = null
                     setValue('actual_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
-                  }
+                  }}
                   aria-invalid={!!errors.actual_rate}
                   className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
                 />
