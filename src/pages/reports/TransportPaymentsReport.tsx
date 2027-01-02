@@ -10,7 +10,7 @@ import { Skeleton } from '@components/ui/Skeleton'
 import { SearchableSelect } from '@components/inventory/SearchableSelect'
 import { FreightDialog } from '@components/reports/payables/FreightDialog'
 import { PayeePaymentDialog, ReversePaymentDialog } from '@components/reports/payables/PaymentDialogs'
-import { btn, Chip, field, filterBar, headRow, Kpi, linkBtn, Notice, primaryBtn, SearchBox, sub, tableBox, td, tdr, th, thr, Unknown, useAddress } from '@components/reports/payables/parts'
+import { btn, Chip, field, filterBar, headRow, Kpi, laptopOnly, linkBtn, Notice, primaryBtn, SearchBox, Stack, sub, tableBox, td, tdr, th, thr, Unknown, useAddress, wideOnly } from '@components/reports/payables/parts'
 import { exportToCSV } from '@lib/exportCSV'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
 import { CardTable } from '@components/ui/CardTable'
@@ -159,10 +159,13 @@ function TransporterTable({ s, from, onOpen, dim }: { s: TransportSummary; from:
         {r.older_open > 0 && <span className={cn(sub, 'text-amber-800')}>+ {rupees(r.older_open)} from before{from && ` ${formatISTDate(from)}`}</span>}
         {(r.extra_paid ?? 0) > 0 && <span className={sub}>Advance {rupees(r.extra_paid ?? 0)}</span>}
       </td>
-      <td className={tdr}>{rupees(r.to_15)}</td>
-      <td className={tdr}>{rupees(r.to_30)}</td>
-      <td className={cn(tdr, r.over_30 > 0 && 'text-red-700')}>{rupees(r.over_30)}</td>
-      <td className={tdr}>{r.oldest_days === null ? '—' : count(r.oldest_days, 'day')}</td>
+      <td className={cn(tdr, wideOnly)}>{rupees(r.to_15)}</td>
+      <td className={cn(tdr, wideOnly)}>{rupees(r.to_30)}</td>
+      <td className={cn(tdr, wideOnly, r.over_30 > 0 && 'text-red-700')}>{rupees(r.over_30)}</td>
+      <td className={cn(tdr, wideOnly)}>{r.oldest_days === null ? '—' : count(r.oldest_days, 'day')}</td>
+      <td className={cn(tdr, laptopOnly)}>
+        <Stack items={[['0–15', rupees(r.to_15)], ['16–30', rupees(r.to_30)], ['Over 30', <span key="a" className={r.over_30 > 0 ? 'text-red-700' : undefined}>{rupees(r.over_30)}</span>], ['Oldest', r.oldest_days === null ? '—' : count(r.oldest_days, 'day')]]} />
+      </td>
     </>
   )
   return (
@@ -171,7 +174,9 @@ function TransporterTable({ s, from, onOpen, dim }: { s: TransportSummary; from:
         <thead className={headRow}>
           <tr>
             <th scope="col" className={th}>Transporter</th>
-            {['Trips', 'MT', 'Avg ₹/MT', 'Freight', 'Hamali', 'Weighment', 'Trip advance', 'Paid', 'Pending', '0–15 days', '16–30 days', 'Over 30 days', 'Oldest unpaid'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
+            {['Trips', 'MT', 'Avg ₹/MT', 'Freight', 'Hamali', 'Weighment', 'Trip advance', 'Paid', 'Pending'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
+            {['0–15 days', '16–30 days', 'Over 30 days', 'Oldest unpaid'].map((x) => <th key={x} scope="col" className={cn(thr, wideOnly)}>{x}</th>)}
+            <th scope="col" className={cn(thr, laptopOnly)}>Days unpaid</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -247,8 +252,12 @@ function TripTable({ trips, onFreight }: { trips: TripRow[]; onFreight: (t: Trip
       <CardTable>
         <thead className={headRow}>
           <tr>
-            {['Date', 'Lorry', 'Party', 'Status'].map((x) => <th key={x} scope="col" className={th}>{x}</th>)}
-            {['MT', 'Freight', 'Hamali', 'Weighment', 'Advance', 'Paid', 'Balance'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
+            {['Date', 'Lorry', 'Party'].map((x) => <th key={x} scope="col" className={th}>{x}</th>)}
+            <th scope="col" className={cn(th, wideOnly)}>Status</th>
+            {['MT', 'Freight'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
+            {['Hamali', 'Weighment', 'Advance'].map((x) => <th key={x} scope="col" className={cn(thr, wideOnly)}>{x}</th>)}
+            <th scope="col" className={cn(thr, laptopOnly)}>Other charges, advance</th>
+            {['Paid', 'Balance'].map((x) => <th key={x} scope="col" className={thr}>{x}</th>)}
             <th scope="col" data-card="actions" className={cn(th, 'no-print sticky right-0 bg-slate-50')}><span className="sr-only">Freight</span></th>
           </tr>
         </thead>
@@ -256,19 +265,30 @@ function TripTable({ trips, onFreight }: { trips: TripRow[]; onFreight: (t: Trip
           {trips.map((t) => {
             // Somebody else pays: no money of ours. Nothing entered: one cell says so, never 0.
             const money = (n: number | null) => (t.payer !== 'US' || n === null ? '—' : rupees(n))
+            const status = <Chip tone={TONE[t.state]}>{tripStateText(t)}</Chip>
+            const nothing = 'Not available until freight is entered'
             return (
               <tr key={`${t.direction}-${t.trip_id}`} className="group hover:bg-slate-50">
                 <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{formatISTDate(t.date)}<span className={sub}>{t.direction}</span></td>
-                <td className={cn(td, 'font-id whitespace-nowrap')}>{t.lorry_no ?? '—'}</td>
+                <td className={cn(td, 'font-id whitespace-nowrap')}>
+                  {t.lorry_no ?? '—'}
+                  <span className={cn(laptopOnly, 'mt-1 font-sans')}>{status}</span>
+                </td>
                 <td className={cn(td, 'min-w-40')}>{t.party ?? '—'}<span className={sub}>{t.grade ?? 'No grade'}</span></td>
-                <td className={td}><Chip tone={TONE[t.state]}>{tripStateText(t)}</Chip></td>
+                <td className={cn(td, wideOnly)}>{status}</td>
                 <td className={tdr}>{tonnes(t.mt)}</td>
-                {t.payer === null ? <td className={cn(tdr, 'text-amber-800')} colSpan={6}>Not available until freight is entered</td> : (
+                {t.payer === null ? (
+                  <>
+                    <td className={cn(tdr, wideOnly, 'text-amber-800')} colSpan={6}>{nothing}</td>
+                    <td className={cn(tdr, laptopOnly, 'text-amber-800')} colSpan={4}>{nothing}</td>
+                  </>
+                ) : (
                   <>
                     <td className={tdr}>{money(t.freight)}{t.payer === 'US' && t.rate !== null && t.basis && <span className={sub}>{rupees(t.rate)} {basisText(t.basis)}</span>}</td>
-                    <td className={tdr}>{money(t.hamali)}</td>
-                    <td className={tdr}>{money(t.weighment)}</td>
-                    <td className={tdr}>{money(t.advance)}</td>
+                    <td className={cn(tdr, wideOnly)}>{money(t.hamali)}</td>
+                    <td className={cn(tdr, wideOnly)}>{money(t.weighment)}</td>
+                    <td className={cn(tdr, wideOnly)}>{money(t.advance)}</td>
+                    <td className={cn(tdr, laptopOnly)}><Stack items={[['Hamali', money(t.hamali)], ['Weighment', money(t.weighment)], ['Advance', money(t.advance)]]} /></td>
                     <td className={tdr}>{money(t.paid)}</td>
                     <td className={cn(tdr, 'font-semibold')}>{money(t.open_balance)}{(t.open_balance ?? 0) > 0 && <span className={cn(sub, t.age_days > 30 && 'text-red-700')}>{count(t.age_days, 'day')}</span>}</td>
                   </>

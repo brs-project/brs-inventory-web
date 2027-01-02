@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Dialog as Window } from '@components/ui/Dialog'
@@ -12,7 +12,18 @@ export const primaryBtn = button('main', 'px-3')
 export const linkBtn = cn('cursor-pointer rounded text-left font-medium text-primary underline-offset-2 hover:underline', ring)
 export const field = input(false, 'px-2.5 disabled:bg-slate-50 disabled:text-slate-600 md:h-9')
 export const filterBar = 'no-print z-30 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3'
-export const tableBox = 'overflow-x-auto rounded-xl border border-slate-200 bg-white'
+/*
+ * The ledgers have more columns than a laptop screen is wide. Between a phone (cards) and 1800px, the lesser columns
+ * are stacked into one cell, so amount, paid and balance need no sideways scrolling. Cards, wide screens and print
+ * keep every column: these rules are for the screen only.
+ */
+/** A column that is stacked into another one on a laptop. */
+export const wideOnly = '[@media_screen_and_(min-width:768px)_and_(max-width:1799px)]:hidden'
+/** The stacked column that stands in for them. */
+export const laptopOnly = 'card-hide hidden [@media_screen_and_(min-width:768px)_and_(max-width:1799px)]:table-cell'
+/** Lets a label and its amount go on two lines on a laptop. */
+export const laptopWrap = '[@media_screen_and_(min-width:768px)_and_(max-width:1799px)]:whitespace-normal'
+export const tableBox = 'overflow-x-auto rounded-xl border border-slate-200 bg-white [@media_screen_and_(min-width:768px)_and_(max-width:1799px)]:[&_:is(td,th)]:px-1.5'
 export const headRow = 'bg-slate-50 text-sm text-slate-700'
 export const th = 'px-2 py-2.5 text-left font-medium'
 export const thr = 'px-2 py-2.5 text-right font-medium'
@@ -50,13 +61,29 @@ export function Notice({ children }: { children: ReactNode }) {
   return <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">{children}</div>
 }
 
-export function SortTh({ label, active, desc, onSort, left }: { label: string; active: boolean; desc: boolean; onSort: () => void; left?: boolean }) {
+/** Several small figures in one cell, each with its name. */
+export function Stack({ items }: { items: [label: string, figure: ReactNode][] }) {
   return (
-    <th scope="col" aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'} className={left ? th : thr}>
-      <button type="button" onClick={onSort} className={cn('print-keep inline-flex cursor-pointer items-center gap-1 rounded hover:text-slate-950', ring)}>
-        {label}
-        {active && (desc ? <ArrowDown className="h-3 w-3" aria-hidden="true" /> : <ArrowUp className="h-3 w-3" aria-hidden="true" />)}
-      </button>
+    <span className="grid grid-cols-[auto_auto] justify-end gap-x-2 text-[13px] font-normal">
+      {items.map(([label, figure]) => <Fragment key={label}><span className="text-slate-600">{label}</span><span>{figure}</span></Fragment>)}
+    </span>
+  )
+}
+
+interface SortProps { label: string; active: boolean; desc: boolean; onSort: () => void }
+export function SortButton({ label, active, desc, onSort }: SortProps) {
+  return (
+    <button type="button" onClick={onSort} className={cn('print-keep inline-flex cursor-pointer items-center gap-1 rounded hover:text-slate-950', ring)}>
+      {label}
+      {active && (desc ? <ArrowDown className="h-3 w-3" aria-hidden="true" /> : <ArrowUp className="h-3 w-3" aria-hidden="true" />)}
+    </button>
+  )
+}
+
+export function SortTh({ left, className, ...sort }: SortProps & { left?: boolean; className?: string }) {
+  return (
+    <th scope="col" aria-sort={sort.active ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={cn(left ? th : thr, className)}>
+      <SortButton {...sort} />
     </th>
   )
 }

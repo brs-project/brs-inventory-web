@@ -28,7 +28,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 describe('grade default rate', () => {
   const grade = { id: 'g1', quality_code: 'Q1', quality_name: 'ZZSEED', unit_of_measure: 'MT', category: 'Scrap', hsn_code: '7204', is_active: true, created_at: '' }
   async function modal(quality: object | null, act: () => void, role: Role = 'admin') {
-    const onSave = vi.fn(async (_: unknown) => {})
+    const onSave = vi.fn<(data: unknown) => Promise<void>>(async () => {})
     renderApp(createElement(GradeModal, { open: true, onClose: () => {}, quality: quality as Quality | null, onSave }), role)
     act()
     press(quality ? 'Save changes' : 'Add grade')
@@ -58,7 +58,7 @@ describe('grade default rate', () => {
   })
 
   it('the quick add row sends nothing for a blank, and refuses what is not a rate', async () => {
-    const onAdd = vi.fn(async (_: unknown) => {})
+    const onAdd = vi.fn<(data: unknown) => Promise<void>>(async () => {})
     renderApp(createElement(AddGradeRow, { nextCode: 'Q9', showRate: true, onAdd }), 'admin')
     type('Grade name', 'ZZSEED')
     for (const bad of ['0', 'abc']) {
@@ -94,7 +94,7 @@ describe('grade default rate', () => {
 describe('lorry tare', () => {
   const lorry = { id: 't1', vehicle_number: 'MH12ZZ0001', transporter_id: null, transporter_name: null, driver_name: null, driver_phone: null, default_freight_rate_per_mt: 410, fixed_trip_charge: 2600, default_route: null, material_type: null, is_active: true }
   async function form(transport: object | null, act: () => void) {
-    const onSave = vi.fn(async (_: unknown) => {})
+    const onSave = vi.fn<(data: unknown) => Promise<void>>(async () => {})
     renderApp(createElement(TransportFormModal, { open: true, onClose: () => {}, onSave, transport: transport as Transport | null, showCharges: true }), 'admin')
     act()
     press(transport ? 'Update Transport' : 'Save Transport')
