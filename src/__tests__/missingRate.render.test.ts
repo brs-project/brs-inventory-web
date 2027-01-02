@@ -46,10 +46,10 @@ const windowHtml = (el: ReturnType<typeof createElement>) => {
 beforeEach(() => { session.role = 'admin' })
 
 describe('bills list', () => {
-  it('shows "Not available" and leaves the bill out of the total, with the count', () => {
+  it('shows "Not available" and names the bill beside the total, at the invoice rate', () => {
     const out = table([base, unrated])
     expect(out.match(/Not available/g)).toHaveLength(3)
-    expect(out).toContain('1 not rated, left out')
+    expect(out).toContain('1 not rated, ₹3,80,000.00 at invoice rate')
     expect(out).toContain('20,000.00')
     expect(out).not.toContain('>0.00<')
   })

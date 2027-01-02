@@ -12,9 +12,16 @@ interface SupplierFigures {
   /** null when no bill has an invoice rate. */
   invoice_value: number | null
   no_invoice_rate: number
-  /** null when no bill has an agreed rate: then nothing can be said about what is owed. */
+  /** null when no bill has an agreed rate. */
   agreed_value: number | null
   no_agreed_rate: number
+  /** From here to at_invoice_over_30: only once the ledger SQL is in the database. no_rate: bills with neither rate, the only ones with no amount. */
+  no_rate?: number
+  /** The part of open_balance, and of each age group, that is owed at the invoice rate because no rate is agreed. */
+  at_invoice?: number
+  at_invoice_15?: number
+  at_invoice_30?: number
+  at_invoice_over_30?: number
   diff_to_pay: number
   diff_to_recover: number
   diff_paid: number
@@ -47,7 +54,7 @@ export interface LedgerEntry {
   grade: string | null
   bill_type: 'NC' | 'C' | null
   bill_type_reason: 'NO_ENTRY' | 'BLANK' | null
-  /** Above 0 adds to what we owe. null: a bill with no agreed rate. */
+  /** Above 0 adds to what we owe. null: a bill whose amount is not known. */
   change: number | null
   balance: number
   payment_mode: string | null
@@ -73,6 +80,9 @@ export interface SupplierLedger {
   open_balance: number
   advance: number
   no_agreed_rate: number
+  /** Only once the ledger SQL is in the database, as in SupplierFigures. */
+  no_rate?: number
+  at_invoice?: number
   entries: LedgerEntry[]
 }
 

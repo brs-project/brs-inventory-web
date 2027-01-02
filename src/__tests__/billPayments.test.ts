@@ -316,7 +316,7 @@ describe('every screen shows what is left on a part-paid bill', () => {
     expect(c.data.map((r) => r.amount_left)).toEqual([40000])
     expect(c.headers.map((h) => h.label)).toContain('Left to pay (₹)')
     expect(JSON.stringify(c)).not.toMatch(/actual_rate|rate_difference|rtgs_amount|not rated|not available|agreed/i)
-    expect(JSON.stringify(c.summaryData)).toContain('Without an amount (left out)')
+    expect(c.summaryData).toContainEqual({ label: 'Needs Admin check', value: '1' })
     expect(getPendingRTGSPDFConfig(list, false).data.map((r) => r.amount_left)).toEqual([40000])
   })
   it('bank export, Admin: a paid bill and equal rates are not in it', () => {
@@ -486,7 +486,7 @@ describe('money to pay and money to receive are never netted', () => {
       }
       for (const items of [xl.summaryData!, pdf.summaryItems!]) {
         expect(items.map((i) => i.value)).toContain('₹60,000.00')
-        expect(items).toContainEqual({ label: isAdmin ? 'Not rated (left out)' : 'Without an amount (left out)', value: '1' })
+        expect(items).toContainEqual(isAdmin ? { label: 'Not rated, at invoice rate', value: '1 bill, ₹3,80,000.00' } : { label: 'Needs Admin check', value: '1' })
       }
     }
   })
@@ -664,7 +664,7 @@ describe('money to pay and money to receive are never netted', () => {
     expect(foot).toContain('130.000 MT')
     expect(foot).toContain('To pay ₹60,000.00')
     expect(foot).toContain('To receive ₹42,000.00')
-    expect(foot).toContain(role === 'admin' ? '1 not rated, left out' : '1 without an amount, left out')
+    expect(foot).toContain(role === 'admin' ? '1 not rated, ₹3,80,000.00 at invoice rate' : '1 needs Admin check')
     expect(foot).not.toMatch(NETTED)
     if (role !== 'admin') expect(foot).not.toMatch(RATE)
   })
@@ -715,7 +715,7 @@ describe('money to pay and money to receive are never netted', () => {
     expect(foot).toContain('To receive ₹42,000.00')
     expect(foot).not.toMatch(NETTED)
     expect(foot).not.toMatch(/Amount to pay|Left to pay/)
-    if (role === 'admin') expect(foot).toContain('1 not rated, left out')
+    if (role === 'admin') expect(foot).toContain('1 not rated, ₹3,80,000.00 at invoice rate')
     else expect(foot).not.toMatch(RATE)
   })
   it.each(['admin', 'manager'])('Bills, %s: only money to receive is never shown as money to pay', async (role) => {

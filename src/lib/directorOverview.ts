@@ -69,6 +69,10 @@ export const ATTENTION: Record<AttentionKey, { title: string; clear: string; wha
   STOCK: { title: 'Stock grades to check', clear: 'stock differences', what: 'Different from the working, or below zero' },
 }
 
+/** With the ledger SQL in the database, bills with no agreed rate are owed at the invoice rate. */
+export const attentionWhat = (key: AttentionKey, invoiceRates: boolean): string =>
+  !invoiceRates ? ATTENTION[key].what : key === 'OVERDUE' ? 'Still to pay' : key === 'NO_AGREED_RATE' ? 'Invoice value. Counted in Net Supplier Payable at invoice rate' : ATTENTION[key].what
+
 export const CHECKS: Record<CheckKey, { title: string; left: string; right: string; why: string; unit: 'MT' | '₹' }> = {
   STOCK: { title: 'Yard stock = sum of the grades', left: 'Worked out from entries', right: 'Stock the app keeps', why: 'Checked grade by grade, so two differences cannot hide each other. Always as of now.', unit: 'MT' },
   PAYABLE_AGING: { title: 'Age groups = net payable', left: 'Sum of the three age groups', right: 'Net payable', why: 'Every unpaid bill must fall in exactly one age group.', unit: '₹' },

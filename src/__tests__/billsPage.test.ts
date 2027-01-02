@@ -179,11 +179,11 @@ describe('4: amounts to the paise', () => {
     expect(rowOf('PENDING').textContent).toContain('24,936.90')
     expect(screen.getByTestId('billing-totals').textContent).toContain('To pay ₹39,936.90')
   })
-  it.each(MONEY_ROLES)('%s: bills left out of the totals are named by what is missing', async (role) => {
+  it.each(MONEY_ROLES)('%s: bills with no amount are named beside the totals', async (role) => {
     await openBills(role)
     const foot = screen.getByTestId('billing-totals').textContent
-    if (role === 'admin') expect(foot).toMatch(/1 not rated, left out.*2 without an invoice rate, left out/)
-    else expect(foot).toContain('3 without an amount, left out')
+    if (role === 'admin') expect(foot).toContain('1 not rated, ₹2,72,000.00 at invoice rate · 2 without an invoice rate, left out')
+    else expect(foot).toContain('1 needs Admin check · 2 without an invoice rate, left out')
   })
   it.each(['manager', 'accountant', 'auditor'] as Role[])('%s: the invoice amount is not rounded to the rupee, in the list, the total and the CSV', async (role) => {
     await openBills(role)
