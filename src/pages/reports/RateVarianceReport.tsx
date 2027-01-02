@@ -27,8 +27,10 @@ import {
   CONTRACT_HINT,
   CONTRACT_LABEL,
   describeFilters,
+  gapText,
   VARIANCE_LABEL,
 } from '@lib/rateVariance'
+import { NOT_AVAILABLE } from '@lib/payables'
 import type {
   BillTypeFilter,
   ContractFlag,
@@ -48,6 +50,8 @@ const money = (n: number | null): string => n == null ? '—' : `${n < 0 ? '−'
 const rate = (n: number | null): string => n == null ? '—' : inr.format(n)
 /** A difference between rates: signed like the money it leads to. */
 const signedRate = (n: number | null): string => n == null ? '—' : `${n < 0 ? '−' : n > 0 ? '+' : ''}${inr.format(Math.abs(n))}`
+/** A total. 0 is shown only when a bill really has a difference of 0; `rated` is undefined while that is being read. */
+const totalText = (n: number, rated: boolean | undefined): string => (n !== 0 || rated ? money(n) : rated === undefined ? '…' : NOT_AVAILABLE)
 const amountTone = (n: number | null): string => (n == null ? 'text-slate-600' : n < 0 ? 'text-red-700' : n > 0 ? 'text-blue-700' : 'text-slate-700')
 
 const chip = 'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[13px] font-medium'
@@ -156,9 +160,13 @@ export function RateVarianceReport() {
     v.setTab('ledger')
   }
 
-  const failure = v.summary.error ?? (v.state.tab === 'ledger' ? v.ledger.error : v.byParty.error)
+  const failure = v.summary.error ?? v.gaps.error ?? (v.state.tab === 'ledger' ? v.ledger.error : v.byParty.error)
+  const gaps = v.gaps.data
+  // Any amount other than 0 proves a rate; otherwise the bills are asked.
+  const anyRated = summary && (summary.over_billed_total !== 0 || summary.under_billed_total !== 0) ? true : gaps && gaps.ratedFirms.size > 0
   const retry = () => {
     void v.summary.refetch()
+    if (v.gaps.data || v.gaps.error) void v.gaps.refetch()
     void (v.state.tab === 'ledger' ? v.ledger.refetch() : v.byParty.refetch())
   }
 
@@ -229,11 +237,13 @@ export function RateVarianceReport() {
         <ErrorState error={failure} onRetry={retry} title="Could not load the report" />
       ) : (
         <>
-          <KpiStrip summary={summary} loading={v.summary.isLoading} flagged={flagged} onFlagged={() => v.setFilters({ flaggedOnly: true, contract: undefined })} />
+          <KpiStrip summary={summary} loading={v.summary.isLoading} rated={anyRated} flagged={flagged} onFlagged={() => v.setFilters({ flaggedOnly: true, contract: undefined })} />
           {v.unbilled.data && v.unbilled.data.row_count > 0 && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-2 text-sm text-amber-900">
               Valued, not billed: {v.unbilled.data.row_count} without-bill {v.unbilled.data.row_count === 1 ? 'entry' : 'entries'},{' '}
-              {mtFmt.format(v.unbilled.data.total_qty_mt)} MT, worth ₹{inr.format(v.unbilled.data.unbilled_value)} at the agreed rate.
+              {mtFmt.format(v.unbilled.data.total_qty_mt)} MT,{' '}
+              {!gaps ? '…' : gaps.unvalued >= v.unbilled.data.row_count ? `value at the agreed rate: ${NOT_AVAILABLE}.`
+                : `worth ₹${inr.format(v.unbilled.data.unbilled_value)} at the agreed rate${gaps.unvalued > 0 ? ` (${gaps.unvalued} ${gaps.unvalued === 1 ? 'entry without an agreed rate is' : 'entries without an agreed rate are'} not in this value)` : ''}.`}{' '}
               These are left out of the Over-billed and Under-billed totals above.
             </p>
           )}
@@ -256,6 +266,7 @@ export function RateVarianceReport() {
                   <Ledger
                     rows={v.ledger.data ?? []}
                     summary={summary}
+                    rated={anyRated}
                     unit={unit}
                     sort={v.state.sort}
                     dir={v.state.dir}
@@ -272,7 +283,7 @@ export function RateVarianceReport() {
             ) : (v.byParty.data ?? []).length === 0 ? (
               <EmptyState title="No records for the selected filters" description="Try a wider date range or clear a filter." />
             ) : (
-              <PartyTable rows={v.byParty.data ?? []} summary={summary} onOpen={openFirm} />
+              <PartyTable rows={v.byParty.data ?? []} summary={summary} rated={anyRated} ratedFirms={gaps?.ratedFirms} onOpen={openFirm} />
             )}
           </div>
         </>
@@ -292,7 +303,7 @@ export function RateVarianceReport() {
   )
 }
 
-function KpiStrip({ summary, loading, flagged, onFlagged }: { summary: RateVarianceSummary | undefined; loading: boolean; flagged: number; onFlagged: () => void }) {
+function KpiStrip({ summary, rated, loading, flagged, onFlagged }: { summary: RateVarianceSummary | undefined; rated: boolean | undefined; loading: boolean; flagged: number; onFlagged: () => void }) {
   if (loading || !summary) {
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -303,8 +314,8 @@ function KpiStrip({ summary, loading, flagged, onFlagged }: { summary: RateVaria
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Kpi label="Total quantity" value={`${mtFmt.format(summary.total_qty_mt)} MT`} sub={`${kgFmt.format(summary.total_qty_kg)} kg · ${summary.row_count} bills`} />
-      <Kpi label="Over-billed" value={money(summary.over_billed_total)} accent="text-red-700" sub="Billed above actual" />
-      <Kpi label="Under-billed" value={money(summary.under_billed_total)} accent="text-blue-700" sub="Billed below actual" />
+      <Kpi label="Over-billed" value={totalText(summary.over_billed_total, rated)} accent="text-red-700" sub="Billed above actual" />
+      <Kpi label="Under-billed" value={totalText(summary.under_billed_total, rated)} accent="text-blue-700" sub="Billed below actual" />
       <Kpi
         label="Flagged entries"
         value={String(flagged)}
@@ -316,7 +327,7 @@ function KpiStrip({ summary, loading, flagged, onFlagged }: { summary: RateVaria
   )
 }
 
-function Ledger({ rows, summary, unit, sort, dir, onSort, dim, morePages, onOpen }: { rows: RateVarianceRow[]; summary: RateVarianceSummary | undefined; unit: string; sort: SortColumn; dir: 'asc' | 'desc'; onSort: (c: SortColumn) => void; dim: boolean; morePages: boolean; onOpen: (billId: string) => void }) {
+function Ledger({ rows, summary, rated, unit, sort, dir, onSort, dim, morePages, onOpen }: { rows: RateVarianceRow[]; summary: RateVarianceSummary | undefined; rated: boolean | undefined; unit: string; sort: SortColumn; dir: 'asc' | 'desc'; onSort: (c: SortColumn) => void; dim: boolean; morePages: boolean; onOpen: (billId: string) => void }) {
   const th = 'px-2 py-2.5 text-left font-medium'
   const thr = 'px-2 py-2.5 text-right font-medium'
   return (
@@ -360,11 +371,11 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim, morePages, onOpen
                 {mtFmt.format(r.qty_mt)} MT
                 <span className="block text-[13px] text-slate-600">{kgFmt.format(r.qty_kg)} kg</span>
               </td>
-              <td className="px-2 py-2 text-right tabular-nums">{rate(r.actual_rate)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{r.actual_rate === null ? NOT_AVAILABLE : rate(r.actual_rate)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{rate(r.bill_rate)}</td>
-              <td className={cn('whitespace-nowrap px-2 py-2 text-right tabular-nums', amountTone(r.rate_diff))}>{signedRate(r.rate_diff)}</td>
+              <td className={cn('whitespace-nowrap px-2 py-2 text-right tabular-nums', amountTone(r.rate_diff))}>{r.rate_diff === null ? gapText(r, '—') : signedRate(r.rate_diff)}</td>
               <td className="px-2 py-2 text-right">
-                <span className={cn('block whitespace-nowrap font-semibold tabular-nums', amountTone(r.variance_amount))}>{money(r.variance_amount)}</span>
+                <span className={cn('block whitespace-nowrap font-semibold tabular-nums', amountTone(r.variance_amount))}>{r.variance_amount === null ? gapText(r, '—') : money(r.variance_amount)}</span>
                 <span className={cn(chip, VARIANCE_STYLE[r.variance_type])}>{VARIANCE_LABEL[r.variance_type]}</span>
               </td>
               <td className="px-2 py-2">
@@ -384,8 +395,8 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim, morePages, onOpen
                 <span className="block text-[13px] font-normal text-slate-600">{kgFmt.format(summary.total_qty_kg)} kg</span>
               </td>
               <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums" colSpan={4}>
-                <span className="block whitespace-nowrap text-red-700">Over-billed {money(summary.over_billed_total)}</span>
-                <span className="block whitespace-nowrap text-blue-700">Under-billed {money(summary.under_billed_total)}</span>
+                <span className="block whitespace-nowrap text-red-700">Over-billed {totalText(summary.over_billed_total, rated)}</span>
+                <span className="block whitespace-nowrap text-blue-700">Under-billed {totalText(summary.under_billed_total, rated)}</span>
               </td>
               <td />
             </tr>
@@ -396,7 +407,7 @@ function Ledger({ rows, summary, unit, sort, dir, onSort, dim, morePages, onOpen
   )
 }
 
-function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; summary: RateVarianceSummary | undefined; onOpen: (partyId: string) => void }) {
+function PartyTable({ rows, summary, rated, ratedFirms, onOpen }: { rows: RateVariancePartyRow[]; summary: RateVarianceSummary | undefined; rated: boolean | undefined; ratedFirms: Set<string> | undefined; onOpen: (partyId: string) => void }) {
   const thr = 'px-2 py-2.5 text-right font-medium'
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -421,8 +432,8 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
               </td>
               <td className="px-2 py-2 text-right tabular-nums">{g.bill_count}</td>
               <td className="px-2 py-2 text-right tabular-nums">{mtFmt.format(g.total_qty_mt)}<span className="block text-[13px] text-slate-600">{kgFmt.format(g.total_qty_kg)} kg</span></td>
-              <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-red-700">{money(g.over_billed_total)}</td>
-              <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-blue-700">{money(g.under_billed_total)}</td>
+              <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-red-700">{totalText(g.over_billed_total, g.under_billed_total !== 0 || ratedFirms?.has(g.party_id))}</td>
+              <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-blue-700">{totalText(g.under_billed_total, g.over_billed_total !== 0 || ratedFirms?.has(g.party_id))}</td>
               <td className="px-2 py-2 text-right tabular-nums">{g.flagged_count}</td>
             </tr>
           ))}
@@ -433,8 +444,8 @@ function PartyTable({ rows, summary, onOpen }: { rows: RateVariancePartyRow[]; s
               <td className="px-2 py-2.5">Total</td>
               <td className="px-2 py-2.5 text-right tabular-nums">{summary.row_count}</td>
               <td className="px-2 py-2.5 text-right tabular-nums">{mtFmt.format(summary.total_qty_mt)}</td>
-              <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-red-700">{money(summary.over_billed_total)}</td>
-              <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-blue-700">{money(summary.under_billed_total)}</td>
+              <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-red-700">{totalText(summary.over_billed_total, rated)}</td>
+              <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-blue-700">{totalText(summary.under_billed_total, rated)}</td>
               <td className="px-2 py-2.5 text-right tabular-nums">{summary.no_contract_count + summary.mismatch_count}</td>
             </tr>
           </tfoot>

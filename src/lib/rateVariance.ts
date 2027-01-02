@@ -2,6 +2,7 @@
  * Rate Variance report: things the page needs that are not maths. The maths (rate_diff, quantity unit,
  * rounding, contract status) is done once, in the database: see 20261215000000_rate_variance_report.sql.
  */
+import { NOT_AVAILABLE } from './payables'
 import type {
   BillTypeFilter,
   BillTypeReason,
@@ -148,6 +149,21 @@ const csvCell = (v: string | number | null): string => {
   return `"${v.replace(/"/g, '""')}"`
 }
 
+/** What goes in an empty Actual, Rate diff or Variance cell: the reason is a missing agreed rate, or there is nothing to compare. */
+export const gapText = (r: Pick<RateVarianceRow, 'actual_rate'>, otherwise: string): string => (r.actual_rate === null ? NOT_AVAILABLE : otherwise)
+
+/** Which totals the database's 0 stands for "nothing to add up" in: its sums do not say. */
+export interface RateGaps {
+  /** Firms with at least one bill that has a variance amount. */
+  ratedFirms: Set<string>
+  /** Valued-not-billed entries whose value is not known. */
+  unvalued: number
+}
+export const rateGaps = (rows: Pick<RateVarianceRow, 'party_id' | 'variance_amount' | 'valued_not_billed' | 'unbilled_value'>[]): RateGaps => ({
+  ratedFirms: new Set(rows.filter((r) => r.variance_amount !== null).map((r) => r.party_id)),
+  unvalued: rows.filter((r) => r.valued_not_billed && r.unbilled_value === null).length,
+})
+
 /**
  * CSV text for the whole filtered set. Numbers are plain (no rupee sign, no commas) so Excel reads them.
  * Columns are in the same order as the ledger on screen. The last three lines are the footer, worked out from
@@ -180,18 +196,19 @@ export function buildVarianceCsv(args: {
     lines.push(
       [
         fmtDate(r.txn_date), r.lorry_no, r.party_code, r.party_name, r.party_city, r.grade_name, billTypeText(r),
-        r.qty_mt, r.qty_kg, r.actual_rate ?? '', r.bill_rate, r.rate_diff ?? '', r.variance_amount ?? '',
+        r.qty_mt, r.qty_kg, r.actual_rate ?? NOT_AVAILABLE, r.bill_rate, r.rate_diff ?? gapText(r, ''), r.variance_amount ?? gapText(r, ''),
         VARIANCE_LABEL[r.variance_type], CONTRACT_LABEL[r.contract_status],
       ].map(csvCell).join(',')
     )
   }
   const r3 = (n: number) => Math.round(n * 1000) / 1000
   const { over, under } = varianceTotals(rows)
-  const totalLine = (label: string, qtyMt: number | '', qtyKg: number | '', amount: number | '') =>
+  const totalLine = (label: string, qtyMt: number | '', qtyKg: number | '', amount: number | string) =>
     lines.push([label, '', '', '', '', '', '', qtyMt, qtyKg, '', '', '', amount, '', ''].map(csvCell).join(','))
   totalLine('Total', r3(mt), r3(kg), '')
-  totalLine('Total over-billed', '', '', over)
-  totalLine('Total under-billed', '', '', under)
+  const known = rows.some((r) => r.variance_amount !== null)
+  totalLine('Total over-billed', '', '', known ? over : NOT_AVAILABLE)
+  totalLine('Total under-billed', '', '', known ? under : NOT_AVAILABLE)
   return '﻿' + lines.join('\r\n')
 }
 

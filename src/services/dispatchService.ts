@@ -1,3 +1,4 @@
+import { databaseError } from '@lib/databaseError'
 import { NOT_AVAILABLE } from '@lib/payables'
 import supabase from './supabaseClient';
 import type { DispatchEntry, Party, Quality, Vehicle } from '../types';
@@ -240,6 +241,6 @@ export async function deleteDispatchRecord(id: string): Promise<void> {
   const { error } = await supabase.from('dispatch_records').delete().eq('id', id);
   if (error) {
     console.error('Error deleting dispatch record:', error);
-    throw error;
+    throw databaseError(error);
   }
 }

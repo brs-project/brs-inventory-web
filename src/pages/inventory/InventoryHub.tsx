@@ -22,6 +22,7 @@ import { cn } from '@lib/utils'
 import { DispatchGatePassModal, type DispatchGatePassItem } from '@components/inventory/hub/DispatchGatePassModal'
 import { PrintableWeighbridgeSlip } from '@components/inventory/inward/PrintableWeighbridgeSlip'
 import type { SavedWeighbridgeRecord } from '@components/inventory/inward/types'
+import { dispatchDeleteMessage } from '@lib/dispatchDelete'
 import { savedPlace, slipFromEntry } from '@lib/inwardSlip'
 import { NOT_AVAILABLE } from '@lib/payables'
 import { transporterText } from '@lib/transporterText'
@@ -130,7 +131,7 @@ export function InventoryHub() {
   const { dispatches, isLoading: isDispatchLoading, loadError: dispatchLoadError, refetch: refetchDispatch, deleteDispatch } = useDispatch()
 
   // Delete (with a confirm box). Hidden unless the role may delete, as the database also enforces.
-  const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch'; id: string; label: string } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'inward' | 'dispatch'; id: string; label: string; message?: string } | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
   const handleConfirmDelete = async () => {
@@ -577,7 +578,7 @@ export function InventoryHub() {
                         >
                           Print slip
                         </button>
-                        {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'dispatch', id: disp.id, label: `the dispatch ${disp.lorry_number || ''}`.trim() }), 'dispatch')}
+                        {canDeleteWeights && deleteBtn(() => setPendingDelete({ kind: 'dispatch', id: disp.id, label: `the dispatch ${disp.lorry_number || ''}`.trim(), message: dispatchDeleteMessage(disp.status, disp.bill_weight) }), 'dispatch')}
                         </span>
                       </td>
                     </tr>
@@ -597,8 +598,8 @@ export function InventoryHub() {
         open={pendingDelete !== null}
         danger
         busy={isDeleting}
-        title="Delete this record?"
-        message={`This permanently deletes ${pendingDelete?.label ?? ''}. It cannot be undone.`}
+        title={pendingDelete?.message ? `Delete ${pendingDelete.label}?` : 'Delete this record?'}
+        message={pendingDelete?.message ?? `This permanently deletes ${pendingDelete?.label ?? ''}. It cannot be undone.`}
         confirmLabel="Delete"
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}

@@ -4,8 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '@store/authStore'
 import { canSeeMoney } from '@lib/permissions'
 import { getISTTodayDateString } from '@lib/dateUtils'
-import { DEFAULT_PAGE_SIZE, parseUrlState, toUrlParams, type UrlState } from '@lib/rateVariance'
+import { DEFAULT_PAGE_SIZE, parseUrlState, rateGaps, toUrlParams, type UrlState } from '@lib/rateVariance'
 import {
+  fetchAllVarianceRows,
   fetchFirmsAndGrades,
   fetchVarianceByParty,
   fetchVarianceRows,
@@ -83,6 +84,15 @@ export function useRateVariance() {
     staleTime,
     placeholderData: (prev) => prev,
   })
+  // A sum of 0 can mean "no difference" or "no bill has an agreed rate". Only the bills themselves tell, so they are read when it matters.
+  const nothing = (t: { over_billed_total: number; under_billed_total: number }) => t.over_billed_total === 0 && t.under_billed_total === 0
+  const unclear = (summary.data !== undefined && summary.data.row_count > 0 && nothing(summary.data)) || (unbilled.data?.row_count ?? 0) > 0 || (byParty.data ?? []).some(nothing)
+  const gaps = useQuery({
+    queryKey: ['rv-gaps', settled.filters],
+    queryFn: async () => rateGaps(await fetchAllVarianceRows(settled.filters, 'txn_date', 'desc')),
+    enabled: enabled && unclear,
+    staleTime,
+  })
   const lookups = useQuery({ queryKey: ['rv-lookups'], queryFn: fetchFirmsAndGrades, enabled: allowed, staleTime: 5 * 60_000 })
 
   return {
@@ -97,6 +107,7 @@ export function useRateVariance() {
     reset,
     summary,
     unbilled,
+    gaps,
     byParty,
     ledger,
     lookups,

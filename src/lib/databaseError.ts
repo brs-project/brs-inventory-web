@@ -4,6 +4,8 @@ const SLIP_USED = 'This slip number was already used'
 /** Rules whose own message is database wording. The other rules already answer in plain words. */
 const PLAIN: Record<string, string> = {
   inventory_transactions_inward_weight_check: 'The weight must be more than 0.',
+  trip_freight_dispatch_id_fkey: 'This dispatch has freight recorded, so it cannot be deleted.',
+  bill_tickets_dispatch_id_fkey: 'This dispatch has a bill, so it cannot be deleted.',
 }
 
 /** The plain reason for a refusal, or undefined when the database's own words are all there is. */
