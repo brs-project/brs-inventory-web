@@ -16,6 +16,9 @@ import type { Quality } from '@types'
 const CATEGORIES = ['Scrap', 'Heavy', 'Processed', 'Primary', 'Other']
 const UOMS = ['MT', 'KG', 'Ton']
 
+/** An empty rate is saved as no rate. A typed 0 is neither a rate nor empty. */
+export const RATE_MESSAGE = 'Enter a rate above 0, or leave it empty.'
+
 const gradeSchema = z.object({
   quality_code: z
     .string()
@@ -28,7 +31,7 @@ const gradeSchema = z.object({
   category: z.string().optional(),
   unit_of_measure: z.string().min(1, 'Unit of measure is required'),
   hsn_code: z.string().min(1, 'HSN code is required'),
-  default_rate_per_kg: z.number().min(0, 'Rate must be >= 0'),
+  default_rate_per_kg: z.number().positive(RATE_MESSAGE).nullable(),
   description: z.string().optional(),
   is_active: z.boolean(),
 })
@@ -39,7 +42,7 @@ export interface GradeModalProps {
   open: boolean
   onClose: () => void
   quality?: Quality | null
-  onSave: (data: Omit<Quality, 'id' | 'created_at'> & { default_rate_per_kg?: number }) => Promise<void>
+  onSave: (data: Omit<Quality, 'id' | 'created_at'> & { default_rate_per_kg?: number | null }) => Promise<void>
   nextCode?: string
   readOnly?: boolean
 }
@@ -61,7 +64,7 @@ export function GradeModal({
     handleSubmit,
     reset,
     setValue,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, dirtyFields },
   } = useForm<GradeFormData>({
     resolver: zodResolver(gradeSchema),
     defaultValues: {
@@ -70,7 +73,7 @@ export function GradeModal({
       category: 'Scrap',
       unit_of_measure: 'MT',
       hsn_code: '7204',
-      default_rate_per_kg: 0,
+      default_rate_per_kg: null,
       description: '',
       is_active: true,
     },
@@ -86,7 +89,7 @@ export function GradeModal({
           category: quality.category || 'Scrap',
           unit_of_measure: quality.unit_of_measure || 'MT',
           hsn_code: quality.hsn_code || '7204',
-          default_rate_per_kg: Number(quality.default_rate_per_kg ?? (quality as any).defaultRatePerKg ?? 0),
+          default_rate_per_kg: Number(quality.default_rate_per_kg) || null,
           description: quality.description || '',
           is_active: quality.is_active !== undefined ? quality.is_active : true,
         })
@@ -97,7 +100,7 @@ export function GradeModal({
           category: 'Scrap',
           unit_of_measure: 'MT',
           hsn_code: '7204',
-          default_rate_per_kg: 0,
+          default_rate_per_kg: null,
           description: '',
           is_active: true,
         })
@@ -107,7 +110,7 @@ export function GradeModal({
 
   if (!open) return null
 
-  const onSubmit = async (data: GradeFormData) => {
+  const onSubmit = async ({ default_rate_per_kg, ...data }: GradeFormData) => {
     setIsSubmitting(true)
     try {
       await onSave({
@@ -115,7 +118,8 @@ export function GradeModal({
         quality_code: data.quality_code.toUpperCase().trim(),
         quality_name: data.quality_name.trim(),
         hsn_code: data.hsn_code.trim(),
-        default_rate_per_kg: isNaN(data.default_rate_per_kg) ? 0 : data.default_rate_per_kg,
+        // An edit that does not touch the rate leaves the stored one alone.
+        ...((!isEditing || dirtyFields.default_rate_per_kg) && { default_rate_per_kg }),
       })
       onClose()
     } catch {
@@ -180,7 +184,7 @@ export function GradeModal({
               step="0.01"
               min="0"
               defaultValue={Number(quality?.default_rate_per_kg) || ''}
-              onChange={(e) => setValue('default_rate_per_kg', Number(e.target.value) || 0, { shouldDirty: true })}
+              onChange={(e) => setValue('default_rate_per_kg', e.target.value === '' ? null : Number(e.target.value), { shouldDirty: true })}
               className={input(!!errors.default_rate_per_kg, 'text-right tabular-nums')}
             />
           </Field>

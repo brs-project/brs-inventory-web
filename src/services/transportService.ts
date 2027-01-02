@@ -48,7 +48,7 @@ export interface TransporterPartyOption {
 export function mapTransportRow(row: any, rates?: Map<string, number>, trips?: Map<string, number>): TransportWithParty {
   const party = Array.isArray(row.parties) ? row.parties[0] : row.parties
   const vehicleNumber = (row.vehicle_number || '').trim().toUpperCase()
-  const tareWeight = Number(row.default_tare_weight_mt ?? 0)
+  const tareWeight = row.default_tare_weight_mt == null ? null : Number(row.default_tare_weight_mt)
   const freightRate = rates
     ? pickRate(rates, row.id, row.default_freight_rate_per_mt)
     : Number(row.default_freight_rate_per_mt ?? 0)
@@ -103,6 +103,9 @@ export async function fetchTransports(): Promise<TransportWithParty[]> {
   return (data || []).map((row) => mapTransportRow(row, rates, trips))
 }
 
+/** A lorry never weighs nothing, so a tare of 0 is an empty one. */
+const tareOrNull = (value: number | string | null | undefined): number | null => Number(value) || null
+
 /**
  * Creates a new transport record in public.transports.
  */
@@ -120,10 +123,8 @@ export async function createTransport(
     transporter_name: payload.transporter_name?.trim() || null,
     driver_name: payload.driver_name?.trim() || null,
     driver_phone: payload.driver_phone?.trim() || null,
-    default_tare_weight_mt:
-      payload.default_tare_weight_mt !== undefined && payload.default_tare_weight_mt !== null
-        ? Number(payload.default_tare_weight_mt)
-        : 0,
+    // Sent even when empty: left out, the database would fill in 0.
+    default_tare_weight_mt: tareOrNull(payload.default_tare_weight_mt),
     default_route: payload.default_route?.trim() || null,
     material_type: payload.material_type?.trim() || null,
     is_active: payload.is_active !== undefined ? Boolean(payload.is_active) : true,
@@ -177,10 +178,7 @@ export async function updateTransport(
     updateData.driver_phone = payload.driver_phone?.trim() || null
   }
   if (payload.default_tare_weight_mt !== undefined) {
-    updateData.default_tare_weight_mt =
-      payload.default_tare_weight_mt !== null
-        ? Number(payload.default_tare_weight_mt)
-        : 0
+    updateData.default_tare_weight_mt = tareOrNull(payload.default_tare_weight_mt)
   }
   if (payload.default_route !== undefined) {
     updateData.default_route = payload.default_route?.trim() || null

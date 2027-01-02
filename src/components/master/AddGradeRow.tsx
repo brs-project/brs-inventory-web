@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RATE_MESSAGE } from '@components/master/GradeModal'
 import { Field } from '@components/ui/Field'
 import { button, card, input } from '@components/ui/styles'
 import { cn } from '@lib/utils'
@@ -12,7 +13,7 @@ interface AddGradeRowProps {
     category: string
     unit_of_measure: string
     hsn_code: string
-    default_rate_per_kg: number
+    default_rate_per_kg: number | null
     description: string
     is_active: boolean
   }) => Promise<unknown>
@@ -32,6 +33,11 @@ export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
       setError('Enter the grade name.')
       return
     }
+    const typed = showRate ? rate.trim() : ''
+    if (typed && !(Number(typed) > 0)) {
+      setError(RATE_MESSAGE)
+      return
+    }
     setError('')
     setBusy(true)
     try {
@@ -41,7 +47,7 @@ export function AddGradeRow({ nextCode, showRate, onAdd }: AddGradeRowProps) {
         category: 'Scrap',
         unit_of_measure: 'MT',
         hsn_code: hsn.trim() || '7204',
-        default_rate_per_kg: showRate ? Number(rate) || 0 : 0,
+        default_rate_per_kg: typed ? Number(typed) : null,
         description: '',
         is_active: true,
       })

@@ -29,7 +29,8 @@ export interface Quality {
   id: string
   quality_code: string
   quality_name: string
-  default_rate_per_kg?: number
+  /** null = no rate entered. */
+  default_rate_per_kg?: number | null
   description?: string
   unit_of_measure: string
   hsn_code?: string
@@ -77,7 +78,8 @@ export interface Transport {
   transporter_name: string | null
   driver_name: string | null
   driver_phone: string | null
-  default_tare_weight_mt: number
+  /** null = not known. */
+  default_tare_weight_mt: number | null
   default_freight_rate_per_mt: number
   fixed_trip_charge: number
   default_route: string | null
