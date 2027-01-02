@@ -34,6 +34,14 @@ begin
       exception when others then got := 'refused: ' || sqlerrm; end;
       out := out || array['A manager saves invoice rate ' || coalesce(r.x, 'empty'), case when r.x = '42' then '42.00' else 'empty' end, got];
     end loop;
+    -- With no agreed rate only Admin may change the invoice rate. With one, a manager may, as before.
+    begin update public.bill_settlements set bill_rate = 0 where id = b; got := 'changed'; exception when others then got := sqlerrm; end;
+    out := out || array['A manager cannot change it while no rate is agreed', 'Only an Admin can change the invoice rate on this bill. Ask an Admin to check it.', got];
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+    update public.bill_settlements set actual_rate = 45 where id = b;
+    perform set_config('request.jwt.claims', json_build_object('sub', u_mgr, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
     update public.bill_settlements set bill_rate = 0 where id = b;
     select coalesce(bill_rate::text, 'empty') into got from public.bill_settlements where id = b;
     out := out || array['A changing 42 to 0 means "no rate"', 'empty', got];

@@ -1,4 +1,5 @@
--- Checks 20261231030000_supplier_payments.sql and 20261231040000_transport_payments.sql.
+-- Checks 20261231030000_supplier_payments.sql and 20261231040000_transport_payments.sql, with the ledger change after them:
+-- a bill with no agreed rate is owed at its invoice rate. Without that change the rows about b4 and its 40,000 fail.
 -- OFFLINE COPY ONLY. It refuses to run unless the connection comes from the database's own machine AND carries this marker:
 --   docker exec -i -e PGOPTIONS='-c brs.offline_copy=yes' <container> psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 < this file
 -- Never set the marker on a live database. Everything is undone at the end. Every row must say PASS.
@@ -28,9 +29,9 @@ create function pg_temp.t(p_test text, p_expected text, p_actual text) returns v
 create function pg_temp.day(p int) returns date language sql as $$ select (now() at time zone 'Asia/Kolkata')::date - p $$;
 create function pg_temp.q(p uuid) returns text language sql as $$ select quote_literal(p) || '::uuid' $$;
 
--- Made-up records. b1 over-billed, b2 under-billed, b3 no invoice rate, b4 no agreed rate, b5 belongs to a dispatch, b6 is a buyer's.
+-- Made-up records. b1 over-billed, b2 under-billed, b3 no invoice rate, b4 no agreed rate (owed at the invoice rate: 40 x 1,000 kg = 40,000), b7 neither rate, b5 belongs to a dispatch, b6 is a buyer's.
 create temp table _i (k text primary key, id uuid default gen_random_uuid()) on commit drop;
-insert into _i (k) values ('s'), ('c'), ('g'), ('b1'), ('b2'), ('b3'), ('b4'), ('b5'), ('b6'), ('x'), ('i1'), ('i2'), ('i3'), ('i4'), ('d1'), ('i5');
+insert into _i (k) values ('s'), ('c'), ('g'), ('b1'), ('b2'), ('b3'), ('b4'), ('b5'), ('b6'), ('b7'), ('x'), ('i1'), ('i2'), ('i3'), ('i4'), ('d1'), ('i5');
 create function pg_temp.i(p text) returns uuid language sql as $$ select id from _i where k = p $$;
 insert into public.parties (id, code, name, types, contact_person, phone, city) values (pg_temp.i('s'), 'ZZS', 'ZZ Seller', '{SELLER}', 'x', '0', 'x'), (pg_temp.i('c'), 'ZZB', 'ZZ Buyer', '{BUYER}', 'x', '0', 'x');
 insert into public.quality_grades (id, name) values (pg_temp.i('g'), 'ZZ Pay Grade');
@@ -61,7 +62,7 @@ select pg_temp.t('A bill with no agreed rate is counted, not taken as 0', '1', p
 select pg_temp.t('A bill with no invoice rate is counted', '1', pg_temp.age('no_invoice_rate')) \g /dev/null
 select pg_temp.t('A difference to pay', '20000.00', pg_temp.age('diff_to_pay')) \g /dev/null
 select pg_temp.t('A difference to recover, apart', '20000.00', pg_temp.age('diff_to_recover')) \g /dev/null
-select pg_temp.t('A 0-15 / 16-30 / 30+', '150000.00 / 420000.00 / 400000.00', pg_temp.age('to_15') || ' / ' || pg_temp.age('to_30') || ' / ' || pg_temp.age('over_30')) \g /dev/null
+select pg_temp.t('A 0-15 / 16-30 / 30+', '190000.00 / 420000.00 / 400000.00', pg_temp.age('to_15') || ' / ' || pg_temp.age('to_30') || ' / ' || pg_temp.age('over_30')) \g /dev/null
 select pg_temp.t('A bucket edges 0 15 16 30 31', '0-15 0-15 16-30 16-30 30+', concat_ws(' ', public.age_bucket(0), public.age_bucket(15), public.age_bucket(16), public.age_bucket(30), public.age_bucket(31))) \g /dev/null
 select pg_temp.t('A dispatch bill left out and counted', '1', pg_temp.run('admin', 'select public.get_supplier_aging(p_party_id => ' || pg_temp.q(pg_temp.i('s')) || ')->''checks''->>''dispatch_bills''')) \g /dev/null
 select pg_temp.t('A buyer bill left out and named', '["ZZ Buyer"]', pg_temp.run('admin', 'select public.get_supplier_aging(p_party_id => ' || pg_temp.q(pg_temp.i('c')) || ')->''checks''->>''customers''')) \g /dev/null
@@ -71,21 +72,24 @@ select pg_temp.t('B pay 1,00,000 for b3', 'saved', case when pg_temp.pay('100000
 select pg_temp.t('B the chosen bill goes first, not the oldest', '50000.00 / 400000.00', pg_temp.open('b3') || ' / ' || pg_temp.open('b1')) \g /dev/null
 select pg_temp.t('B pay 4,50,000 with no bill chosen', 'saved', case when pg_temp.pay('450000') !~ 'refused' then 'saved' end) \g /dev/null
 select pg_temp.t('B it fills the oldest first, then the next', '0.00 / 370000.00 / 50000.00', pg_temp.open('b1') || ' / ' || pg_temp.open('b2') || ' / ' || pg_temp.open('b3')) \g /dev/null
-select pg_temp.t('B paying the difference on b2 lowers what is owed', '400000.00', case when pg_temp.run('accountant', format('select public.record_bill_payment(%s, 20000, %L, ''RTGS'', null, gen_random_uuid())', pg_temp.q(pg_temp.i('b2')), pg_temp.day(0))) !~ 'refused' then pg_temp.age('open_balance') end) \g /dev/null
-select pg_temp.t('B getting the difference back on b1 raises it', '420000.00', case when pg_temp.run('accountant', format('select public.record_bill_payment(%s, 20000, %L, ''RTGS'', null, gen_random_uuid())', pg_temp.q(pg_temp.i('b1')), pg_temp.day(0))) !~ 'refused' then pg_temp.age('open_balance') end) \g /dev/null
-select pg_temp.t('B an overpayment is an advance, not a minus balance', '0.00 / 80000.00', case when pg_temp.pay('500000', '{}', '00000000-0000-4000-8000-0000000000aa') !~ 'refused' then pg_temp.age('open_balance') || ' / ' || pg_temp.age('advance') end) \g /dev/null
-select pg_temp.t('B ledger closing = open - advance', '-80000.00', pg_temp.run('admin', 'select public.get_supplier_ledger(' || pg_temp.q(pg_temp.i('s')) || ')->>''closing''')) \g /dev/null
-select pg_temp.t('B last running balance = closing', '-80000.00', pg_temp.run('admin', 'select public.get_supplier_ledger(' || pg_temp.q(pg_temp.i('s')) || ')->''entries''->-1->>''balance''')) \g /dev/null
-select pg_temp.t('B reversal puts it back', '420000.00 / 0.00', case when pg_temp.run('admin', format('select public.reverse_supplier_payment(%L, ''typed twice'', gen_random_uuid())', (select id from public.supplier_payments where request_id = '00000000-0000-4000-8000-0000000000aa'))) !~ 'refused' then pg_temp.age('open_balance') || ' / ' || pg_temp.age('advance') end) \g /dev/null
+select pg_temp.t('B paying the difference on b2 lowers what is owed', '440000.00', case when pg_temp.run('accountant', format('select public.record_bill_payment(%s, 20000, %L, ''RTGS'', null, gen_random_uuid())', pg_temp.q(pg_temp.i('b2')), pg_temp.day(0))) !~ 'refused' then pg_temp.age('open_balance') end) \g /dev/null
+select pg_temp.t('B getting the difference back on b1 raises it', '460000.00', case when pg_temp.run('accountant', format('select public.record_bill_payment(%s, 20000, %L, ''RTGS'', null, gen_random_uuid())', pg_temp.q(pg_temp.i('b1')), pg_temp.day(0))) !~ 'refused' then pg_temp.age('open_balance') end) \g /dev/null
+select pg_temp.t('B an overpayment is an advance, not a minus balance', '0.00 / 40000.00', case when pg_temp.pay('500000', '{}', '00000000-0000-4000-8000-0000000000aa') !~ 'refused' then pg_temp.age('open_balance') || ' / ' || pg_temp.age('advance') end) \g /dev/null
+select pg_temp.t('B ledger closing = open - advance', '-40000.00', pg_temp.run('admin', 'select public.get_supplier_ledger(' || pg_temp.q(pg_temp.i('s')) || ')->>''closing''')) \g /dev/null
+select pg_temp.t('B last running balance = closing', '-40000.00', pg_temp.run('admin', 'select public.get_supplier_ledger(' || pg_temp.q(pg_temp.i('s')) || ')->''entries''->-1->>''balance''')) \g /dev/null
+select pg_temp.t('B reversal puts it back', '460000.00 / 0.00', case when pg_temp.run('admin', format('select public.reverse_supplier_payment(%L, ''typed twice'', gen_random_uuid())', (select id from public.supplier_payments where request_id = '00000000-0000-4000-8000-0000000000aa'))) !~ 'refused' then pg_temp.age('open_balance') || ' / ' || pg_temp.age('advance') end) \g /dev/null
 select pg_temp.t('B buckets add up to the open balance', pg_temp.age('open_balance'), (pg_temp.age('to_15')::numeric + pg_temp.age('to_30')::numeric + pg_temp.age('over_30')::numeric)::text) \g /dev/null
 select pg_temp.t('B as on 10 days ago: only what was known then', '820000.00', pg_temp.age('open_balance', ', p_as_on => pg_temp.day(10)')) \g /dev/null
-select pg_temp.t('B the bucket filter does not move money', '50000.00', pg_temp.age('open_balance', ', p_bucket => ''0-15''')) \g /dev/null
+select pg_temp.t('B the bucket filter does not move money', '90000.00', pg_temp.age('open_balance', ', p_bucket => ''0-15''')) \g /dev/null
 select pg_temp.t('B the advance is empty under a bill filter', null, pg_temp.age('advance', ', p_bucket => ''0-15''')) \g /dev/null
 select pg_temp.t('B "Not set" filter finds all four bills', '4', pg_temp.age('bills', ', p_bill_type => ''NOT_SET''')) \g /dev/null
 select pg_temp.t('B ledger from 10 days ago opens with the older bills', '820000.00', pg_temp.run('admin', format('select public.get_supplier_ledger(%s, pg_temp.day(10))->>''opening''', pg_temp.q(pg_temp.i('s'))))) \g /dev/null
 
 -- C. Refusals ---------------------------------------------------------------------------------------------------------------------
-select pg_temp.t('C bill with no agreed rate', 'refused: A chosen bill has no agreed rate. Enter the rate first.', pg_temp.pay('10', '{' || pg_temp.i('b4') || '}')) \g /dev/null
+select pg_temp.t('C bill with no agreed rate: paid at its invoice rate', 'saved 39990.00', case when pg_temp.pay('10', '{' || pg_temp.i('b4') || '}', '00000000-0000-4000-8000-0000000000cc') !~ 'refused' then 'saved ' || pg_temp.open('b4') end) \g /dev/null
+select pg_temp.run('admin', format('select public.reverse_supplier_payment(%L, ''test'', gen_random_uuid())', (select id from public.supplier_payments where request_id = '00000000-0000-4000-8000-0000000000cc'))) \g /dev/null
+insert into public.bill_settlements (id, party_id, quality_grade_id, bill_date, quantity_mt, actual_rate, bill_rate) values (pg_temp.i('b7'), pg_temp.i('s'), pg_temp.i('g'), pg_temp.day(5), 1, null, null);
+select pg_temp.t('C bill with neither rate', 'refused: A chosen bill has no agreed or invoice rate. Enter a rate first.', pg_temp.pay('10', '{' || pg_temp.i('b7') || '}')) \g /dev/null
 select pg_temp.t('C dispatch bill', 'refused: A chosen bill is not a purchase bill of this supplier.', pg_temp.pay('10', '{' || pg_temp.i('b5') || '}')) \g /dev/null
 select pg_temp.t('C another party''s bill', 'refused: A chosen bill is not a purchase bill of this supplier.', pg_temp.pay('10', '{' || pg_temp.i('b6') || '}')) \g /dev/null
 select pg_temp.t('C a buyer', 'refused: This party is a customer, not a supplier.', pg_temp.pay('10', '{}', gen_random_uuid(), 0, 'c')) \g /dev/null

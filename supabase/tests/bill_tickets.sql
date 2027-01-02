@@ -157,8 +157,10 @@ begin
     execute 'reset role';
     perform set_config('request.jwt.claims', json_build_object('sub', u ->> 'manager', 'role', 'authenticated')::text, true);
     execute 'set local role authenticated';
+    begin update public.bill_settlements s set bill_rate = 42 where s.lorry_no = 'ZZLIVE'; got := 'changed'; exception when others then got := sqlerrm; end;
+    out := out || array['G its invoice rate is for Admin while no rate is agreed', 'Only an Admin can change the invoice rate on this bill. Ask an Admin to check it.', got];
     begin
-      update public.bill_settlements s set quantity_mt = 5, bill_rate = 42 where s.lorry_no = 'ZZLIVE';
+      update public.bill_settlements s set quantity_mt = 5 where s.lorry_no = 'ZZLIVE';
       update public.inventory_transactions i set weight_mt = 5 where i.id = t2;
       delete from public.inventory_transactions i where i.id = t2;
       got := 'changed'; exception when others then got := sqlerrm; end;
