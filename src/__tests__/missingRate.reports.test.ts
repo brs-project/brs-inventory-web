@@ -47,7 +47,7 @@ describe('shared rules', () => {
 })
 
 describe('bill form', () => {
-  it('Admin may leave the rate blank only while editing an unrated bill', () => {
+  it('Admin may leave the rate blank on a new bill or an unrated one, and not otherwise', () => {
     expect(agreedRateProblem(true, undefined, true)).toBeNull()
     expect(agreedRateProblem(true, undefined)).toBe('Enter the agreed rate')
   })
@@ -65,11 +65,11 @@ describe('bill form', () => {
 })
 
 describe('bill exports', () => {
-  it('Admin rows say "Not rated" in all three rate columns; a real 0 stays 0', () => {
+  it('Admin rows say "Not available" in all three rate columns; a real 0 stays 0', () => {
     const [u, z] = prepareBillExportRows([unrated, zero], true) as Record<string, unknown>[]
-    expect([u.actual_rate, u.rate_difference, u.rtgs_amount]).toEqual(['Not rated', 'Not rated', 'Not rated'])
+    expect([u.actual_rate, u.rate_difference, u.rtgs_amount]).toEqual(['Not available', 'Not available', 'Not available'])
     expect([z.actual_rate, z.rate_difference, z.rtgs_amount]).toEqual([0, -38, -380000])
-    expect((getBillCSVData([unrated], true).data[0] as Record<string, unknown>).rtgs_amount).toBe('Not rated')
+    expect((getBillCSVData([unrated], true).data[0] as Record<string, unknown>).rtgs_amount).toBe('Not available')
   })
   it('register totals leave unrated bills out and state the count', () => {
     const xl = getBillExcelConfig([bill(), unrated], undefined, undefined, true)
@@ -87,8 +87,8 @@ describe('bill exports', () => {
     expect(pdf.summaryItems).toContainEqual({ label: 'Not rated (left out)', value: '1' })
   })
   it('nothing is mentioned when every bill is rated, or to other roles', () => {
-    expect(JSON.stringify(getBillExcelConfig([bill()], undefined, undefined, true))).not.toContain('Not rated')
-    expect(JSON.stringify(getBillExcelConfig([unrated], undefined, undefined, false))).not.toContain('Not rated')
+    expect(JSON.stringify(getBillExcelConfig([bill()], undefined, undefined, true))).not.toContain('Not available')
+    expect(JSON.stringify(getBillExcelConfig([unrated], undefined, undefined, false))).not.toContain('Not available')
   })
 })
 
@@ -115,19 +115,19 @@ describe('rate difference report', () => {
     expect(m.columnTotals.Turning).toEqual({ toPay: 0, toReceive: 0, paid: 0, received: 0, qty: 30, rated: 0 })
     expect(m.grand).toEqual({ toPay: 15000, toReceive: 0, paid: 5000, received: 0, qty: 70, rated: 1 })
   })
-  it('the supplier statement and CSV say "Not rated" and never show 0 or null', () => {
+  it('the supplier statement and CSV say "Not available" and never show 0 or null', () => {
     const text = statementLines(groupDealsByParty([deal(), noRate])[0], '2026-12-01', '2026-12-31').join('\n')
-    expect(text).toContain('Agreed: Not rated')
+    expect(text).toContain('Agreed: Not available')
     expect(text).toContain('1 not rated, left out')
     expect(text).not.toMatch(/null|NaN/)
-    expect(dealExportRows([noRate])[0]).toMatchObject({ 'Agreed rate (INR)': 'Not rated', 'Difference (INR)': 'Not rated', 'Total Amount (INR)': 'Not rated', 'Balance (INR)': 'Not rated' })
+    expect(dealExportRows([noRate])[0]).toMatchObject({ 'Agreed rate (INR)': 'Not available', 'Difference (INR)': 'Not available', 'Total Amount (INR)': 'Not available', 'Balance (INR)': 'Not available' })
   })
   it('the statement of a supplier with no rated deal shows no ₹0 total', () => {
     const text = statementLines(groupDealsByParty([noRate])[0], '2026-12-01', '2026-12-31').join('\n')
-    expect(text).toContain('*To pay (BRS pays you):* Not rated')
-    expect(text).toContain('*To receive (you pay BRS):* Not rated')
-    expect(text).toContain('*Paid:* Not rated')
-    expect(text).toContain('*Received:* Not rated')
+    expect(text).toContain('*To pay (BRS pays you):* Not available')
+    expect(text).toContain('*To receive (you pay BRS):* Not available')
+    expect(text).toContain('*Paid:* Not available')
+    expect(text).toContain('*Received:* Not available')
   })
   it('sorting puts unrated deals last in both directions', () => {
     for (const dir of ['asc', 'desc'] as const) {
@@ -147,7 +147,7 @@ describe('agreed rate report', () => {
     const rows = aggregateAgreedRates([d(null)])
     expect(rows[0]).toMatchObject({ minSaudaRate: null, maxSaudaRate: null, weightedAvgSaudaRate: null })
     expect(agreedRateTotals(rows).weightedAvgSaudaRate).toBeNull()
-    expect(agreedRateExportRows(rows)[0]).toMatchObject({ 'Lowest agreed rate (INR/kg)': 'Not rated', 'Average agreed rate (INR/kg)': 'Not rated', 'Not rated (left out)': 1 })
+    expect(agreedRateExportRows(rows)[0]).toMatchObject({ 'Lowest agreed rate (INR/kg)': 'Not available', 'Average agreed rate (INR/kg)': 'Not available', 'Not rated (left out)': 1 })
   })
   it('a real 0 is still the lowest rate', () => {
     expect(aggregateAgreedRates([d(40), d(0)])[0]).toMatchObject({ minSaudaRate: 0, weightedAvgSaudaRate: 20, unratedDeals: 0 })
@@ -164,9 +164,9 @@ describe('Bills page, from a database row', () => {
     expect(item({ bill_rate: 0 })).toMatchObject({ bill_rate: null, rate_difference: null })
   })
   it('export', () => {
-    expect(csv({ actual_rate: null })).toMatchObject({ actual_rate: 'Not rated', rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
+    expect(csv({ actual_rate: null })).toMatchObject({ actual_rate: 'Not available', rate_difference: 'Not available', rtgs_amount: 'Not available' })
     expect(csv()).toMatchObject({ actual_rate: 40, rate_difference: 2, rtgs_amount: 20000 })
-    expect(csv({ actual_rate: 0 })).toMatchObject({ rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
-    expect(JSON.stringify(csv({ actual_rate: null }, false))).not.toMatch(/Not rated|actual_rate/)
+    expect(csv({ actual_rate: 0 })).toMatchObject({ rate_difference: 'Not available', rtgs_amount: 'Not available' })
+    expect(JSON.stringify(csv({ actual_rate: null }, false))).not.toMatch(/Not rated|Not available|actual_rate/)
   })
 })

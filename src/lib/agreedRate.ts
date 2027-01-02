@@ -4,7 +4,7 @@ import type { BillBalance, BillEntry } from '@types'
  * A bill may have no agreed rate yet. That is NULL in the database and must never be shown or calculated as 0.
  * A stored 0 is shown as 0, so an Admin can see and correct it, but nothing can be worked out or paid from it.
  */
-export const NOT_RATED = 'Not rated'
+export const NOT_RATED = 'Not available'
 
 /** The rate as a number, or null when there is none. 0 is a rate; empty, null and NaN are not. */
 export function toRateOrNull(value: unknown): number | null {

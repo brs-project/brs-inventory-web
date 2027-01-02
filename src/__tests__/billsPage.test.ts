@@ -160,9 +160,9 @@ describe('3: a missing agreed rate', () => {
     expect([...(screen.getByLabelText('Status') as HTMLSelectElement).options].map((o) => o.text)).toContain(CHECK)
     fireEvent.click(rowOf('NO-CHECK').querySelector('td')!)
     expect((await screen.findByRole('dialog', { name: /^BILL-/ })).textContent).toContain(CHECK)
-    expect(document.body.textContent).not.toMatch(/agreed|not rated|sauda|difference \(/i)
+    expect(document.body.textContent).not.toMatch(/agreed|not rated|not available|sauda|difference \(/i)
     const bills = await fetchBillSettlements()
-    expect(JSON.stringify(getBillCSVData(bills, false))).not.toMatch(/agreed|not rated|actual_rate|rate_difference|rtgs_amount/i)
+    expect(JSON.stringify(getBillCSVData(bills, false))).not.toMatch(/agreed|not rated|not available|actual_rate|rate_difference|rtgs_amount/i)
     expect(rpcCalls.map((c) => c.name)).not.toContain('get_bill_settlements_admin')
   })
   it('when the amounts could not be read, nothing is claimed about the rate', async () => {

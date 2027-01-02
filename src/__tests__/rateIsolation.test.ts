@@ -423,7 +423,7 @@ describe('Bills page: status, button and export per role', () => {
   it('the CSV of the other roles has the invoice amount and no agreed figure', async () => {
     const { data, headers } = getBillCSVData([await load(false)], false)
     expect(data[0]).toMatchObject({ invoice_amount: 380000 })
-    expect(JSON.stringify([data, headers])).not.toMatch(/actual_rate|rate_difference|rtgs_amount|agreed|not rated/i)
+    expect(JSON.stringify([data, headers])).not.toMatch(/actual_rate|rate_difference|rtgs_amount|agreed|not rated|not available/i)
   })
 })
 
