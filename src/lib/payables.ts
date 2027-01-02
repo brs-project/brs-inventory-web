@@ -109,21 +109,30 @@ export const SUPPLIER_LEDGER_CSV = [
 /** A bill with no agreed rate that has an amount: it is owed at the invoice rate. */
 export const isAtInvoiceRate = (e: LedgerEntry): boolean => e.kind === 'BILL' && e.agreed_rate == null && e.change !== null
 
+/** One supplier's ledger where no bill has an amount: what is owed is unknown, not 0. The opening balance is too, when such a bill is older than the first date. */
+export function ledgerUnknown(l: SupplierLedger): { owed: boolean; opening: boolean } {
+  const noRate = l.no_rate ?? l.no_agreed_rate
+  const bills = l.entries.filter((e) => e.kind === 'BILL')
+  const owed = noRate > 0 && l.opening === 0 && bills.every((e) => e.change === null)
+  return { owed, opening: owed && noRate > bills.length }
+}
+
 const EMPTY_LEDGER: CsvRow = Object.fromEntries(SUPPLIER_LEDGER_CSV.map((c) => [c.key, '']))
 
 export function supplierLedgerCsv(l: SupplierLedger): CsvRow[] {
+  const unknown = ledgerUnknown(l)
   return [
-    { ...EMPTY_LEDGER, date: l.from ?? '', entry: 'Opening balance', balance: l.opening },
+    { ...EMPTY_LEDGER, date: l.from ?? '', entry: 'Opening balance', balance: unknown.opening ? NOT_AVAILABLE : l.opening },
     ...l.entries.map((e): CsvRow => {
       const bill = e.kind === 'BILL'
       return {
         ...EMPTY_LEDGER, date: e.date, entry: KIND_LABEL[e.kind] + (e.reversed ? ' (reversed)' : ''), lorry: e.lorry_no ?? '', grade: e.grade ?? '', bill_type: e.bill_id ? typeText(e) : '',
         ...(bill ? { mt: known(e.mt), agreed_rate: known(e.agreed_rate), bill_rate: known(e.bill_rate), invoice: known(e.invoice_value), diff: known(e.diff_value), due: known(e.open_balance), rate_used: isAtInvoiceRate(e) ? 'Invoice rate' : e.change === null ? NOT_AVAILABLE : 'Agreed rate' } : {}),
-        adds: e.change === null ? NOT_AVAILABLE : e.change > 0 ? e.change : '', reduces: e.change !== null && e.change < 0 ? -e.change : '', balance: e.balance,
+        adds: e.change === null ? NOT_AVAILABLE : e.change > 0 ? e.change : '', reduces: e.change !== null && e.change < 0 ? -e.change : '', balance: unknown.owed ? NOT_AVAILABLE : e.balance,
         mode: e.payment_mode ?? '', utr: e.utr ?? '', note: e.note ?? '',
       }
     }),
-    { ...EMPTY_LEDGER, date: l.to, entry: 'Closing balance', balance: l.closing },
+    { ...EMPTY_LEDGER, date: l.to, entry: 'Closing balance', balance: unknown.owed ? NOT_AVAILABLE : l.closing },
   ]
 }
 

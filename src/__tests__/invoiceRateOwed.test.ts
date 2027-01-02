@@ -101,6 +101,27 @@ describe('Supplier Ledger, one supplier', () => {
     expect(document.body.textContent).toContain('1 bill with no rate yet, not included')
     expect(document.body.textContent).not.toMatch(/leaves out|left out/i)
   })
+  const unrated = entry({ id: 'b3', bill_id: 'b3', lorry_no: 'ZZ-L3', change: null, balance: 0, bill_rate: null, agreed_rate: null, invoice_value: null, agreed_value: null, open_balance: null })
+  const payment = entry({ kind: 'PAYMENT', id: 'p1', bill_id: null, lorry_no: null, change: -5000, balance: -5000, open_balance: undefined })
+  const noRates = { ...ledger, opening: 0, closing: 0, open_balance: 0, no_agreed_rate: 1, no_rate: 1, at_invoice: 0, entries: [unrated] }
+  const card = (label: string) => screen.getByText(label).parentElement!.textContent!
+  it.each([['no payment', noRates], ['a payment', { ...noRates, closing: -5000, advance: 5000, entries: [unrated, payment] }]])('only bills with no rate, %s: what is owed is "Not available", never 0', async (_, l) => {
+    put('rpc:get_supplier_ledger', l)
+    show(SupplierLedgerReport, `?supplier=${S1}`)
+    await waitFor(() => expect(screen.getByText('ZZ-L3')).toBeTruthy())
+    for (const label of ['Net payable', 'Net payable less advance']) { expect(card(label)).toContain('Not available'); expect(card(label)).not.toContain('₹') }
+    for (const text of ['ZZ-L3', 'Closing balance']) expect(rowOf(text).textContent).not.toContain('₹')
+    expect(rowOf('Opening balance').textContent).toContain('₹0.00')
+    expect(supplierLedgerCsv(l as unknown as SupplierLedger).map((r) => r.balance)).toEqual([0, ...l.entries.map(() => 'Not available'), 'Not available'])
+  })
+  it('a bill with no rate before the first date: the opening balance is unknown too', async () => {
+    const l = { ...noRates, from: today, entries: [] }
+    put('rpc:get_supplier_ledger', l)
+    show(SupplierLedgerReport, `?supplier=${S1}&from=${today}`)
+    await waitFor(() => expect(rowOf('Opening balance').textContent).toContain('Not available'))
+    expect(card('Net payable')).toContain('Not available')
+    expect(supplierLedgerCsv(l as unknown as SupplierLedger).map((r) => r.balance)).toEqual(['Not available', 'Not available'])
+  })
   it('CSV names the rate used for each bill', () => {
     expect(supplierLedgerCsv(ledger as unknown as SupplierLedger).map((r) => r.rate_used)).toEqual(['', 'Agreed rate', 'Invoice rate', 'Not available', ''])
   })

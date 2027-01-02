@@ -15,7 +15,7 @@ import { BILL_TYPE_FILTER_LABEL, BILL_TYPE_REASON_LABEL } from '@lib/rateVarianc
 import { CardTable } from '@components/ui/CardTable'
 import { Pagination } from '@components/ui/Pagination'
 import { cn } from '@lib/utils'
-import { atInvoiceText, count, isAtInvoiceRate, KIND_LABEL, MOVE_REASON, noRateText, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, unknownWhy, usesInvoiceRate, uuidOrNull } from '@lib/payables'
+import { atInvoiceText, count, isAtInvoiceRate, KIND_LABEL, ledgerUnknown, MOVE_REASON, noRateText, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, unknownWhy, usesInvoiceRate, uuidOrNull } from '@lib/payables'
 import { useAuthStore } from '@store/authStore'
 import { fetchAllSupplierRows, fetchGrades, fetchPayees, fetchSupplierAging, fetchSupplierLedger, type SupplierQuery } from '@/services/payablesService'
 import type { LedgerEntry, MovedPayment, SupplierAging, SupplierLedger, SupplierSort } from '../../types/payables'
@@ -310,26 +310,29 @@ function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged 
 
 interface Reversing { id: string; amount: number; date: string; moved?: number }
 
-function Balance({ n }: { n: number }) {
+/** unknown: the reason, when no bill has an amount yet */
+function Balance({ n, unknown }: { n: number; unknown?: string }) {
+  if (unknown) return <Unknown why={unknown} />
   return <>{rupees(n)}{n < 0 && <span className={sub}>Advance</span>}</>
 }
 
 function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (p: Reversing) => void }) {
-  const edge = (label: string, date: string | null, n: number) => (
+  const edge = (label: string, date: string | null, n: number, unknown?: string) => (
     <tr className="bg-slate-50 font-semibold">
       <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{date ? formatISTDate(date) : ''}</td>
       <td className={td} colSpan={6}>{label}</td>
-      <td className={tdr}><Balance n={n} /></td>
+      <td className={tdr}><Balance n={n} unknown={unknown} /></td>
       <td />
     </tr>
   )
-  const onlyUnrated = l.no_agreed_rate > 0 && l.entries.length > 0 && l.entries.every((e) => e.change === null) && l.opening === 0
+  const unknown = ledgerUnknown(l)
+  const owedWhy = unknown.owed ? unknownWhy(l) : undefined
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Net payable" value={onlyUnrated ? <Unknown why={unknownWhy(l)} /> : rupees(l.open_balance)} note={owedNote(l) || undefined} />
+        <Kpi label="Net payable" value={owedWhy ? <Unknown why={owedWhy} /> : rupees(l.open_balance)} note={owedNote(l) || undefined} />
         <Kpi label="Advance" value={rupees(l.advance)} />
-        <Kpi label="Net payable less advance" value={rupees(l.closing)} note={l.closing < 0 ? 'The supplier holds our money' : undefined} />
+        <Kpi label="Net payable less advance" value={owedWhy ? <Unknown why={owedWhy} /> : rupees(l.closing)} note={!owedWhy && l.closing < 0 ? 'The supplier holds our money' : undefined} />
       </div>
       <div className={tableBox}>
         <CardTable>
@@ -347,9 +350,9 @@ function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (p: Reversing)
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {edge('Opening balance', l.from, l.opening)}
-            {l.entries.map((e, i) => <EntryRow key={`${e.kind}-${e.id}-${i}`} e={e} why={unknownWhy(l)} onReverse={onReverse} />)}
-            {edge('Closing balance', l.to, l.closing)}
+            {edge('Opening balance', l.from, l.opening, unknown.opening ? owedWhy : undefined)}
+            {l.entries.map((e, i) => <EntryRow key={`${e.kind}-${e.id}-${i}`} e={e} why={unknownWhy(l)} balanceWhy={owedWhy} onReverse={onReverse} />)}
+            {edge('Closing balance', l.to, l.closing, owedWhy)}
           </tbody>
         </CardTable>
       </div>
@@ -405,7 +408,7 @@ function Moved({ rows, onReverse }: { rows: MovedPayment[]; onReverse: (p: Rever
   )
 }
 
-function EntryRow({ e, why: noAmount, onReverse }: { e: LedgerEntry; why: string; onReverse: (p: Reversing) => void }) {
+function EntryRow({ e, why: noAmount, balanceWhy, onReverse }: { e: LedgerEntry; why: string; balanceWhy?: string; onReverse: (p: Reversing) => void }) {
   const bill = e.kind === 'BILL'
   const invoiceRate = isAtInvoiceRate(e) && <span className={sub}>at invoice rate</span>
   const figure = (n: number | null | undefined, why: string, fmt: (n: number) => string = rupees) => (!bill ? '' : n === null || n === undefined ? <Unknown why={why} /> : fmt(n))
@@ -426,7 +429,7 @@ function EntryRow({ e, why: noAmount, onReverse }: { e: LedgerEntry; why: string
       <td className={tdr}>{figure(e.invoice_value, 'No invoice rate')}</td>
       <td className={tdr}>{e.change === null ? <Unknown why={noAmount} /> : e.change > 0 ? <>{rupees(e.change)}{invoiceRate}</> : ''}</td>
       <td className={tdr}>{e.change !== null && e.change < 0 ? rupees(-e.change) : ''}</td>
-      <td className={tdr}><Balance n={e.balance} /></td>
+      <td className={tdr}><Balance n={e.balance} unknown={balanceWhy} /></td>
       <td className={tdr}>
         {figure(e.open_balance, noAmount)}
         {(e.open_balance ?? 0) > 0 && invoiceRate}
