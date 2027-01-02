@@ -26,6 +26,15 @@ export function billState(bill: BillEntry, isAdmin: boolean): BillState {
   return bill.payment_status === 'partial' ? 'part' : 'pending'
 }
 
+export const INVOICE_RATE_ADMIN_ONLY = 'Only an Admin can change the invoice rate on this bill.'
+
+/**
+ * With no agreed rate the invoice rate decides what is owed, so the database lets only Admin change it. Known here only for a
+ * bill that has an invoice rate; on one without, the database's own refusal is shown. It must not say what is missing.
+ */
+export const isInvoiceRateAdminOnly = (bill: Pick<BillEntry, 'bill_rate' | 'balance'>, isAdmin: boolean): boolean =>
+  !isAdmin && bill.bill_rate !== null && bill.balance?.owed === null
+
 /** Everything not fully paid. Nothing can be paid on a bill with nothing to pay, so it is not open. */
 export const isOpenBill = (bill: BillEntry, isAdmin: boolean): boolean => !['settled', 'nothing'].includes(billState(bill, isAdmin))
 
