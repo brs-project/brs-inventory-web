@@ -1,7 +1,7 @@
 /** Wording, number formats and export rows for Supplier Ledger and Transport Payments. The sums are done in the database. */
 import { getISTTodayDateString } from './dateUtils'
 import { BILL_TYPE_REASON_LABEL } from './rateVariance'
-import type { FreightBasis, LedgerEntry, LedgerKind, SupplierLedger, SupplierRow, TransporterRow, TripRow, TripState } from '../types/payables'
+import type { FreightBasis, LedgerEntry, LedgerKind, MoveReason, SupplierLedger, SupplierRow, TransporterRow, TripRow, TripState } from '../types/payables'
 
 const two = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const three = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -13,8 +13,18 @@ export const tonnes = (n: number): string => three.format(n)
 export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100
 
-/** Bills exist but none has an agreed rate: what is owed is not known, so it is never shown as 0. */
-export const owedUnknown = (r: { bills: number; agreed_value: number | null }): boolean => r.bills > 0 && r.agreed_value === null
+/**
+ * Once the ledger SQL is in the database, a bill with no agreed rate is owed at its invoice rate, and only a bill with neither
+ * rate has no amount (no_rate). Before that no_rate is not sent, and every bill with no agreed rate is left out.
+ */
+interface RateGaps { no_agreed_rate: number; no_rate?: number }
+export const usesInvoiceRate = (r: RateGaps): boolean => r.no_rate !== undefined
+/** No bill here has an amount: what is owed is not known, so it is never shown as 0. */
+export const owedUnknown = (r: RateGaps & { bills: number }): boolean => r.bills > 0 && (r.no_rate ?? r.no_agreed_rate) === r.bills
+export const unknownWhy = (r: RateGaps): string => (usesInvoiceRate(r) ? 'No agreed or invoice rate' : 'No agreed rate')
+/** "at invoice rate" beside an amount, with the part when it is not all of it. Empty when none of it is. */
+export const atInvoiceText = (part: number | undefined, whole: number): string => (!part ? '' : part === whole ? 'at invoice rate' : `${rupees(part)} at invoice rate`)
+export const noRateText = (n: number): string => `${count(n, 'bill')} with no rate yet, not included`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Values from the page address. Anything broken is ignored, so a bad link never breaks the page. */
@@ -34,6 +44,16 @@ export const KIND_LABEL: Record<LedgerKind, string> = {
   DIFF_RECEIVED: 'Rate difference received',
   DIFF_REVERSAL: 'Rate difference reversed',
   DIFF_EARLIER: 'Rate difference settled earlier (no details)',
+}
+export const MOVE_REASON: Record<MoveReason, string> = {
+  AGREED_RATE: 'The agreed rate was entered later and is less than what was paid',
+  RATE_REMOVED: 'The bill no longer has a rate',
+  DIFF_PAID: 'The rate difference on this bill was also settled',
+  BILL_CHANGED: 'The weight or rate of this bill was changed',
+  BILL_DELETED: 'The bill was deleted',
+  OTHER_SUPPLIER: 'The bill was changed to another supplier',
+  PAID_MORE: 'The payment was more than the chosen bills needed',
+  NO_BILL: 'No bill was chosen for this payment',
 }
 export const STATE_LABEL: Record<TripState, string> = {
   NO_FREIGHT: 'No freight entered',
@@ -62,7 +82,8 @@ const known = (n: number | null | undefined): Cell => n ?? NOT_AVAILABLE
 export const SUPPLIER_CSV = [
   ['supplier', 'Supplier'], ['code', 'Code'], ['city', 'City'], ['bills', 'Bills'], ['mt', 'MT'], ['c_mt', 'C MT'], ['nc_mt', 'NC MT'], ['not_set_mt', 'Not set MT'], ['invoice', 'Invoice value (₹)'],
   ['agreed', 'Agreed value (₹)'], ['diff_to_pay', 'Rate diff to pay (₹)'], ['diff_to_recover', 'Rate diff to recover (₹)'], ['paid', 'Paid (₹)'], ['diff_paid', 'Rate diff paid (₹)'], ['diff_received', 'Rate diff received (₹)'],
-  ['net_payable', 'Net payable (₹)'], ['advance', 'Advance (₹)'], ['to_15', '0-15 days (₹)'], ['to_30', '16-30 days (₹)'], ['over_30', 'Over 30 days (₹)'], ['oldest_days', 'Oldest unpaid bill (days)'],
+  ['net_payable', 'Net payable (₹)'], ['at_invoice', 'Net payable, part at invoice rate (₹)'], ['advance', 'Advance (₹)'], ['to_15', '0-15 days (₹)'], ['at_invoice_15', '0-15 days, part at invoice rate (₹)'],
+  ['to_30', '16-30 days (₹)'], ['at_invoice_30', '16-30 days, part at invoice rate (₹)'], ['over_30', 'Over 30 days (₹)'], ['at_invoice_over_30', 'Over 30 days, part at invoice rate (₹)'], ['oldest_days', 'Oldest unpaid bill (days)'],
   ['no_agreed_rate', 'Bills without an agreed rate'], ['no_invoice_rate', 'Bills without an invoice rate'],
 ].map(([key, label]) => ({ key, label }))
 
@@ -70,34 +91,48 @@ export const supplierCsv = (rows: SupplierRow[]): CsvRow[] =>
   rows.map((r) => {
     const unknown = owedUnknown(r)
     const owed = (n: number): Cell => (unknown ? NOT_AVAILABLE : n)
+    const part = (n: number | undefined): Cell => (n === undefined ? '' : owed(n))
     return {
       supplier: r.party_name, code: r.code ?? '', city: r.city ?? '', bills: r.bills, mt: r.mt, c_mt: r.c_mt, nc_mt: r.nc_mt, not_set_mt: r.not_set_mt,
       invoice: r.bills === 0 ? 0 : known(r.invoice_value), agreed: r.bills === 0 ? 0 : known(r.agreed_value), diff_to_pay: r.diff_to_pay, diff_to_recover: r.diff_to_recover, paid: r.paid,
-      diff_paid: r.diff_paid, diff_received: r.diff_received, net_payable: owed(r.open_balance), advance: r.advance ?? '', to_15: owed(r.to_15), to_30: owed(r.to_30), over_30: owed(r.over_30),
+      diff_paid: r.diff_paid, diff_received: r.diff_received, net_payable: owed(r.open_balance), at_invoice: part(r.at_invoice), advance: r.advance ?? '',
+      to_15: owed(r.to_15), at_invoice_15: part(r.at_invoice_15), to_30: owed(r.to_30), at_invoice_30: part(r.at_invoice_30), over_30: owed(r.over_30), at_invoice_over_30: part(r.at_invoice_over_30),
       oldest_days: r.oldest_days ?? '', no_agreed_rate: r.no_agreed_rate, no_invoice_rate: r.no_invoice_rate,
     }
   })
 
 export const SUPPLIER_LEDGER_CSV = [
   ['date', 'Date'], ['entry', 'Entry'], ['lorry', 'Lorry No.'], ['grade', 'Grade'], ['bill_type', 'Type'], ['mt', 'MT'], ['agreed_rate', 'Agreed rate (₹/kg)'], ['bill_rate', 'Invoice rate (₹/kg)'], ['invoice', 'Invoice value (₹)'],
-  ['diff', 'Rate difference (₹)'], ['adds', 'Adds (₹)'], ['reduces', 'Reduces (₹)'], ['balance', 'Balance (₹)'], ['due', 'Due on this bill (₹)'], ['mode', 'Mode'], ['utr', 'UTR / Cheque No.'], ['note', 'Note'],
+  ['diff', 'Rate difference (₹)'], ['adds', 'Adds (₹)'], ['reduces', 'Reduces (₹)'], ['balance', 'Balance (₹)'], ['due', 'Due on this bill (₹)'], ['rate_used', 'Rate used'], ['mode', 'Mode'], ['utr', 'UTR / Cheque No.'], ['note', 'Note'],
 ].map(([key, label]) => ({ key, label }))
+
+/** A bill with no agreed rate that has an amount: it is owed at the invoice rate. */
+export const isAtInvoiceRate = (e: LedgerEntry): boolean => e.kind === 'BILL' && e.agreed_rate == null && e.change !== null
+
+/** One supplier's ledger where no bill has an amount: what is owed is unknown, not 0. The opening balance is too, when such a bill is older than the first date. */
+export function ledgerUnknown(l: SupplierLedger): { owed: boolean; opening: boolean } {
+  const noRate = l.no_rate ?? l.no_agreed_rate
+  const bills = l.entries.filter((e) => e.kind === 'BILL')
+  const owed = noRate > 0 && l.opening === 0 && bills.every((e) => e.change === null)
+  return { owed, opening: owed && noRate > bills.length }
+}
 
 const EMPTY_LEDGER: CsvRow = Object.fromEntries(SUPPLIER_LEDGER_CSV.map((c) => [c.key, '']))
 
 export function supplierLedgerCsv(l: SupplierLedger): CsvRow[] {
+  const unknown = ledgerUnknown(l)
   return [
-    { ...EMPTY_LEDGER, date: l.from ?? '', entry: 'Opening balance', balance: l.opening },
+    { ...EMPTY_LEDGER, date: l.from ?? '', entry: 'Opening balance', balance: unknown.opening ? NOT_AVAILABLE : l.opening },
     ...l.entries.map((e): CsvRow => {
       const bill = e.kind === 'BILL'
       return {
         ...EMPTY_LEDGER, date: e.date, entry: KIND_LABEL[e.kind] + (e.reversed ? ' (reversed)' : ''), lorry: e.lorry_no ?? '', grade: e.grade ?? '', bill_type: e.bill_id ? typeText(e) : '',
-        ...(bill ? { mt: known(e.mt), agreed_rate: known(e.agreed_rate), bill_rate: known(e.bill_rate), invoice: known(e.invoice_value), diff: known(e.diff_value), due: known(e.open_balance) } : {}),
-        adds: e.change === null ? NOT_AVAILABLE : e.change > 0 ? e.change : '', reduces: e.change !== null && e.change < 0 ? -e.change : '', balance: e.balance,
+        ...(bill ? { mt: known(e.mt), agreed_rate: known(e.agreed_rate), bill_rate: known(e.bill_rate), invoice: known(e.invoice_value), diff: known(e.diff_value), due: known(e.open_balance), rate_used: isAtInvoiceRate(e) ? 'Invoice rate' : e.change === null ? NOT_AVAILABLE : 'Agreed rate' } : {}),
+        adds: e.change === null ? NOT_AVAILABLE : e.change > 0 ? e.change : '', reduces: e.change !== null && e.change < 0 ? -e.change : '', balance: unknown.owed ? NOT_AVAILABLE : e.balance,
         mode: e.payment_mode ?? '', utr: e.utr ?? '', note: e.note ?? '',
       }
     }),
-    { ...EMPTY_LEDGER, date: l.to, entry: 'Closing balance', balance: l.closing },
+    { ...EMPTY_LEDGER, date: l.to, entry: 'Closing balance', balance: unknown.owed ? NOT_AVAILABLE : l.closing },
   ]
 }
 

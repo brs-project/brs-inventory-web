@@ -15,16 +15,16 @@ import { BILL_TYPE_FILTER_LABEL, BILL_TYPE_REASON_LABEL } from '@lib/rateVarianc
 import { CardTable } from '@components/ui/CardTable'
 import { Pagination } from '@components/ui/Pagination'
 import { cn } from '@lib/utils'
-import { count, KIND_LABEL, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, uuidOrNull } from '@lib/payables'
+import { atInvoiceText, count, isAtInvoiceRate, KIND_LABEL, ledgerUnknown, MOVE_REASON, noRateText, oneOf, owedUnknown, pastDate, plain2, rupees, SUPPLIER_CSV, SUPPLIER_LEDGER_CSV, supplierCsv, supplierLedgerCsv, tonnes, unknownWhy, usesInvoiceRate, uuidOrNull } from '@lib/payables'
 import { useAuthStore } from '@store/authStore'
 import { fetchAllSupplierRows, fetchGrades, fetchPayees, fetchSupplierAging, fetchSupplierLedger, type SupplierQuery } from '@/services/payablesService'
-import type { LedgerEntry, SupplierAging, SupplierLedger, SupplierSort } from '../../types/payables'
+import type { LedgerEntry, MovedPayment, SupplierAging, SupplierLedger, SupplierSort } from '../../types/payables'
 
 const PAGE = 25
 const TYPES = ['NC', 'C', 'NOT_SET', 'NO_ENTRY', 'BLANK'] as const
 const BUCKETS = ['0-15', '16-30', '30+'] as const
 const SORTS: SupplierSort[] = ['party_name', 'mt', 'invoice_value', 'agreed_value', 'paid', 'open_balance', 'over_30', 'oldest_days']
-const HOW = 'Net payable = agreed value − payments − rate difference paid + rate difference received. A payment covers the bills you choose first, then the oldest. Anything left is an advance. Age counts from the bill date; over 30 days is overdue.'
+const how = (invoiceRates: boolean) => `Net payable = agreed value${invoiceRates ? ' (invoice value where no rate is agreed)' : ''} − payments − rate difference paid + rate difference received. A payment covers the bills you choose first, then the oldest. Anything left is an advance. Age counts from the bill date; over 30 days is overdue.`
 
 export function SupplierLedgerReport() {
   const isAdmin = useAuthStore((s) => s.user?.role) === 'admin'
@@ -90,7 +90,7 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
     <>
       <PageHeader
         title="Supplier Ledger"
-        subtitle={`What we owe each supplier at the agreed rate, as on ${formatISTDate(asOn)}`}
+        subtitle={`What we owe each supplier at the agreed rate${report.data && usesInvoiceRate(report.data.totals) ? ', or the invoice rate where none is agreed' : ''}, as on ${formatISTDate(asOn)}`}
         actions={
           <div className="no-print flex flex-wrap items-center gap-2">
             <button type="button" onClick={exportCsv} disabled={exporting || total === 0} className={btn}><Download className="h-4 w-4" aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export CSV'}</button>
@@ -143,7 +143,7 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
                 <Pagination page={page} pageSize={PAGE} total={total} noun={total === 1 ? 'supplier' : 'suppliers'} onPage={(p) => a.set({ page: String(p) })} />
               </>
             )}
-            <p className="text-[13px] text-slate-600">{HOW}</p>
+            <p className="text-[13px] text-slate-600">{how(usesInvoiceRate(report.data.totals))}</p>
           </>
         )}
     </>
@@ -152,13 +152,20 @@ function AllSuppliers({ asOn, enabled, address: a, filters, onPay }: ViewProps &
 
 const missing = (n: number, what: string) => `${count(n, 'bill')} without an ${what} rate`
 
+/** Under Net payable: the part at the invoice rate, then the bills that have no amount. */
+function owedNote(r: { no_agreed_rate: number; no_rate?: number; at_invoice?: number; open_balance: number }): string {
+  if (r.no_rate === undefined) return r.no_agreed_rate > 0 ? `Leaves out ${missing(r.no_agreed_rate, 'agreed')}` : ''
+  return [atInvoiceText(r.at_invoice, r.open_balance), r.no_rate > 0 && noRateText(r.no_rate)].filter(Boolean).join(' · ')
+}
+const AtInvoice = ({ part, of }: { part: number | undefined; of: number }) => (part ? <span className={cn(sub, laptopWrap)}>{atInvoiceText(part, of)}</span> : null)
+
 function Totals({ data: { totals: t } }: { data: SupplierAging }) {
-  const why = 'No bill here has an agreed rate'
+  const why = usesInvoiceRate(t) ? 'No bill here has an agreed or invoice rate' : 'No bill here has an agreed rate'
   const owed = (n: number) => (owedUnknown(t) ? <Unknown why={why} /> : rupees(n))
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      <Kpi label="Net payable" value={owed(t.open_balance)} note={t.no_agreed_rate > 0 ? `Leaves out ${missing(t.no_agreed_rate, 'agreed')}` : count(t.open_bills, 'unpaid bill')} />
-      <Kpi label="Overdue (over 30 days)" value={owed(t.over_30)} accent={t.over_30 > 0 ? 'text-red-700' : undefined} note={t.oldest_days !== null ? `Oldest ${count(t.oldest_days, 'day')}` : undefined} />
+      <Kpi label="Net payable" value={owed(t.open_balance)} note={owedNote(t) || count(t.open_bills, 'unpaid bill')} />
+      <Kpi label="Overdue (over 30 days)" value={owed(t.over_30)} accent={t.over_30 > 0 ? 'text-red-700' : undefined} note={[atInvoiceText(t.at_invoice_over_30, t.over_30), t.oldest_days !== null && `Oldest ${count(t.oldest_days, 'day')}`].filter(Boolean).join(' · ') || undefined} />
       <Kpi label="Advance with suppliers" value={t.advance === null ? '—' : rupees(t.advance)} note={t.advance === null ? 'Not split by grade, type or age' : 'Not taken off the net payable'} />
       <Kpi label="Rate difference to pay" value={rupees(t.diff_to_pay)} accent="text-blue-700" note={`Paid ${rupees(t.diff_paid)}`} />
       <Kpi label="Rate difference to recover" value={rupees(t.diff_to_recover)} accent="text-red-700" note={`Received ${rupees(t.diff_received)}`} />
@@ -178,7 +185,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
   const t = data.totals
   const line = (r: Omit<SupplierAging['totals'], 'parties'>) => {
     const unknown = owedUnknown(r)
-    const owed = (n: number) => (unknown ? <Unknown why="No agreed rate" /> : rupees(n))
+    const owed = (n: number, part?: number) => (unknown ? <Unknown why={unknownWhy(r)} /> : <>{rupees(n)}<AtInvoice part={part} of={n} /></>)
     const value = (n: number | null, gone: number, what: string) => (
       <>
         {n !== null ? rupees(n) : r.bills > 0 ? <Unknown why={`No ${what} rate`} /> : '—'}
@@ -209,15 +216,15 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
           {r.diff_received > 0 && <span className={cn(sub, laptopWrap)}>Diff received {rupees(r.diff_received)}</span>}
         </td>
         <td className={cn(tdr, 'font-semibold')}>
-          {owed(r.open_balance)}
+          {owed(r.open_balance, r.at_invoice)}
           {(r.advance ?? 0) > 0 && <span className={sub}>Advance {rupees(r.advance ?? 0)}</span>}
         </td>
-        <td className={cn(tdr, wideOnly)}>{owed(r.to_15)}</td>
-        <td className={cn(tdr, wideOnly)}>{owed(r.to_30)}</td>
-        <td className={cn(tdr, wideOnly, r.over_30 > 0 && 'text-red-700')}>{owed(r.over_30)}</td>
+        <td className={cn(tdr, wideOnly)}>{owed(r.to_15, r.at_invoice_15)}</td>
+        <td className={cn(tdr, wideOnly)}>{owed(r.to_30, r.at_invoice_30)}</td>
+        <td className={cn(tdr, wideOnly, r.over_30 > 0 && 'text-red-700')}>{owed(r.over_30, r.at_invoice_over_30)}</td>
         <td className={cn(tdr, wideOnly)}>{oldest}</td>
         <td className={cn(tdr, laptopOnly)}>
-          {unknown ? <>{owed(0)}<span className={sub}>Oldest {oldest}</span></> : <Stack items={[['0–15', rupees(r.to_15)], ['16–30', rupees(r.to_30)], ['Over 30', <span key="a" className={r.over_30 > 0 ? 'text-red-700' : undefined}>{rupees(r.over_30)}</span>], ['Oldest', oldest]]} />}
+          {unknown ? <>{owed(0)}<span className={sub}>Oldest {oldest}</span></> : <Stack items={[['0–15', owed(r.to_15, r.at_invoice_15)], ['16–30', owed(r.to_30, r.at_invoice_30)], ['Over 30', <span key="a" className={r.over_30 > 0 ? 'text-red-700' : undefined}>{owed(r.over_30, r.at_invoice_over_30)}</span>], ['Oldest', oldest]]} />}
         </td>
       </>
     )
@@ -267,7 +274,7 @@ function SupplierTable({ data, sort, desc, onSort, onOpen, dim }: { data: Suppli
 }
 
 function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged }: ViewProps & { id: string; onPay: (p: { id: string; name: string }) => void; onChanged: () => void }) {
-  const [reversing, setReversing] = useState<LedgerEntry | null>(null)
+  const [reversing, setReversing] = useState<Reversing | null>(null)
   const from = pastDate(a.get('from'))
   const start = from && from <= asOn ? from : null
   const q = useQuery({ queryKey: ['payables', 'supplier-ledger', id, start, asOn], queryFn: () => fetchSupplierLedger(id, start, asOn), enabled, staleTime: 0 })
@@ -296,31 +303,36 @@ function OneSupplier({ id, asOn, enabled, address: a, filters, onPay, onChanged 
       {q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} title="Could not load the ledger" />
         : !l ? <Skeleton className="h-64" />
         : <Ledger l={l} onReverse={setReversing} />}
-      {reversing && <ReversePaymentDialog kind="supplier" payment={{ id: reversing.id, amount: Math.abs(reversing.change ?? 0), date: reversing.date }} onClose={() => setReversing(null)} onSaved={onChanged} />}
+      {reversing && <ReversePaymentDialog kind="supplier" payment={reversing} moved={reversing.moved} onClose={() => setReversing(null)} onSaved={onChanged} />}
     </>
   )
 }
 
-function Balance({ n }: { n: number }) {
+interface Reversing { id: string; amount: number; date: string; moved?: number }
+
+/** unknown: the reason, when no bill has an amount yet */
+function Balance({ n, unknown }: { n: number; unknown?: string }) {
+  if (unknown) return <Unknown why={unknown} />
   return <>{rupees(n)}{n < 0 && <span className={sub}>Advance</span>}</>
 }
 
-function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntry) => void }) {
-  const edge = (label: string, date: string | null, n: number) => (
+function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (p: Reversing) => void }) {
+  const edge = (label: string, date: string | null, n: number, unknown?: string) => (
     <tr className="bg-slate-50 font-semibold">
       <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{date ? formatISTDate(date) : ''}</td>
       <td className={td} colSpan={6}>{label}</td>
-      <td className={tdr}><Balance n={n} /></td>
+      <td className={tdr}><Balance n={n} unknown={unknown} /></td>
       <td />
     </tr>
   )
-  const onlyUnrated = l.no_agreed_rate > 0 && l.entries.length > 0 && l.entries.every((e) => e.change === null) && l.opening === 0
+  const unknown = ledgerUnknown(l)
+  const owedWhy = unknown.owed ? unknownWhy(l) : undefined
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Net payable" value={onlyUnrated ? <Unknown why="No bill has an agreed rate" /> : rupees(l.open_balance)} note={l.no_agreed_rate > 0 ? `Leaves out ${missing(l.no_agreed_rate, 'agreed')}` : undefined} />
+        <Kpi label="Net payable" value={owedWhy ? <Unknown why={owedWhy} /> : rupees(l.open_balance)} note={owedNote(l) || undefined} />
         <Kpi label="Advance" value={rupees(l.advance)} />
-        <Kpi label="Net payable less advance" value={rupees(l.closing)} note={l.closing < 0 ? 'The supplier holds our money' : undefined} />
+        <Kpi label="Net payable less advance" value={owedWhy ? <Unknown why={owedWhy} /> : rupees(l.closing)} note={!owedWhy && l.closing < 0 ? 'The supplier holds our money' : undefined} />
       </div>
       <div className={tableBox}>
         <CardTable>
@@ -338,19 +350,67 @@ function Ledger({ l, onReverse }: { l: SupplierLedger; onReverse: (e: LedgerEntr
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {edge('Opening balance', l.from, l.opening)}
-            {l.entries.map((e, i) => <EntryRow key={`${e.kind}-${e.id}-${i}`} e={e} onReverse={onReverse} />)}
-            {edge('Closing balance', l.to, l.closing)}
+            {edge('Opening balance', l.from, l.opening, unknown.opening ? owedWhy : undefined)}
+            {l.entries.map((e, i) => <EntryRow key={`${e.kind}-${e.id}-${i}`} e={e} why={unknownWhy(l)} balanceWhy={owedWhy} onReverse={onReverse} />)}
+            {edge('Closing balance', l.to, l.closing, owedWhy)}
           </tbody>
         </CardTable>
       </div>
-      <p className="text-[13px] text-slate-600">{HOW}</p>
+      {!!l.moved?.length && <Moved rows={l.moved} onReverse={onReverse} />}
+      <p className="text-[13px] text-slate-600">{how(usesInvoiceRate(l))}</p>
     </>
   )
 }
 
-function EntryRow({ e, onReverse }: { e: LedgerEntry; onReverse: (e: LedgerEntry) => void }) {
+/** Money paid for one bill that now pays others, or is an advance. */
+function Moved({ rows, onReverse }: { rows: MovedPayment[]; onReverse: (p: Reversing) => void }) {
+  const source = (m: MovedPayment) =>
+    m.reason === 'NO_BILL' ? 'No bill chosen' : m.reason === 'BILL_DELETED' ? 'Deleted bill' : (
+      <><span className="font-id">{m.lorry_no ?? 'No lorry'}</span>{m.bill_date && <span className={sub}>{formatISTDate(m.bill_date)}</span>}</>
+    )
+  return (
+    <section aria-label="Payments moved off a bill" className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">Payments moved off a bill</h2>
+      <p className="text-[13px] text-slate-600">This money now pays the next unpaid bills, oldest first. Anything left is the advance.</p>
+      <div className={tableBox}>
+        <CardTable>
+          <thead className={headRow}>
+            <tr>
+              <th scope="col" className={th}>Paid for bill</th>
+              <th scope="col" className={thr}>Moved</th>
+              <th scope="col" className={th}>Why</th>
+              <th scope="col" className={th}>Date</th>
+              <th scope="col" className={th}>Payment</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((m, i) => (
+              <tr key={`${m.bill_id}-${m.payments[0]?.id}-${i}`} className="hover:bg-slate-50">
+                <td className={td}>{source(m)}</td>
+                <td className={tdr}>{rupees(m.amount)}</td>
+                <td className={td}>{MOVE_REASON[m.reason]}</td>
+                <td className={cn(td, 'whitespace-nowrap tabular-nums')}>{m.on_day ? formatISTDate(m.on_day) : <Unknown why="The day was not recorded" />}</td>
+                <td className={td}>
+                  {m.payments.map((p) => (
+                    <span key={p.id} className="block tabular-nums">
+                      {rupees(p.amount)} · {formatISTDate(p.date)}
+                      <span className={sub}>{p.payment_mode}{p.payment_mode && p.utr && ' · '}{p.utr && <span className="font-id">{p.utr}</span>}</span>
+                      <button type="button" onClick={() => onReverse({ id: p.id, amount: p.amount, date: p.date, moved: m.amount })} aria-label={`Reverse ${rupees(p.amount)} of ${formatISTDate(p.date)}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>
+                    </span>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </CardTable>
+      </div>
+    </section>
+  )
+}
+
+function EntryRow({ e, why: noAmount, balanceWhy, onReverse }: { e: LedgerEntry; why: string; balanceWhy?: string; onReverse: (p: Reversing) => void }) {
   const bill = e.kind === 'BILL'
+  const invoiceRate = isAtInvoiceRate(e) && <span className={sub}>at invoice rate</span>
   const figure = (n: number | null | undefined, why: string, fmt: (n: number) => string = rupees) => (!bill ? '' : n === null || n === undefined ? <Unknown why={why} /> : fmt(n))
   return (
     <tr className="hover:bg-slate-50">
@@ -362,16 +422,17 @@ function EntryRow({ e, onReverse }: { e: LedgerEntry; onReverse: (e: LedgerEntry
         {(e.payment_mode || e.utr) && <span className={sub}>{e.payment_mode}{e.payment_mode && e.utr && ' · '}{e.utr && <span className="font-id">{e.utr}</span>}</span>}
         {e.note && <span className={sub}>{e.note}</span>}
         {bill && !!e.diff_value && <span className="mt-1 block"><Chip tone={e.diff_value > 0 ? 'pay' : 'recover'}>{e.diff_value > 0 ? 'Pay' : 'Recover'} {rupees(Math.abs(e.diff_value))}</Chip></span>}
-        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse(e)} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
+        {e.kind === 'PAYMENT' && !e.reversed && <button type="button" onClick={() => onReverse({ id: e.id, amount: Math.abs(e.change ?? 0), date: e.date })} aria-label={`Reverse ${rupees(Math.abs(e.change ?? 0))}`} className="no-print cursor-pointer inline-flex h-11 items-center text-[13px] font-medium text-red-700 hover:underline md:h-7">Reverse</button>}
       </td>
       <td className={tdr}>{bill && e.mt !== undefined ? tonnes(e.mt) : ''}</td>
       <td className={tdr}>{bill && e.agreed_rate == null ? <span className="text-amber-800">No agreed rate</span> : figure(e.agreed_rate, '', plain2)}</td>
       <td className={tdr}>{figure(e.invoice_value, 'No invoice rate')}</td>
-      <td className={tdr}>{e.change === null ? <Unknown why="No agreed rate" /> : e.change > 0 ? rupees(e.change) : ''}</td>
+      <td className={tdr}>{e.change === null ? <Unknown why={noAmount} /> : e.change > 0 ? <>{rupees(e.change)}{invoiceRate}</> : ''}</td>
       <td className={tdr}>{e.change !== null && e.change < 0 ? rupees(-e.change) : ''}</td>
-      <td className={tdr}><Balance n={e.balance} /></td>
+      <td className={tdr}><Balance n={e.balance} unknown={balanceWhy} /></td>
       <td className={tdr}>
-        {figure(e.open_balance, 'No agreed rate')}
+        {figure(e.open_balance, noAmount)}
+        {(e.open_balance ?? 0) > 0 && invoiceRate}
         {bill && (e.open_balance ?? 0) > 0 && <span className={cn(sub, (e.age_days ?? 0) > 30 && 'text-red-700')}>{count(e.age_days ?? 0, 'day')}</span>}
       </td>
     </tr>

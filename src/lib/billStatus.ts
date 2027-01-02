@@ -1,5 +1,7 @@
 import type { BillEntry } from '@types'
 import { billBalance, isLockedByPayment, isUnrated } from './agreedRate'
+import { invoiceAmount } from './billCalculations'
+import { count, rupees } from './payables'
 import { canEditBilling } from './permissions'
 
 /** Where a bill stands. The Bills page, the bill details and the Dashboard count all use this. */
@@ -24,6 +26,31 @@ export function billState(bill: BillEntry, isAdmin: boolean): BillState {
   if (!isAdmin && bill.balance?.owed === null) return 'needs-admin'
   if (bill.payment_status === 'na' || (isAdmin && bill.billing_type === 'exact') || billBalance(bill)?.left === 0) return 'nothing'
   return bill.payment_status === 'partial' ? 'part' : 'pending'
+}
+
+export const INVOICE_RATE_ADMIN_ONLY = 'Only an Admin can change the invoice rate on this bill.'
+
+/**
+ * With no agreed rate the invoice rate decides what is owed, so the database lets only Admin change it. Known here only for a
+ * bill that has an invoice rate; on one without, the database's own refusal is shown. It must not say what is missing.
+ */
+export const isInvoiceRateAdminOnly = (bill: Pick<BillEntry, 'bill_rate' | 'balance'>, isAdmin: boolean): boolean =>
+  !isAdmin && bill.bill_rate !== null && bill.balance?.owed === null
+
+/**
+ * What stands beside To pay and To receive. Those are rate differences, so a bill with no agreed rate has none: its invoice value
+ * is named instead, and never added in. For everyone but Admin it only says that Admin must check. text: screen. label, value: exports.
+ */
+export function amountNotes(bills: BillEntry[], isAdmin: boolean): { text: string; label: string; value: string }[] {
+  const noInvoice = bills.filter((b) => b.bill_rate === null).length
+  const waiting = bills.filter((b) => b.bill_rate !== null && (isAdmin ? isUnrated(b) : b.balance?.owed === null))
+  const worth = rupees(waiting.reduce((sum, b) => sum + (invoiceAmount(b) ?? 0), 0))
+  return [
+    ...(waiting.length === 0 ? [] : isAdmin
+      ? [{ text: `${waiting.length} not rated, ${worth} at invoice rate`, label: 'Not rated, at invoice rate', value: `${count(waiting.length, 'bill')}, ${worth}` }]
+      : [{ text: `${waiting.length} ${waiting.length === 1 ? 'needs' : 'need'} Admin check`, label: BILL_STATE['needs-admin'].label, value: `${waiting.length}` }]),
+    ...(noInvoice > 0 ? [{ text: `${noInvoice} without an invoice rate, left out`, label: 'No invoice rate (left out)', value: `${noInvoice}` }] : []),
+  ]
 }
 
 /** Everything not fully paid. Nothing can be paid on a bill with nothing to pay, so it is not open. */

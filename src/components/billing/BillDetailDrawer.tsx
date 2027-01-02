@@ -119,7 +119,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   value={unrated ? NOT_RATED : `${isOver ? '−' : ''}${IN(diff)}`}
                 />
               )}
-              {isAdmin && unrated && invoice !== null && <Row label="Invoice amount" value={formatCurrency(invoice)} strong />}
+              {isAdmin && unrated && invoice !== null && <Row label="Invoice amount (at invoice rate)" value={formatCurrency(invoice)} strong />}
               {isAdmin && !unrated && <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />}
             </dl>
             {isAdmin && (

@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, MoreHorizontal } from 'lucide-react'
 import { formatISTDate } from '@lib/dateUtils'
 import { invoiceAmount } from '@lib/billCalculations'
-import { NOT_RATED, billBalance, excludedNote, isLockedByPayment, isUnrated, sumLeft } from '@lib/agreedRate'
-import { BILL_STATE, billAction, billState } from '@lib/billStatus'
+import { NOT_RATED, billBalance, isLockedByPayment, isUnrated, sumLeft } from '@lib/agreedRate'
+import { BILL_STATE, amountNotes, billAction, billState } from '@lib/billStatus'
 import { canEditBilling } from '@lib/permissions'
 import { cn } from '@lib/utils'
 import { useAuth } from '@hooks/useAuth'
@@ -44,10 +44,7 @@ export function BillTable({ data, onView, onEdit, onDelete, onMarkAsPaid, onAddR
   const left = useMemo(() => sumLeft(data), [data])
   const leftText = (n: number) => (data.length > 0 && left.known === 0 ? '—' : `₹${plain(n)}`)
   const noInvoice = data.filter((e) => e.bill_rate === null).length
-  const noAmount = data.filter((e) => e.bill_rate === null || e.balance?.owed === null).length
-  const leftOut = isAdmin
-    ? [excludedNote(data.filter((e) => e.bill_rate !== null && isUnrated(e)).length), noInvoice > 0 ? `${noInvoice} without an invoice rate, left out` : ''].filter(Boolean).join(' · ')
-    : noAmount > 0 ? `${noAmount} without an ${noAmount === noInvoice ? 'invoice rate' : 'amount'}, left out` : ''
+  const notes = amountNotes(data, isAdmin).map((n) => n.text).join(' · ')
   const invoiceTotal = data.reduce((sum, e) => sum + (invoiceAmount(e) ?? 0), 0)
 
   return (
@@ -149,7 +146,7 @@ export function BillTable({ data, onView, onEdit, onDelete, onMarkAsPaid, onAddR
         <span>
           {!isAdmin && <>Invoice amount <strong className="font-mono">{data.length > 0 && noInvoice === data.length ? '—' : `₹${plain(invoiceTotal)}`}</strong> · </>}
           To pay <strong className="font-mono">{leftText(left.toPay)}</strong> · To receive <strong className="font-mono">{leftText(left.toReceive)}</strong>
-          {leftOut && <span className="text-slate-600"> · {leftOut}</span>}
+          {notes && <span className="text-slate-600"> · {notes}</span>}
         </span>
       </div>
     </div>

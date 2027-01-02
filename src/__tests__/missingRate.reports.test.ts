@@ -71,20 +71,20 @@ describe('bill exports', () => {
     expect([z.actual_rate, z.rate_difference, z.rtgs_amount]).toEqual([0, -38, -380000])
     expect((getBillCSVData([unrated], true).data[0] as Record<string, unknown>).rtgs_amount).toBe('Not available')
   })
-  it('register totals leave unrated bills out and state the count', () => {
+  it('register totals never add unrated bills in, and name them at the invoice rate', () => {
     const xl = getBillExcelConfig([bill(), unrated], undefined, undefined, true)
     expect(xl.totalsRow).toEqual({ date: 'TOTALS', quantity_mt: 20, to_pay: 20000, to_receive: 0 })
-    expect(xl.summaryData).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
-    expect(getBillPDFConfig([bill(), unrated], undefined, undefined, true).summaryItems).toContainEqual({ label: 'Not rated (left out of amounts)', value: '1' })
+    expect(xl.summaryData).toContainEqual({ label: 'Not rated, at invoice rate', value: '1 bill, ₹3,80,000.00' })
+    expect(getBillPDFConfig([bill(), unrated], undefined, undefined, true).summaryItems).toContainEqual({ label: 'Not rated, at invoice rate', value: '1 bill, ₹3,80,000.00' })
   })
-  it('the bank payment list drops unrated bills and states the count', () => {
+  it('the bank payment list drops unrated bills and names them at the invoice rate', () => {
     const xl = getPendingRTGSExcelConfig([bill(), unrated], true)
     expect(xl.data).toHaveLength(1)
     expect(xl.totalsRow).toMatchObject({ rtgs_amount: 20000, quantity_mt: 10 })
-    expect(xl.summaryData).toContainEqual({ label: 'Not rated (left out)', value: '1' })
+    expect(xl.summaryData).toContainEqual({ label: 'Not rated, at invoice rate', value: '1 bill, ₹3,80,000.00' })
     const pdf = getPendingRTGSPDFConfig([bill(), unrated], true)
     expect(pdf.data).toHaveLength(1)
-    expect(pdf.summaryItems).toContainEqual({ label: 'Not rated (left out)', value: '1' })
+    expect(pdf.summaryItems).toContainEqual({ label: 'Not rated, at invoice rate', value: '1 bill, ₹3,80,000.00' })
   })
   it('nothing is mentioned when every bill is rated, or to other roles', () => {
     expect(JSON.stringify(getBillExcelConfig([bill()], undefined, undefined, true))).not.toContain('Not available')

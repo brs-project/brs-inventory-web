@@ -3,6 +3,7 @@ import { useState, useCallback, useEffect, useMemo, useId, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { agreedRateField, agreedRateProblem, agreedRateToSend, invoiceRateField, invoiceRateProblem, mayAutofillAgreedRate } from '@lib/billFormRules'
 import { NOT_RATED, toInvoiceRateOrNull } from '@lib/agreedRate'
+import { INVOICE_RATE_ADMIN_ONLY, isInvoiceRateAdminOnly } from '@lib/billStatus'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
@@ -87,6 +88,7 @@ export function BillEntryForm({
   /** An existing bill with no agreed rate. It opens blank and stays unrated unless a rate is typed in. */
   const editingUnrated = isAdmin && !!initialData && initialData.actual_rate === null
   const editingNoInvoice = !!initialData && initialData.bill_rate === null
+  const invoiceLocked = !!initialData && isInvoiceRateAdminOnly(initialData, isAdmin)
   const autofillAgreed = mayAutofillAgreedRate(isAdmin, editingUnrated)
   // Dynamically load party & quality options from live Supabase tables
   const [parties, setParties] = useState<
@@ -293,13 +295,13 @@ export function BillEntryForm({
       setValue('actual_rate', agreed, { shouldValidate: true })
       next.actual = agreed
     }
-    if (isEmpty(getValues('bill_rate')) || getValues('bill_rate') === prev.bill) {
+    if (!invoiceLocked && (isEmpty(getValues('bill_rate')) || getValues('bill_rate') === prev.bill)) {
       setValue('bill_rate', invoice, { shouldValidate: true })
       next.bill = invoice
     }
     // On a saved bill, a rate equal to its contract's counts as filled by it.
     autoFilled.current = initialData ? { actual: agreed, bill: invoice } : next
-  }, [contractRate, getValues, setValue, autofillAgreed, initialData])
+  }, [contractRate, getValues, setValue, autofillAgreed, invoiceLocked, initialData])
   useEffect(() => {
     if (noContract) clearContractRates()
   }, [noContract, clearContractRates])
@@ -589,11 +591,13 @@ export function BillEntryForm({
                   autoFilled.current.bill = null
                   setValue('bill_rate', (e.target.value === '' ? '' : parseFloat(e.target.value)) as any, { shouldValidate: true, shouldDirty: true })
                 }}
+                readOnly={invoiceLocked}
+                aria-describedby={`${formId}-inv-help`}
                 aria-invalid={!!errors.bill_rate}
-                className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums')}
+                className={cn(inp(!!errors.bill_rate), 'text-right tabular-nums read-only:bg-slate-50 read-only:text-slate-600')}
               />
-              <p className="mt-1 text-[13px] text-slate-600">
-                {editingNoInvoice ? 'Not entered yet. Leave blank until you have the bill.' : "Rate on the supplier's bill"}
+              <p id={`${formId}-inv-help`} className="mt-1 text-[13px] text-slate-600">
+                {invoiceLocked ? INVOICE_RATE_ADMIN_ONLY : editingNoInvoice ? 'Not entered yet. Leave blank until you have the bill.' : "Rate on the supplier's bill"}
               </p>
               {err(errors.bill_rate?.message)}
               {noContract && !errors.bill_rate && (

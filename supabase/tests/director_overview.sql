@@ -36,7 +36,7 @@ begin
     insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s1, g, '2001-02-10', 10, 'ZO1', 40, 42) returning id into b1;
     insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s1, g, '2001-03-01', 10, 'ZO2', 40, 38) returning id into b2;
     insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s1, g, '2001-03-16', 5, 'ZO3', 40, 40) returning id into b3;
-    insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s1, g, '2001-03-20', 2, 'ZO4', 40, null) returning id into b4;   -- no agreed rate
+    insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s1, g, '2001-03-20', 2, 'ZO4', 40, null) returning id into b4;   -- no agreed rate: owed at the invoice rate, 80,000
     insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (s2, g, '2001-03-10', 4, 'ZO5', null, 30) returning id into b5;   -- no invoice
     insert into public.bill_settlements (party_id, quality_grade_id, bill_date, quantity_mt, lorry_no, bill_rate, actual_rate) values (buyer, g, '2001-03-05', 1, 'ZO6', 40, 50);                       -- a customer: not a purchase
     insert into public.party_rate_contracts (party_id, grade_id, start_date, end_date, actual_rate, over_billing_rate) values (s1, g, '2001-03-01', '2001-03-31', 38, 40);                              -- b2 matches, b3 does not
@@ -74,11 +74,11 @@ begin
         (7, 'The customer''s bill is counted apart, not as a purchase', '1 10000.00 0', concat(j->'not_purchases'->>'bills', ' ', j->'not_purchases'->>'to_pay', ' ', (j->'not_purchases'->>'to_recover')::numeric::float)),
         (8, 'Paid in March: 2,00,000 less the 7,000 reversed in March; rate difference paid and received apart', '193000.00 5000.00 8000.00', concat(j->'paid'->>'suppliers', ' ', j->'paid'->>'diff_paid', ' ', j->'paid'->>'diff_received')),
         (9, 'Paid in February includes the 7,000 that was reversed later', '107000.00', feb->'paid'->>'suppliers'),
-        (10, 'Net payable at 31 Mar: open bills, and the advance apart', '853000.00 3 30000.00', concat(j->'payable'->>'open_balance', ' ', j->'payable'->>'open_bills', ' ', j->'payable'->>'advance')),
+        (10, 'Net payable at 31 Mar: open bills, and the advance apart', '933000.00 4 30000.00', concat(j->'payable'->>'open_balance', ' ', j->'payable'->>'open_bills', ' ', j->'payable'->>'advance')),
         (11, 'Net payable at 28 Feb', '313000.00', feb->'payable'->>'open_balance'),
-        (12, 'Aging: day 15, day 30 and day 49 fall in the right group', '0-15 200000.00 1 | 16-30 388000.00 1 | 30+ 265000.00 1',
+        (12, 'Aging: day 15, day 30 and day 49 fall in the right group', '0-15 280000.00 2 | 16-30 388000.00 1 | 30+ 265000.00 1',
             (select string_agg(concat(a->>'bucket', ' ', a->>'amount', ' ', a->>'bills'), ' | ' order by n) from jsonb_array_elements(j->'aging') with ordinality q(a, n))),
-        (13, 'Top suppliers: only those we owe, with the age of the oldest bill', 'ZZ Overview One 853000.00 49',
+        (13, 'Top suppliers: only those we owe, with the age of the oldest bill', 'ZZ Overview One 933000.00 49',
             (select string_agg(concat(a->>'name', ' ', a->>'amount', ' ', a->>'oldest_days'), ' | ') from jsonb_array_elements(j->'top_suppliers') a)),
         (14, 'Top transporters', 'ZZ Overview Roadways 3500.00 15', (select string_agg(concat(a->>'name', ' ', a->>'amount', ' ', a->>'oldest_days'), ' | ') from jsonb_array_elements(j->'top_transporters') a)),
         (15, 'Freight: trips with a transporter, pending, no transporter, nothing entered', '1 3500.00 1 2000.00 1 4.000',
@@ -88,7 +88,7 @@ begin
         (17, 'Six months, oldest first', '2000-10-01 2000-11-01 2000-12-01 2001-01-01 2001-02-01 2001-03-01', (select string_agg(a->>'month', ' ' order by n) from jsonb_array_elements(j->'trend') with ordinality q(a, n))),
         (18, 'January: nothing yet', '0 0 0', (select concat((a->>'invoice_value')::numeric::float, ' ', (a->>'paid')::numeric::float, ' ', (a->>'payable')::numeric::float) from jsonb_array_elements(j->'trend') a where a->>'month' = '2001-01-01')),
         (19, 'February: purchase, paid, owed at the end of the month', '400000.00 107000.00 313000.00', (select concat(a->>'invoice_value', ' ', a->>'paid', ' ', a->>'payable') from jsonb_array_elements(j->'trend') a where a->>'month' = '2001-02-01')),
-        (20, 'March: purchase, paid, owed; the same as the cards', '680000.00 193000.00 853000.00 1', (select concat(a->>'invoice_value', ' ', a->>'paid', ' ', a->>'payable', ' ', a->>'no_agreed_rate') from jsonb_array_elements(j->'trend') a where a->>'month' = '2001-03-01')),
+        (20, 'March: purchase, paid, owed; the same as the cards', '680000.00 193000.00 933000.00 1', (select concat(a->>'invoice_value', ' ', a->>'paid', ' ', a->>'payable', ' ', a->>'no_agreed_rate') from jsonb_array_elements(j->'trend') a where a->>'month' = '2001-03-01')),
         (21, 'Attention: older than 30 days', '1 265000.00', (select concat(a->>'count', ' ', a->>'amount') from jsonb_array_elements(j->'attention') a where a->>'key' = 'OVERDUE')),
         (22, 'Attention: rate differs from the contract', '1 200000.00', (select concat(a->>'count', ' ', a->>'amount') from jsonb_array_elements(j->'attention') a where a->>'key' = 'MISMATCH')),
         (23, 'Attention: no contract (b1, b4, b5)', '3 620000.00', (select concat(a->>'count', ' ', a->>'amount') from jsonb_array_elements(j->'attention') a where a->>'key' = 'NO_CONTRACT')),
@@ -100,7 +100,7 @@ begin
         (29, 'Attention: trip without a transporter', '1 2000.00', (select concat(a->>'count', ' ', a->>'amount') from jsonb_array_elements(j->'attention') a where a->>'key' = 'TRIP_NO_TRANSPORTER')),
         (30, 'All ten kinds are listed, also when the count is 0', '10', jsonb_array_length(j->'attention')::text),
         (31, 'Books: the four checks agree', 'STOCK true | PAYABLE_AGING true | SUPPLIER_LEDGER true | TRANSPORT_LEDGER true', (select string_agg(concat(a->>'key', ' ', a->>'ok'), ' | ' order by n) from jsonb_array_elements(j->'checks') with ordinality q(a, n))),
-        (32, 'Books: supplier ledger, both sides (853,000 owed - 30,000 advance)', '823000.00 823000.00', (select concat(a->>'left', ' ', a->>'right') from jsonb_array_elements(j->'checks') a where a->>'key' = 'SUPPLIER_LEDGER')),
+        (32, 'Books: supplier ledger, both sides (933,000 owed - 30,000 advance)', '903000.00 903000.00', (select concat(a->>'left', ' ', a->>'right') from jsonb_array_elements(j->'checks') a where a->>'key' = 'SUPPLIER_LEDGER')),
         (33, 'Books: transport ledger, both sides (5,000 + 2,000 - 1,500)', '5500.00 5500.00', (select concat(a->>'left', ' ', a->>'right') from jsonb_array_elements(j->'checks') a where a->>'key' = 'TRANSPORT_LEDGER')),
         (34, 'No dates given: this month up to today', concat(date_trunc('month', public.ist_today())::date, ' ', public.ist_today()), concat(now_->>'from', ' ', now_->>'to')),
         (35, 'A period with no bills: no bills, and no invented values', '0 0 0', (select concat(q.o->'purchases'->>'bills', ' ', (q.o->'purchases'->>'invoice_value')::numeric::float, ' ', (q.o->'payable'->>'open_balance')::numeric::float) from (select public.get_director_financial_overview('2000-01-01', '2000-01-31') as o) q))

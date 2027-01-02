@@ -86,8 +86,8 @@ begin
         k := public.get_supplier_ledger(a.party_id, day - 10, day);
         select coalesce(sum((v->>'change')::numeric), 0) into opening from jsonb_array_elements(k->'entries') v;
         if (k->>'opening')::numeric + opening is distinct from (k->>'closing')::numeric or (k->>'closing')::numeric is distinct from a.open_balance - a.advance then wrong[5] := wrong[5] + 1; end if;
-        -- The same figure from the tables, without any of the report functions
-        if (select coalesce(sum(round(b.actual_rate * b.quantity_mt * 1000, 2)), 0) from public.bill_settlements b where b.party_id = a.party_id and b.bill_date <= day and b.actual_rate is not null)
+        -- The same figure from the tables, without any of the report functions. With no agreed rate the invoice rate counts.
+        if (select coalesce(sum(round(coalesce(b.actual_rate, b.bill_rate) * b.quantity_mt * 1000, 2)), 0) from public.bill_settlements b where b.party_id = a.party_id and b.bill_date <= day)
          - (select coalesce(sum(case p.kind when 'PAYMENT' then p.amount else -p.amount end), 0) from public.supplier_payments p where p.party_id = a.party_id and p.paid_on <= day)
          - (select coalesce(sum(p.amount * sign(b.actual_rate - b.bill_rate) * case p.kind when 'PAYMENT' then 1 else -1 end), 0) from public.bill_payments p join public.bill_settlements b on b.id = p.bill_id
              where b.party_id = a.party_id and b.bill_date <= day and p.paid_on <= day)

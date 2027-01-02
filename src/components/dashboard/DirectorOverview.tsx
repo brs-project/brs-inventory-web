@@ -8,8 +8,8 @@ import { button } from '@components/ui/styles'
 import { Skeleton } from '@components/ui/Skeleton'
 import { headRow, linkBtn, td, tdr, th, thr, Unknown, useAddress } from '@components/reports/payables/parts'
 import { formatISTDate, getISTTodayDateString } from '@lib/dateUtils'
-import { ATTENTION, attentionLink, checkLink, CHECKS, monthLabel, periodFromAddress, PERIODS, supplierLink, transportLink, TYPE_LABEL, varianceLink, type Period } from '@lib/directorOverview'
-import { count, rupees, tonnes } from '@lib/payables'
+import { ATTENTION, attentionLink, attentionWhat, checkLink, CHECKS, monthLabel, periodFromAddress, PERIODS, supplierLink, transportLink, TYPE_LABEL, varianceLink, type Period } from '@lib/directorOverview'
+import { atInvoiceText, count, noRateText, rupees, tonnes, usesInvoiceRate } from '@lib/payables'
 import { NO_COST, noValueReason, signedMt } from '@lib/stockReconciliation'
 import { formatStockMt } from '@lib/stockSummary'
 import { cn } from '@lib/utils'
@@ -121,14 +121,16 @@ function Cards({ o }: { o: Overview }) {
         caption={none ? 'No bills in this period' : `At the invoice rate, ${count(b.bills, 'bill')}, ${tonnes(b.mt)} MT`} notes={[b.no_invoice_rate > 0 && `${b.no_invoice_rate} without an invoice rate, not included`, others]}
         how={`Invoice rate × net kg, added up over supplier bills dated ${range}.`} />
       <Card title="Agreed Value" to={varianceLink(o.from, o.to)} value={b.agreed_value === null ? <Unknown why={NO_AGREED} /> : rupees(b.agreed_value)}
-        caption={none ? 'No bills in this period' : uncompared ? 'No bill has both rates to compare' : `${signed(net)} against the invoices, ${compared}`} notes={[b.no_agreed_rate > 0 && `${b.no_agreed_rate} without an agreed rate, not included`]}
+        caption={none ? 'No bills in this period' : uncompared ? 'No bill has both rates to compare' : `${signed(net)} against the invoices, ${compared}`} notes={[b.no_agreed_rate > 0 && `${b.no_agreed_rate} without an agreed rate`]}
         how={`Agreed rate × net kg, added up over the same bills. The comparison uses only bills that have both rates.`} />
       <Card title="Paid to Suppliers" to={supplierLink({ asOn: o.to, sort: 'paid' })} value={rupees(o.paid.suppliers)}
         caption="Payments made in this period" notes={[`Rate difference: paid ${rupees(o.paid.diff_paid)}, received ${rupees(o.paid.diff_received)}`]}
         how="Supplier payments less reversals, each on its own date. Rate difference payments are shown apart. The ledger it opens shows everything paid up to the last day." />
-      <Card title="Net Supplier Payable" to={supplierLink({ asOn: o.to, open: '1' })} value={owedUnknown(o) ? <Unknown why={NO_AGREED} /> : rupees(payable.open_balance)}
-        caption={`${count(payable.open_bills, 'unpaid bill')} as on ${formatISTDate(o.to)}`} notes={[payable.advance > 0 && `Advance ${rupees(payable.advance)}, not deducted`, payable.no_agreed_rate > 0 && `${count(payable.no_agreed_rate, 'bill')} without an agreed rate, not included`]}
-        how="Agreed value − payments − rate difference paid + rate difference received, for every bill up to the last day, however old." />
+      <Card title="Net Supplier Payable" to={supplierLink({ asOn: o.to, open: '1' })} value={owedUnknown(o) ? <Unknown why={noAmount(o)} /> : rupees(payable.open_balance)}
+        caption={`${count(payable.open_bills, 'unpaid bill')} as on ${formatISTDate(o.to)}`} notes={[payable.advance > 0 && `Advance ${rupees(payable.advance)}, not deducted`, ...(payable.no_rate === undefined
+          ? [payable.no_agreed_rate > 0 && `${count(payable.no_agreed_rate, 'bill')} without an agreed rate, not included`]
+          : [atInvoiceText(payable.at_invoice, payable.open_balance), payable.no_rate > 0 && noRateText(payable.no_rate)])]}
+        how={`Agreed value${usesInvoiceRate(payable) ? ' (invoice value where no rate is agreed)' : ''} − payments − rate difference paid + rate difference received, for every bill up to the last day, however old.`} />
       <Card title="Freight Pending" to={transportLink({ to: o.to })} value={freight.trips === 0 && freight.no_freight_trips > 0 ? <Unknown why="No trip has freight and a transporter yet" /> : rupees(freight.pending)}
         caption={`To transporters as on ${formatISTDate(o.to)}`} notes={[freight.no_transporter_trips > 0 && `${rupees(freight.no_transporter_amount)} more has no transporter`, freight.no_freight_trips > 0 && `${count(freight.no_freight_trips, 'trip')} without freight, not included`]}
         how="Freight + hamali + weighment − advance − paid, for trips we pay for." />
@@ -139,7 +141,15 @@ function Cards({ o }: { o: Overview }) {
     </div>
   )
 }
-const owedUnknown = (o: Overview) => o.payable.bills > 0 && o.payable.no_agreed_rate === o.payable.bills
+const owedUnknown = (o: Overview) => o.payable.bills > 0 && (o.payable.no_rate ?? o.payable.no_agreed_rate) === o.payable.bills
+const noAmount = (o: Overview) => (usesInvoiceRate(o.payable) ? 'None of these bills has an agreed or invoice rate' : NO_AGREED)
+
+function trendNote(m: Overview['trend'][number] | undefined): string {
+  if (!m) return ''
+  const gap = m.no_rate ?? m.no_agreed_rate
+  const atInvoice = m.no_agreed_rate - gap
+  return [atInvoice > 0 && `${count(atInvoice, 'bill is', 'bills are')} counted at the invoice rate.`, gap > 0 && `${count(gap, 'bill has', 'bills have')} no ${m.no_rate === undefined ? 'agreed rate' : 'rate yet'}, so payable is lower than it should be.`].filter(Boolean).join(' ')
+}
 
 const BUCKET = {
   '0-15': { label: '0–15 days', color: '#047857' },
@@ -153,8 +163,8 @@ function Breakdown({ o }: { o: Overview }) {
   const trend = owedUnknown(o) ? o.trend.map((m) => ({ ...m, payable: null })) : o.trend
   return (
     <>
-      <Panel title="Payable by age" note={`Unpaid at the agreed rate as on ${formatISTDate(o.to)}. Days count from the bill date.`}>
-        {owedUnknown(o) ? <p className="text-sm"><Unknown why={NO_AGREED} />: {NO_AGREED.toLowerCase()}.</p> : (
+      <Panel title="Payable by age" note={`Unpaid at the agreed rate${usesInvoiceRate(o.payable) ? ', or the invoice rate where none is agreed,' : ''} as on ${formatISTDate(o.to)}. Days count from the bill date.`}>
+        {owedUnknown(o) ? <p className="text-sm"><Unknown why={noAmount(o)} />: {noAmount(o).toLowerCase()}.</p> : (
           <>
             {total > 0 && (
               <div aria-hidden="true" className="mb-3 flex h-4 gap-0.5 overflow-hidden rounded">
@@ -166,6 +176,7 @@ function Breakdown({ o }: { o: Overview }) {
                 <Link key={a.bucket} to={supplierLink({ asOn: o.to, bucket: a.bucket })} className="rounded-lg px-2 py-1.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <span className="flex items-center gap-1.5 text-[13px] text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: BUCKET[a.bucket].color }} />{BUCKET[a.bucket].label}</span>
                   <span className="mt-0.5 block font-semibold tabular-nums text-slate-900">{rupees(a.amount)}</span>
+                  {!!a.at_invoice && <span className="block text-[13px] tabular-nums text-slate-600">{atInvoiceText(a.at_invoice, a.amount)}</span>}
                   <span className="block text-[13px] tabular-nums text-slate-600">{count(a.bills, 'bill')}</span>
                 </Link>
               ))}
@@ -175,7 +186,7 @@ function Breakdown({ o }: { o: Overview }) {
       </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Top title="Top suppliers by payable" rows={o.top_suppliers} oldest="oldest bill" empty={owedUnknown(o) ? `Not available: ${NO_AGREED.toLowerCase()}.` : 'Nothing to pay.'} to={(id) => supplierLink({ supplier: id, asOn: o.to })} />
+        <Top title="Top suppliers by payable" rows={o.top_suppliers} oldest="oldest bill" empty={owedUnknown(o) ? `Not available: ${noAmount(o).toLowerCase()}.` : 'Nothing to pay.'} to={(id) => supplierLink({ supplier: id, asOn: o.to })} />
         <Top title="Top transporters by freight" rows={o.top_transporters} oldest="oldest trip" empty="No freight pending." to={(id) => transportLink({ transporter: id, to: o.to })} />
       </div>
 
@@ -200,8 +211,8 @@ function Breakdown({ o }: { o: Overview }) {
         )}
       </Panel>
 
-      <Panel title="Six months" note={`Up to ${formatISTDate(o.to)}. ${latest && latest.no_agreed_rate > 0 ? `${count(latest.no_agreed_rate, 'bill has', 'bills have')} no agreed rate, so payable is lower than it should be.` : ''}`}
-        how="Purchase value and payments of each month, and what was still owed at the agreed rate when the month ended.">
+      <Panel title="Six months" note={`Up to ${formatISTDate(o.to)}. ${trendNote(latest)}`}
+        how={`Purchase value and payments of each month, and what was still owed at the agreed rate${usesInvoiceRate(o.payable) ? ', or the invoice rate where none is agreed,' : ''} when the month ended.`}>
         <PayableTrendChart data={trend} />
         <details className="mt-2">
           <summary className="cursor-pointer text-sm font-medium text-primary underline-offset-2 hover:underline">Show the figures</summary>
@@ -214,7 +225,7 @@ function Breakdown({ o }: { o: Overview }) {
                     <td className={td}>{monthLabel(m.month)}</td>
                     <td className={tdr}>{m.invoice_value === null ? <Unknown why="No bill of this month has an invoice rate" /> : rupees(m.invoice_value)}</td>
                     <td className={tdr}>{rupees(m.paid)}</td>
-                    <td className={tdr}>{m.payable === null ? <Unknown why={NO_AGREED} /> : rupees(m.payable)}</td>
+                    <td className={tdr}>{m.payable === null ? <Unknown why={noAmount(o)} /> : rupees(m.payable)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -236,7 +247,7 @@ function Top({ title, rows, oldest, empty, to }: { title: string; rows: TopRow[]
             <li key={r.id}>
               <Link to={to(r.id)} className="flex items-baseline justify-between gap-3 rounded px-1 py-2 text-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{r.name}</span>{r.oldest_days !== null && <span className="block text-[13px] tabular-nums text-slate-600">{oldest} {count(r.oldest_days, 'day')}</span>}</span>
-                <span className="shrink-0 font-semibold tabular-nums text-slate-900">{rupees(r.amount)}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-slate-900">{rupees(r.amount)}{!!r.at_invoice && <span className="block text-right text-[13px] font-normal text-slate-600">{atInvoiceText(r.at_invoice, r.amount)}</span>}</span>
               </Link>
             </li>
           ))}
@@ -287,7 +298,7 @@ function Attention({ o }: { o: Overview }) {
     <Panel title="Needs attention" note={`Everything up to ${formatISTDate(o.to)}, however old. Stock is as of now.`} className="lg:col-span-2">
       {waiting.length === 0 ? <p className="flex items-center gap-2 text-sm text-emerald-800"><CircleCheck className="h-4 w-4" aria-hidden="true" /> Nothing needs attention.</p> : (
         <>
-          <ul className="divide-y divide-slate-100">{waiting.map((a) => <AttentionRow key={a.key} a={a} to={attentionLink(a.key, o.to)} />)}</ul>
+          <ul className="divide-y divide-slate-100">{waiting.map((a) => <AttentionRow key={a.key} a={a} what={attentionWhat(a.key, usesInvoiceRate(o.payable))} to={attentionLink(a.key, o.to)} />)}</ul>
           <p className="mt-3 text-[13px] text-slate-600">Counts are supplier bills. Rate Variance also lists customer and dispatch bills, so it can show more.</p>
           {clear.length > 0 && <p className="mt-1 text-[13px] text-slate-600">Clear: {clear.map((a) => ATTENTION[a.key].clear).join(', ')}.</p>}
         </>
@@ -296,13 +307,13 @@ function Attention({ o }: { o: Overview }) {
   )
 }
 
-function AttentionRow({ a, to }: { a: AttentionItem; to: string }) {
+function AttentionRow({ a, what, to }: { a: AttentionItem; what: string; to: string }) {
   const t = ATTENTION[a.key]
   const inMt = a.key === 'STOCK' || a.key === 'TRIP_NO_FREIGHT'
   return (
     <li aria-label={t.title} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
       <span className="w-10 shrink-0 text-right text-lg font-bold tabular-nums text-slate-900">{a.count}</span>
-      <span className="min-w-0 flex-1 basis-44"><span className="block font-medium text-slate-900">{t.title}</span><span className="block text-[13px] text-slate-600">{t.what}{a.no_value > 0 && a.amount !== null ? `. ${a.no_value} of them ${a.no_value === 1 ? 'has' : 'have'} no rate, not included` : ''}</span></span>
+      <span className="min-w-0 flex-1 basis-44"><span className="block font-medium text-slate-900">{t.title}</span><span className="block text-[13px] text-slate-600">{what}{a.no_value > 0 && a.amount !== null ? `. ${a.no_value} of them ${a.no_value === 1 ? 'has' : 'have'} no rate, not included` : ''}</span></span>
       <span className="text-right font-semibold tabular-nums text-slate-900">
         {a.key === 'STOCK' ? `${tonnes(a.mt)} MT` : a.amount === null ? <Unknown why={a.key === 'TRIP_NO_FREIGHT' ? 'Freight has not been entered' : 'None of these bills has a rate'} /> : rupees(a.amount)}
         {inMt && a.key !== 'STOCK' && <span className="block text-[13px] font-normal text-slate-600">{tonnes(a.mt)} MT</span>}
