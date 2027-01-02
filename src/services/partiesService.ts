@@ -88,7 +88,7 @@ export function mapPartyRowToModel(row: PartyRowWithTerms): PartyModel {
     credit_terms_days: creditTermsDays,
     creditTermsDays,
     isActive: row.is_active,
-    address: `${row.city}, ${state}`.trim(),
+    address: [row.city, state].filter(Boolean).join(', '),
   }
 }
 
@@ -110,9 +110,10 @@ export function mapFrontendToPartyInsert(input: FrontendPartyInput): PartyInsert
     name,
     types: input.types && input.types.length > 0 ? input.types : ['BUYER'],
     gstin: gstin || null,
-    contact_person: (input.contact_person || input.contactPerson || 'N/A').trim(),
-    phone: (input.phone || input.phoneNumber || '9999999999').trim(),
-    city: (input.city || 'N/A').trim(),
+    // These columns do not allow NULL, so a blank is saved as empty text. Never fill in a placeholder.
+    contact_person: (input.contact_person || input.contactPerson || '').trim(),
+    phone: (input.phone || input.phoneNumber || '').trim(),
+    city: (input.city || '').trim(),
     state: (input.state || 'Maharashtra').trim(),
     is_active: input.is_active ?? input.isActive ?? true,
     // Credit terms live in party_credit_terms; keep here only as a passthrough for createParty.

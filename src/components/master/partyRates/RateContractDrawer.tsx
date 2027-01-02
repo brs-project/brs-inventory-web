@@ -117,7 +117,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
     () =>
       parties
         .filter((p) => p.is_active || p.id === partyId)
-        .map((p) => ({ value: p.id, label: p.name, sublabel: `${p.code} · ${p.city}` })),
+        .map((p) => ({ value: p.id, label: p.name, sublabel: [p.code, p.city].filter(Boolean).join(' · ') })),
     [parties, partyId]
   )
 
@@ -212,7 +212,7 @@ export function RateContractDrawer({ open, mode, contract, allContracts, rateUni
                 />
                 {party && (
                   <p className="mt-1 text-[13px] text-slate-600">
-                    GSTIN {party.gstin || 'not on file'} · {party.city}
+                    {[`GSTIN ${party.gstin || 'not on file'}`, party.city].filter(Boolean).join(' · ')}
                   </p>
                 )}
               </div>

@@ -111,7 +111,7 @@ export function RateVarianceReport() {
   const parties = v.lookups.data?.parties
   const grades = v.lookups.data?.grades
   const partyOptions = useMemo(
-    () => [{ value: 'all', label: 'All firms' }, ...(parties ?? []).map((p) => ({ value: p.id, label: p.name, sublabel: `${p.code} · ${p.city}` }))],
+    () => [{ value: 'all', label: 'All firms' }, ...(parties ?? []).map((p) => ({ value: p.id, label: p.name, sublabel: [p.code, p.city].filter(Boolean).join(' · ') }))],
     [parties]
   )
 

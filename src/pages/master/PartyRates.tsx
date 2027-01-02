@@ -162,7 +162,7 @@ export function PartyRates() {
                   <tr key={r.id} ref={r.id === highlight ? highlightRef : undefined} className={cn(look.row, r.id === highlight && 'bg-primary-50')}>
                     <td className={cn(look.td, 'card-title')}>
                       <span className="block font-medium">{r.party_name}</span>
-                      <span className="block text-[13px] font-normal text-slate-600">{r.party_code} · {r.party_city}</span>
+                      <span className="block text-[13px] font-normal text-slate-600">{[r.party_code, r.party_city].filter(Boolean).join(' · ')}</span>
                     </td>
                     <td data-label="Validity" className={cn(look.td, 'whitespace-nowrap')}>{formatISTDate(r.start_date)} – {formatISTDate(r.end_date)}</td>
                     <td data-label={`Actual rate (${unit})`} className={cn(look.td, look.number)}>{r.actual_rate.toFixed(2)}</td>
