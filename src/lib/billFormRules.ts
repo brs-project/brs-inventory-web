@@ -4,7 +4,7 @@ import { toInvoiceRateOrNull, toRateOrNull } from './agreedRate'
 /**
  * The agreed rate on the billing form. Only Admin sees and enters it; for everyone else the field is hidden and the
  * database links the contract rate. So it must be OPTIONAL in the form schema (an empty hidden field used to block Save
- * for managers and accountants without any message), and required only for Admin, checked at submit.
+ * for managers and accountants without any message). When Admin must enter it is checked at submit: see agreedRateProblem.
  */
 const agreedRateSchema = z.preprocess(
   (v) => (v === '' || v == null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
@@ -20,10 +20,11 @@ export const agreedRateField = agreedRateSchema as unknown as z.ZodOptional<z.Zo
 
 /**
  * Message to show for the agreed rate, or null when the form may be saved.
- * `editingUnrated`: an existing bill that has no agreed rate may be saved with the field still blank.
+ * `mayBeBlank`: a new bill, or an existing one without an agreed rate, may be saved with the field blank. It is stored
+ * empty. A bill that has an agreed rate cannot be changed back to blank.
  */
-export function agreedRateProblem(isAdmin: boolean, value: unknown, editingUnrated = false): string | null {
-  if (!isAdmin || (editingUnrated && toRateOrNull(value) === null)) return null
+export function agreedRateProblem(isAdmin: boolean, value: unknown, mayBeBlank = false): string | null {
+  if (!isAdmin || (mayBeBlank && toRateOrNull(value) === null)) return null
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'Enter the agreed rate'
   return value > 0 ? null : 'Enter an agreed rate above 0'
 }

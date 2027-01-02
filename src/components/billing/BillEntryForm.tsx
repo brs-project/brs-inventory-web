@@ -394,7 +394,7 @@ export function BillEntryForm({
       return
     }
     // Only Admin enters the agreed rate; for everyone else the field is hidden and optional.
-    const rateMsg = agreedRateProblem(isAdmin, data.actual_rate, editingUnrated)
+    const rateMsg = agreedRateProblem(isAdmin, data.actual_rate, !initialData || editingUnrated)
     if (rateMsg) {
       setError('actual_rate', { type: 'required', message: rateMsg })
       return
@@ -618,7 +618,7 @@ export function BillEntryForm({
                   className={cn(inp(!!errors.actual_rate), 'text-right tabular-nums')}
                 />
                 <p className="mt-1 text-[13px] text-slate-600">
-                  {editingUnrated ? `${NOT_RATED} yet. Leave blank to keep it that way.` : 'Rate you agreed on'}
+                  {editingUnrated ? 'Not entered yet. Leave blank to keep it that way.' : initialData ? 'Rate you agreed on' : 'Rate you agreed on. Leave blank if it is not agreed yet.'}
                 </p>
                 {err(errors.actual_rate?.message)}
               </div>
@@ -685,8 +685,19 @@ export function BillEntryForm({
                   {calculation.billing_type === 'exact' && 'Rates match. Nothing to pay.'}
                 </p>
               </>
+            ) : numQty > 0 && numBillRate > 0 ? (
+              <>
+                <dl className="mt-2 divide-y divide-slate-100 border-y border-slate-200 text-sm tabular-nums">
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Weight</dt><dd>{numQty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MT × 1,000 = {IN2(numQty * 1000).replace('.00', '')} kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Agreed rate</dt><dd>{NOT_RATED}</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Invoice rate</dt><dd>₹{IN2(numBillRate)}/kg</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600">Difference</dt><dd>{NOT_RATED}</dd></div>
+                  <div className="flex justify-between gap-3 py-1.5 font-semibold text-slate-900"><dt>Invoice amount</dt><dd>{formatCurrency(invoiceAmount({ bill_rate: numBillRate, quantity_kg: numQty * 1000 }) ?? 0)}</dd></div>
+                </dl>
+                <p className="mt-2 text-sm text-slate-700">Enter the agreed rate to see the difference.</p>
+              </>
             ) : (
-              <p className="mt-2 text-sm text-slate-600">Enter the weight and both rates to see the amount.</p>
+              <p className="mt-2 text-sm text-slate-600">Enter the weight and invoice rate to see the amount.</p>
             )
           ) : (
             numQty > 0 && numBillRate > 0 ? (

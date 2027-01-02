@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { Badge } from '@components/ui/Badge'
 import { button, card } from '@components/ui/styles'
 import { formatISTDate } from '@lib/dateUtils'
-import { formatCurrency, formatMT, formatRate, formatKG } from '@lib/billCalculations'
+import { formatCurrency, formatMT, formatRate, formatKG, invoiceAmount } from '@lib/billCalculations'
 import { NOT_RATED, isUnrated } from '@lib/agreedRate'
 import { cn } from '@lib/utils'
 import type { BillEntry } from '@types'
@@ -22,6 +22,7 @@ export function BillSuccessCard({
   const qualityDisplayName =
     entry.qualities?.quality_name || 'Material'
   const unrated = isUnrated(entry)
+  const invoice = invoiceAmount(entry)
   // Other roles never receive the agreed rate, so for them nothing worked out from it is shown.
   const rateHidden = entry.actual_rate === null && !unrated
 
@@ -51,6 +52,7 @@ export function BillSuccessCard({
         {row('Quantity', `${formatMT(entry.quantity_mt)} (${formatKG(entry.quantity_kg)})`)}
         {row('Invoice rate', entry.bill_rate === null ? 'Not entered yet' : formatRate(entry.bill_rate))}
         {!rateHidden && row('Agreed rate', entry.actual_rate === null ? NOT_RATED : formatRate(entry.actual_rate))}
+        {unrated && invoice !== null && row('Invoice amount', formatCurrency(invoice))}
       </dl>
 
       {!rateHidden && (

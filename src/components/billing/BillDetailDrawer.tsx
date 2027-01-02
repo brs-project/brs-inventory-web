@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { formatISTDate, formatISTDateTime } from '@lib/dateUtils'
-import { formatCurrency } from '@lib/billCalculations'
+import { formatCurrency, invoiceAmount } from '@lib/billCalculations'
 import { NOT_RATED, PAYMENT_LOCK_NOTE, billBalance, isLockedByPayment, isUnrated } from '@lib/agreedRate'
 import { BILL_STATE, billState } from '@lib/billStatus'
 import { StatusText } from '@components/ui/StatusDot'
@@ -66,6 +66,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
   const kg = entry.quantity_kg || entry.quantity_mt * 1000
   const diff = Math.abs(entry.rate_difference ?? 0)
   const amount = Math.abs(entry.rtgs_amount)
+  const invoice = invoiceAmount({ bill_rate: entry.bill_rate, quantity_kg: kg })
   const left = billBalance(entry)?.left ?? 0
   const supplier = entry.parties?.party_name || '—'
 
@@ -118,6 +119,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                   value={unrated ? NOT_RATED : `${isOver ? '−' : ''}${IN(diff)}`}
                 />
               )}
+              {isAdmin && unrated && invoice !== null && <Row label="Invoice amount" value={formatCurrency(invoice)} strong />}
               {isAdmin && !unrated && <Row label={`${IN(diff)} × ${IN(kg, 0)} kg`} value={formatCurrency(amount)} strong />}
             </dl>
             {isAdmin && (
@@ -125,7 +127,7 @@ export function BillDetailDrawer({ open, onClose, entry, onEdit, onMarkAsPaid, o
                 {isUnder && `Invoice is below the agreed rate. ${left > 0 ? `Pay ${formatCurrency(left)} by RTGS.` : 'Paid in full.'}`}
                 {isOver && `Invoice is above the agreed rate. ${left > 0 ? `Recover ${formatCurrency(left)} from the supplier.` : 'Received in full.'}`}
                 {isExact && 'Invoice matches the agreed rate. No adjustment.'}
-                {unrated && !needsInvoice && 'This bill has no agreed rate yet. Enter it to work out the amount and settle the bill.'}
+                {unrated && !needsInvoice && 'This bill has no agreed rate yet. Enter it to work out the difference and settle the bill.'}
               </p>
             )}
             {needsInvoice && <p className="mt-2 text-sm text-zinc-700">Enter the invoice rate to work out the amount and settle the bill.</p>}

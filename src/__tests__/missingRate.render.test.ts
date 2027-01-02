@@ -46,9 +46,9 @@ const windowHtml = (el: ReturnType<typeof createElement>) => {
 beforeEach(() => { session.role = 'admin' })
 
 describe('bills list', () => {
-  it('shows "Not rated" and leaves the bill out of the total, with the count', () => {
+  it('shows "Not available" and leaves the bill out of the total, with the count', () => {
     const out = table([base, unrated])
-    expect(out.match(/Not rated/g)).toHaveLength(3)
+    expect(out.match(/Not available/g)).toHaveLength(3)
     expect(out).toContain('1 not rated, left out')
     expect(out).toContain('20,000.00')
     expect(out).not.toContain('>0.00<')
@@ -56,11 +56,11 @@ describe('bills list', () => {
   it('a real 0 is still shown as 0.00, with no note', () => {
     const out = table([zero])
     expect(out).toContain('0.00')
-    expect(out).not.toMatch(/not rated/i)
+    expect(out).not.toMatch(/not rated|not available/i)
   })
   it('other roles see nothing about it', () => {
     session.role = 'accountant'
-    expect(table([hidden])).not.toMatch(/not rated/i)
+    expect(table([hidden])).not.toMatch(/not rated|not available/i)
   })
 })
 
@@ -77,12 +77,12 @@ describe('pending table', () => {
 describe('bill details', () => {
   it('unrated: no amount, no "matches" text and no settle button', () => {
     const out = drawer(unrated)
-    expect(out).toContain('Not rated')
+    expect(out).toContain('Not available')
     expect(out).not.toMatch(/matches the agreed rate|Nothing to pay|Mark settled|Record payment|₹0\.00/)
     expect(out).toContain('Needs agreed rate')
   })
   it('rated: payment button stays', () => expect(drawer(base)).toContain('Record payment'))
-  it('other roles see nothing about it', () => expect(drawer(hidden, false)).not.toMatch(/not rated/i))
+  it('other roles see nothing about it', () => expect(drawer(hidden, false)).not.toMatch(/not rated|not available/i))
 })
 
 describe('settling', () => {
@@ -93,13 +93,13 @@ describe('settling', () => {
     expect(modal(base)).not.toMatch(/<button type="submit" disabled=""/)
   })
   const quick = (actual_rate: number | null, isAdmin = true) =>
-    windowHtml(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin, item: { id: 'h', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, quantity_mt: 10, quantity_kg: 10000, actual_rate, bill_rate: 38, payment_status: 'pending' } }))
+    windowHtml(createElement(QuickSettleModal, { open: true, onClose: none, onSuccess: none, isAdmin, item: { id: 'h', bill_date: '2026-12-01', lorry_no: 'L1', party_id: 'p', quality_grade_id: null, parties: { name: 'P' }, quality_grades: { name: 'G' }, quantity_mt: 10, quantity_kg: 10000, actual_rate, bill_rate: 38, payment_status: 'pending' } }))
   it('Hub dialog: no made-up difference, and the rate may stay blank', () => {
-    expect(quick(null)).toContain('Not rated')
+    expect(quick(null)).toContain('Not available')
     expect(quick(null)).not.toContain('₹-')
     expect(/<input id="modal-sauda-rate"[^>]*>/.exec(quick(null))?.[0]).not.toContain('required')
     expect(/<input id="modal-sauda-rate"[^>]*>/.exec(quick(40))?.[0]).toContain('required')
-    expect(quick(null, false)).not.toMatch(/not rated/i)
+    expect(quick(null, false)).not.toMatch(/not rated|not available/i)
   })
 })
 
@@ -108,14 +108,14 @@ describe('bill form and saved card', () => {
   const rateInput = (s: string) => /<input id="[^"]*-agr"[^>]*>/.exec(s)?.[0] ?? ''
   it('editing: a missing rate opens blank, a real 0 opens as 0', () => {
     expect(rateInput(form(unrated))).toContain('value=""')
-    expect(form(unrated)).toContain('Not rated yet')
+    expect(form(unrated)).toContain('Not entered yet')
     expect(rateInput(form(zero))).toContain('value="0"')
   })
-  it('saved card: "Not rated" for Admin, nothing for a hidden rate', () => {
+  it('saved card: "Not available" for Admin, nothing for a hidden rate', () => {
     const card = (entry: BillEntry) => html(createElement(BillSuccessCard, { entry, onAddAnother: none }))
-    expect(card(unrated)).toContain('Not rated')
+    expect(card(unrated)).toContain('Not available')
     expect(card(unrated)).not.toMatch(/Exact Match|₹0\.00/)
-    expect(card(hidden)).not.toMatch(/Agreed rate|Not rated|Exact Match|₹0\.00/)
+    expect(card(hidden)).not.toMatch(/Agreed rate|Not available|Exact Match|₹0\.00/)
     expect(card(base)).toContain('₹40.00/kg')
   })
 })

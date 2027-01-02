@@ -25,7 +25,7 @@ export interface BillTableProps {
 }
 
 const plain = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const notRated = <span className="font-sans text-[13px] text-slate-600">{NOT_RATED}</span>
+const notRated = <span className="inline-block w-[56px] whitespace-normal font-sans text-[13px] leading-4 text-slate-600">{NOT_RATED}</span>
 const num = 'text-right font-mono tabular-nums'
 const small = 'block truncate text-[13px] text-slate-600'
 

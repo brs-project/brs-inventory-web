@@ -305,7 +305,7 @@ describe('every screen shows what is left on a part-paid bill', () => {
     expect(m.keys.join()).not.toMatch(/actual_rate|rate_difference|rtgs_amount/)
     expect(m.row).toMatchObject({ amount_paid: 80000, amount_left: 40000 })
     expect(csv(masked('PAY', { balance: undefined }), false).row.amount_left).toBe('—')
-    expect(csv(under({ rate_difference: null, rtgs_amount: 0, billing_type: 'unrated' }), true).row.amount_left).toBe('Not rated')
+    expect(csv(under({ rate_difference: null, rtgs_amount: 0, billing_type: 'unrated' }), true).row.amount_left).toBe('Not available')
   })
   it('bank export, Manager: every unpaid bill we must pay, only what is left, and no agreed rate', () => {
     const paid = masked('PAY', { payment_status: 'paid', balance: { owed: 9, left: 0, direction: 'PAY' } })
@@ -315,7 +315,7 @@ describe('every screen shows what is left on a part-paid bill', () => {
     const c = getPendingRTGSExcelConfig(list, false)
     expect(c.data.map((r) => r.amount_left)).toEqual([40000])
     expect(c.headers.map((h) => h.label)).toContain('Left to pay (₹)')
-    expect(JSON.stringify(c)).not.toMatch(/actual_rate|rate_difference|rtgs_amount|not rated|agreed/i)
+    expect(JSON.stringify(c)).not.toMatch(/actual_rate|rate_difference|rtgs_amount|not rated|not available|agreed/i)
     expect(JSON.stringify(c.summaryData)).toContain('Without an amount (left out)')
     expect(getPendingRTGSPDFConfig(list, false).data.map((r) => r.amount_left)).toEqual([40000])
   })
@@ -337,7 +337,7 @@ describe('every screen shows what is left on a part-paid bill', () => {
     expect(billBalance(row())).toEqual({ owed: 120000, left: 40000, direction: 'PAY' })
     expect(billBalance(row({ actual_rate: 39 }))).toEqual({ owed: 120000, left: 40000, direction: 'RECEIVE' })
     expect(billBalance(row({ actual_rate: 0 }))).toBeNull()
-    expect(csv(row({ actual_rate: 0 }), true)).toMatchObject({ rate_difference: 'Not rated', rtgs_amount: 'Not rated' })
+    expect(csv(row({ actual_rate: 0 }), true)).toMatchObject({ rate_difference: 'Not available', rtgs_amount: 'Not available' })
     expect(csv(row(), true)).toMatchObject({ rtgs_amount: 120000, amount_paid: 80000, amount_left: 40000 })
     const m = csv({ ...row({ actual_rate: null }, false), balance: { owed: 120000, left: 40000, direction: 'PAY' } }, false)
     expect(m).toMatchObject({ amount_paid: 80000, amount_left: 40000 })
@@ -764,7 +764,7 @@ describe('money to pay and money to receive are never netted', () => {
         expect(JSON.stringify(items)).not.toMatch(NETTED)
         expect(JSON.stringify(items)).not.toMatch(/net rtgs/i)
         const cell = (lorry: string) => { const row = c.data.find((d) => d.lorry_number === lorry)!; return [row.to_pay, row.to_receive] }
-        expect([cell('PAY-PART'), cell('REC-PART'), cell('PAY-PAID'), cell('UNRATED')]).toEqual([[40000, 0], [0, 30000], [0, 0], ['Not rated', 'Not rated']])
+        expect([cell('PAY-PART'), cell('REC-PART'), cell('PAY-PAID'), cell('UNRATED')]).toEqual([[40000, 0], [0, 30000], [0, 0], ['Not available', 'Not available']])
       }
     }
   })
@@ -982,12 +982,12 @@ describe('money to pay and money to receive are never netted', () => {
     const withButton = rows.filter((r) => r.querySelector('button'))
     expect(rows).toHaveLength(7)
     expect(withButton).toHaveLength(4)
-    expect(withButton.map((r) => r.textContent).join()).not.toMatch(/Not rated/)
+    expect(withButton.map((r) => r.textContent).join()).not.toMatch(/Not available/)
   })
   it('Rate Difference, By supplier: no "Record payment" on a bill that is not rated', async () => {
     await openReport('By supplier')
     for (const s of ['Supplier A', 'Supplier B']) fireEvent.click(screen.getAllByText(s).find((e) => e.closest('tbody'))!)
     expect(loads.filter((l) => buttons(l.lorry).includes('Record payment')).map((l) => l.lorry).sort()).toEqual(['PAY-NEW', 'PAY-PART', 'REC-NEW', 'REC-PART'])
-    expect(rowOf('UNRATED').textContent).toContain('Not rated')
+    expect(rowOf('UNRATED').textContent).toContain('Not available')
   })
 })
